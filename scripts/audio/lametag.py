@@ -1,6 +1,7 @@
 import struct
 
 BR = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
+SR = [44100, 48000, 32000]  # MPEG-1 sample rate index
 
 
 def crc16(data, crc=0):
@@ -16,7 +17,7 @@ def frames_of(d):
     while i + 4 <= len(d):
         h = int.from_bytes(d[i:i + 4], 'big')
         assert (h >> 21) & 0x7FF == 0x7FF, f'desync at {i}'
-        size = 144 * BR[(h >> 12) & 15] * 1000 // 44100 + ((h >> 9) & 1)
+        size = 144 * BR[(h >> 12) & 15] * 1000 // SR[(h >> 10) & 3] + ((h >> 9) & 1)
         out.append((i, size)); i += size
     return out
 
@@ -26,7 +27,7 @@ def add_info_tag(d, nsamples, delay=576):
     fr = frames_of(d)
     h = int.from_bytes(d[:4], 'big') & ~(1 << 9)  # same header, no padding byte
     assert (h >> 6) & 3 != 3, 'mono layout not handled'
-    size = 144 * BR[(h >> 12) & 15] * 1000 // 44100
+    size = 144 * BR[(h >> 12) & 15] * 1000 // SR[(h >> 10) & 3]
     pad = len(fr) * 1152 - delay - nsamples
     assert 0 <= pad < 4096, pad
     f = bytearray(size)

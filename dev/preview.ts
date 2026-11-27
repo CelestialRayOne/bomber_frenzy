@@ -1,4 +1,4 @@
-// Dev sound picker (/dev/preview.html): every SFX and music id with its 20 CC0 candidates from
+// Dev sound picker (/dev/preview.html): every SFX and music id with its CC0 candidates (usually 20) from
 // dev/sfx-candidates (scripts/harvest-sfx.mjs + scripts/prep-sfx.mjs), the installed choice from
 // src/assets/chosen.json, and the command that installs a candidate (scripts/use-sound.mjs).
 // dev/sfx-candidates/pending.json lists ids whose set is new and still needs a pick ("NEW" badge); a candidate carried
@@ -179,7 +179,7 @@ function renderSound(id: string): HTMLElement {
     </div>`;
   const cands = e?.candidates ?? [];
   if (!cands.length) {
-    sec.insertAdjacentHTML('beforeend', '<div class="empty">No candidates. Run scripts/harvest-sfx.mjs and scripts/prep-sfx.mjs.</div>');
+    sec.insertAdjacentHTML('beforeend', '<div class="empty"></div>'); // text set by refreshSound (depends on chosen.json)
   } else {
     const t = document.createElement('table');
     t.innerHTML = cands.map((c) => `
@@ -226,13 +226,22 @@ function refreshSound(id: string): void {
   }
   const code = sec.querySelector('code');
   if (code) code.textContent = command(id);
+  const empty = sec.querySelector('.empty');
+  if (empty) {
+    // e.g. musicBoss2: installed from another id's set ("musicBoss#4"), so it has no candidates of its own.
+    const from = (chosen[id] ?? []).filter((x): x is string => typeof x === 'string' && /^\w+#\d+$/.test(x));
+    empty.textContent = from.length
+      ? `No own candidates: installed from ${from.map((x) => x.replace('#', ' #')).join(', ')}.`
+      : 'No candidates. Run scripts/harvest-sfx.mjs and scripts/prep-sfx.mjs.';
+  }
 }
 
 function refreshStats(): void {
   const all = [...Object.keys(SFX), ...Object.keys(MUSIC)];
   const done = all.filter((id) => chosen[id]?.length).length;
   const fresh = all.filter((id) => id in pending);
-  const short = all.filter((id) => (entry(id)?.candidates.length ?? 0) < 20);
+  // Ids filled from another set (no candidates of their own, but installed) are not "short".
+  const short = all.filter((id) => (entry(id)?.candidates.length ?? 0) < 20 && (entry(id)?.candidates.length || !chosen[id]?.length));
   stats.textContent = `${all.length} sounds · ${done} installed${fresh.length ? ` · ${fresh.length} NEW sets need a pick (type "new" to filter)` : ''}${short.length ? ` · ${short.length} with under 20 candidates` : ''}`;
   for (const a of nav.querySelectorAll<HTMLAnchorElement>('a[data-ids]')) {
     const ids = (a.dataset.ids ?? '').split(',');

@@ -11,3 +11,4 @@ Thumbs.db
 dev/sfx-candidates/
 dev/sfx-raw/
 bomber-frenzy-crazygames.zip
+__pycache__/

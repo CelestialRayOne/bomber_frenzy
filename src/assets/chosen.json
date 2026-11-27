@@ -9,7 +9,7 @@
   "portalOpen": [16],
   "levelWin": [5],
   "levelLose": [18],
-  "playerHurt": ["old#6"],
+  "playerHurt": [1],
   "playerDeath": ["old#9"],
   "robotHurt": ["old#9"],
   "robotDeath": [5, 16, 1],
@@ -47,5 +47,7 @@
   "musicMenu": ["musicLevel2#1"],
   "musicLevel": ["musicLevel2#2"],
   "musicLevel2": [10],
-  "musicBoss": ["old#3"]
+  "musicBoss": [1],
+  "musicBoss2": ["musicBoss#4"],
+  "musicBoss3": ["musicBoss#15"]
 }

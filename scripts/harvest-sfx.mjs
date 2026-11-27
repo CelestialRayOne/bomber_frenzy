@@ -3,11 +3,11 @@
 // Usage: node scripts/harvest-sfx.mjs <config.json> <outDir>
 // config: { "<sound>": { "queries": ["..."], "maxDur": 10, "minDur": 0, "n": 20, "exclude": ["8bit"], "keep": [...] } }
 //   exclude: skip results with one of these words in the title (whole word) or as a tag (case-insensitive).
-//   skipIds: Freesound ids never to take. Recordings of the previous set (dev/sfx-raw/_old/<sound>/) are skipped too,
+//   skipIds: Freesound ids never to take. Recordings of earlier sets (dev/sfx-raw/_old*/<sound>/) are skipped too,
 //     unless kept, so a re-harvest brings new ones.
 //   keep: recordings carried over from an earlier set, put first (01, 02, ...) and marked for the preview page:
 //     { "id": 792520, "was": 10 } (shown "KEPT (was #10)") or { "id": 607209, "note": "...", "q": "fweeng" }. The entry
-//     is looked up in the previous meta.json (this set's, or dev/sfx-raw/_old/<sound>/), else found by searching `q`.
+//     is looked up in the previous meta.json (this set's, or dev/sfx-raw/_old*/<sound>/), else found by searching `q`.
 // Every sound harvested here is added to <outDir>/../sfx-candidates/pending.json ("new set, pick needed"); scripts/use-sound.mjs
 // removes an id from it when a pick is installed.
 // Writes <outDir>/<sound>/<id>.mp3 (the HQ preview) and <outDir>/<sound>/meta.json (id, title, author, page, tags).
@@ -81,7 +81,9 @@ for (const [sound, cfg] of Object.entries(config)) {
   const exclude = (cfg.exclude ?? []).map((w) => w.toLowerCase());
   const words = (t) => t.toLowerCase().split(/[^a-z0-9]+/);
   const excluded = (r) => exclude.some((w) => words(r.title).includes(w) || r.tags.includes(w));
-  const oldSet = readMeta(path.join(outDir, '_old', sound, 'meta.json'));
+  // Earlier sets: dev/sfx-raw/_old/<sound>/, _old2/<sound>/, ... (one backup folder per round).
+  const oldDirs = fs.readdirSync(outDir).filter((d) => /^_old\d*$/.test(d)).map((d) => path.join(outDir, d, sound));
+  const oldSet = oldDirs.flatMap((d) => readMeta(path.join(d, 'meta.json')));
   const previous = [...readMeta(path.join(dir, 'meta.json')), ...oldSet];
   for (const x of [...oldSet.map((o) => o.id), ...(cfg.skipIds ?? [])]) seen.add(String(x));
   for (const k of cfg.keep ?? []) {
@@ -92,8 +94,8 @@ for (const [sound, cfg] of Object.entries(config)) {
     }
     if (!r) { console.log(`  ${sound}: kept ${k.id} not found`); continue; }
     const file = path.join(dir, `${r.id}.mp3`);
-    const old = path.join(outDir, '_old', sound, `${r.id}.mp3`);
-    if (!fs.existsSync(file) && fs.existsSync(old)) fs.copyFileSync(old, file);
+    const old = oldDirs.map((d) => path.join(d, `${r.id}.mp3`)).find((f) => fs.existsSync(f));
+    if (!fs.existsSync(file) && old) fs.copyFileSync(old, file);
     if (!fs.existsSync(file)) await download(sound, r, file);
     if (!fs.existsSync(file)) continue;
     seen.add(String(r.id));
