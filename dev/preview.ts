@@ -1,6 +1,8 @@
 // Dev sound picker (/dev/preview.html): every SFX and music id with its 20 CC0 candidates from
 // dev/sfx-candidates (scripts/harvest-sfx.mjs + scripts/prep-sfx.mjs), the installed choice from
 // src/assets/chosen.json, and the command that installs a candidate (scripts/use-sound.mjs).
+// dev/sfx-candidates/pending.json lists ids whose set is new and still needs a pick ("NEW" badge); a candidate carried
+// over from an earlier set has `kept` ("KEPT (was #10)").
 import { MUSIC, SFX } from '../src/platform/soundIds';
 
 interface Candidate {
@@ -13,10 +15,13 @@ interface Candidate {
   tags: string[];
   duration: number;
   origDuration: number;
+  kept?: string;
 }
 interface Entry { desc: string; loop: boolean; candidates: Candidate[] }
 interface Index { sfx: Record<string, Entry>; music: Record<string, Entry> }
-type Chosen = Record<string, number[]>;
+// A number is a candidate of the id's own set; a string marks a hand-made install: "17+6" (one file mixed from
+// candidates 17 and 6), "musicLevel2#1" (taken from another set), "old#5" (picked from a set since replaced).
+type Chosen = Record<string, (number | string)[]>;
 
 const GROUPS: [string, string[]][] = [
   ['Bombs and flames', ['bombPlace', 'fuse', 'explode', 'explodeBig', 'brickBreak', 'kick', 'bombBump', 'remoteClick']],
@@ -42,13 +47,19 @@ const filter = document.getElementById('filter') as HTMLInputElement;
 const toastEl = document.getElementById('toast') as HTMLElement;
 
 const isMusic = (id: string): boolean => id in MUSIC;
-const pad = (n: number): string => String(n).padStart(2, '0');
+const pad = (n: number | string): string => String(n).padStart(2, '0');
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const fmtDur = (s: number): string => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${s.toFixed(2)} s`);
 
 let index: Index = { sfx: {}, music: {} };
 let chosen: Chosen = {};
 let chosenStamp = '';
+let pending: Record<string, string> = {};
+let pendingStamp = '';
+/** Candidate numbers of this id's current set that are installed (numbers, and the parts of "17+6"). */
+function installedNs(id: string): number[] {
+  return (chosen[id] ?? []).flatMap((x) => (typeof x === 'number' ? [x] : /^\d+(\+\d+)*$/.test(x) ? x.split('+').map(Number) : []));
+}
 const picked = new Map<string, number[]>(); // the command's candidate list per id (starts as the installed one)
 const order: string[] = []; // ids in page order
 let cur = ''; // current id
@@ -144,7 +155,8 @@ function playInstalled(id: string): void {
 
 // ---- Rendering.
 function command(id: string): string {
-  const ns = picked.get(id) ?? chosen[id] ?? [focusN.get(id) ?? 1];
+  const own = (chosen[id] ?? []).filter((x): x is number => typeof x === 'number');
+  const ns = picked.get(id) ?? (own.length ? own : [focusN.get(id) ?? 1]);
   return `node scripts/use-sound.mjs ${id} ${ns.join(' ')}`;
 }
 
@@ -155,7 +167,7 @@ function renderSound(id: string): HTMLElement {
   sec.className = 'sound';
   sec.id = `s-${id}`;
   sec.dataset.id = id;
-  const badges = `${e?.loop ? '<span class="badge">loop</span>' : ''}${isMusic(id) ? '<span class="badge">music</span>' : ''}`;
+  const badges = `<span class="badge new" hidden>NEW &mdash; pick needed</span>${e?.loop ? '<span class="badge">loop</span>' : ''}${isMusic(id) ? '<span class="badge">music</span>' : ''}`;
   sec.innerHTML = `
     <div class="head">
       <div class="name">${id}${badges}</div>
@@ -174,7 +186,7 @@ function renderSound(id: string): HTMLElement {
       <tr class="cand" data-id="${id}" data-n="${c.n}">
         <td class="play"><button class="pb" data-act="play" aria-label="Play ${c.n}">${ICON_PLAY}</button></td>
         <td class="num">${pad(c.n)}</td>
-        <td class="title"><span class="t" title="${esc(c.title)}">${esc(c.title)}<span class="pill" hidden>INSTALLED</span></span>
+        <td class="title"><span class="t" title="${esc(c.title)}">${c.kept ? `<span class="pill kept">${esc(c.kept)}</span>` : ''}${esc(c.title)}<span class="pill inst" hidden>INSTALLED</span></span>
           <span class="tags">${esc(c.tags.slice(0, 8).join(' · '))}</span><div class="prog"></div></td>
         <td class="author" title="${esc(c.author)}">${esc(c.author)}</td>
         <td class="dur" title="${c.origDuration && Math.abs(c.origDuration - c.duration) > 0.05 ? `original ${fmtDur(c.origDuration)}` : ''}">${fmtDur(c.duration)}</td>
@@ -188,23 +200,27 @@ function renderSound(id: string): HTMLElement {
 function refreshSound(id: string): void {
   const sec = document.getElementById(`s-${id}`);
   if (!sec) return;
-  const inst = new Set(chosen[id] ?? []);
+  const inst = new Set(installedNs(id));
+  const nb = sec.querySelector<HTMLElement>('.badge.new');
+  if (nb) nb.hidden = !(id in pending);
+  sec.classList.toggle('pending', id in pending);
   const pk = new Set(picked.get(id) ?? []);
   for (const tr of sec.querySelectorAll<HTMLElement>('tr.cand')) {
     const n = Number(tr.dataset.n);
     tr.classList.toggle('installed', inst.has(n));
     tr.classList.toggle('picked', pk.has(n) && !inst.has(n));
     tr.classList.toggle('focus', id === cur && focusN.get(id) === n);
-    const pill = tr.querySelector<HTMLElement>('.pill');
+    const pill = tr.querySelector<HTMLElement>('.pill.inst');
     if (pill) {
       pill.hidden = !inst.has(n);
       const list = chosen[id] ?? [];
-      pill.textContent = list.length > 1 ? `INSTALLED #${list.indexOf(n) + 1}` : 'INSTALLED';
+      const k = list.indexOf(n);
+      pill.textContent = list.length > 1 && k >= 0 ? `INSTALLED #${k + 1}` : 'INSTALLED';
     }
   }
   const b = sec.querySelector<HTMLButtonElement>('[data-act="inst"]');
   if (b) {
-    b.disabled = !inst.size;
+    b.disabled = !(chosen[id]?.length);
     const list = chosen[id] ?? [];
     b.innerHTML = list.length ? `&#9654; Installed: ${list.map(pad).join(', ')}` : 'Nothing installed';
   }
@@ -215,8 +231,14 @@ function refreshSound(id: string): void {
 function refreshStats(): void {
   const all = [...Object.keys(SFX), ...Object.keys(MUSIC)];
   const done = all.filter((id) => chosen[id]?.length).length;
+  const fresh = all.filter((id) => id in pending);
   const short = all.filter((id) => (entry(id)?.candidates.length ?? 0) < 20);
-  stats.textContent = `${all.length} sounds · ${done} installed${short.length ? ` · ${short.length} with under 20 candidates` : ''}`;
+  stats.textContent = `${all.length} sounds · ${done} installed${fresh.length ? ` · ${fresh.length} NEW sets need a pick (type "new" to filter)` : ''}${short.length ? ` · ${short.length} with under 20 candidates` : ''}`;
+  for (const a of nav.querySelectorAll<HTMLAnchorElement>('a[data-ids]')) {
+    const ids = (a.dataset.ids ?? '').split(',');
+    const nNew = ids.filter((id) => id in pending).length;
+    a.textContent = `${a.dataset.name ?? ''} (${ids.length})${nNew ? ` · ${nNew} new` : ''}`;
+  }
   stats.title = short.length ? `Under 20 candidates: ${short.map((id) => `${id} (${entry(id)?.candidates.length ?? 0})`).join(', ')}` : '';
 }
 
@@ -227,7 +249,7 @@ function setCurrent(id: string, scroll = true): void {
   document.getElementById(`s-${prev}`)?.classList.remove('current');
   const sec = document.getElementById(`s-${id}`);
   sec?.classList.add('current');
-  if (!focusN.has(id)) focusN.set(id, chosen[id]?.[0] ?? 1);
+  if (!focusN.has(id)) focusN.set(id, installedNs(id)[0] ?? 1);
   if (prev) refreshSound(prev);
   refreshSound(id);
   if (scroll) sec?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -284,7 +306,7 @@ function applyFilter(): void {
     const sec = document.getElementById(`s-${id}`);
     if (!sec) continue;
     const e = entry(id);
-    const hay = [id, e?.desc ?? '', ...(e?.candidates ?? []).flatMap((c) => [c.title, c.author, ...c.tags])].join(' ').toLowerCase();
+    const hay = [id, e?.desc ?? '', id in pending ? 'new pending' : '', ...(e?.candidates ?? []).flatMap((c) => [c.title, c.author, c.kept ?? '', ...c.tags])].join(' ').toLowerCase();
     sec.hidden = !!q && !hay.includes(q);
   }
   for (const h of main.querySelectorAll<HTMLElement>('h2')) {
@@ -306,6 +328,8 @@ function build(): void {
     const a = document.createElement('a');
     a.href = `#g-${slug}`;
     a.textContent = `${name} (${ids.length})`;
+    a.dataset.ids = ids.join(',');
+    a.dataset.name = name;
     nav.append(a);
     for (const id of ids) {
       main.append(renderSound(id));
@@ -380,7 +404,24 @@ document.addEventListener('keydown', (ev) => {
 });
 
 // ---- Data: candidate index (prep-sfx.mjs) and installed choices (use-sound.mjs), re-read when it changes.
+async function loadPending(): Promise<boolean> {
+  try {
+    const res = await fetch('./sfx-candidates/pending.json', { cache: 'no-store' });
+    const text = res.ok ? await res.text() : '{}';
+    if (text === pendingStamp) return false;
+    pendingStamp = text;
+    pending = JSON.parse(text) as Record<string, string>;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function loadChosen(): Promise<void> {
+  if (await loadPending() && chosenStamp) {
+    for (const id of order) refreshSound(id);
+    refreshStats();
+  }
   try {
     const res = await fetch('../src/assets/chosen.json', { cache: 'no-store' });
     if (!res.ok) return;

@@ -55,14 +55,25 @@ if (isMusic) {
   });
 }
 
-// chosen.json, in the order of soundIds.ts.
+// chosen.json, in the order of soundIds.ts. Values are candidate numbers; a hand-made install can record a string
+// instead ("17+6": one file mixed from 17 and 6; "musicLevel2#1": taken from another id's set).
 const CH = 'src/assets/chosen.json';
 const prev = fs.existsSync(CH) ? JSON.parse(fs.readFileSync(CH, 'utf8')) : {};
 prev[id] = picks;
 const order = [...SFX, ...MUSIC];
 const next = {};
 for (const k of order) if (prev[k]) next[k] = prev[k];
-fs.writeFileSync(CH, `{\n${Object.entries(next).map(([k, v]) => `  "${k}": [${v.join(', ')}]`).join(',\n')}\n}\n`);
+fs.writeFileSync(CH, `{\n${Object.entries(next).map(([k, v]) => `  "${k}": [${v.map((x) => JSON.stringify(x)).join(', ')}]`).join(',\n')}\n}\n`);
+
+// The new candidate set (if any) has its pick now.
+const PENDING = 'dev/sfx-candidates/pending.json';
+if (fs.existsSync(PENDING)) {
+  const pending = JSON.parse(fs.readFileSync(PENDING, 'utf8'));
+  if (id in pending) {
+    delete pending[id];
+    fs.writeFileSync(PENDING, JSON.stringify(pending, null, 1));
+  }
+}
 
 // CREDITS.md: the table rows are the record of what is installed; this id's rows are replaced.
 const CR = 'CREDITS.md';
@@ -80,6 +91,11 @@ const md = `# Credits
 Sound effects and music in Bomber Frenzy are recordings from [Freesound](https://freesound.org), all released under
 **CC0 1.0 (public domain)**. Credit is given anyway. Sound effects are trimmed, faded, normalised and converted to mono
 22 kHz WAV; music is the Freesound HQ MP3 preview, unchanged.
+
+Edited further by hand (dev/sfx-candidates numbers in src/assets/chosen.json): \`bossDeath-1.wav\` is two recordings
+mixed together (both credited); \`beamHum-1.wav\` keeps only the hum's harmonics (background static removed) as a seamless
+loop; \`teleport-1.wav\` is the author's dry upload of the picked sound (no reverb); the music files are re-cut to
+seamless loops (fade-in / fade-out removed), loudness-matched and re-encoded as gapless 160 kbps MP3.
 
 This file is rewritten by \`node scripts/use-sound.mjs <id> <n>\` (pick candidates at /dev/preview.html in the dev server).
 Only the table below is kept between runs.

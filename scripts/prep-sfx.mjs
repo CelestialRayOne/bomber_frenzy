@@ -138,7 +138,7 @@ for (const [id, cfg] of Object.entries(config)) {
     if (!fs.existsSync(f)) continue;
     const n = meta.length + 1;
     const NN = String(n).padStart(2, '0');
-    const base = { n, title: unent(r.title), author: r.user, page: r.page, freesoundId: Number(r.id), license: 'CC0', tags: r.tags ?? [], origDuration: r.duration };
+    const base = { n, title: unent(r.title), author: r.user, page: r.page, freesoundId: Number(r.id), license: 'CC0', tags: r.tags ?? [], origDuration: r.duration, ...(r.kept ? { kept: r.kept } : {}) };
     if (isMusic) {
       fs.copyFileSync(f, path.join(dir, `${NN}.mp3`));
       meta.push({ ...base, file: `${NN}.mp3`, duration: r.duration, bytes: fs.statSync(f).size });
@@ -157,7 +157,8 @@ for (const [id, cfg] of Object.entries(config)) {
 }
 await browser.close();
 
-// Index for the preview page: every id (SFX then music) with its description and candidates.
+// Index for the preview page: every id (SFX then music) with its description and candidates. The preview also reads
+// <outDir>/pending.json (ids with a new set awaiting a pick: written by harvest-sfx.mjs, cleared by use-sound.mjs).
 const index = { generated: new Date().toISOString(), sfx: {}, music: {} };
 for (const [kind, ids] of [['sfx', SFX], ['music', MUSIC]]) {
   for (const [id, desc] of Object.entries(ids)) {
