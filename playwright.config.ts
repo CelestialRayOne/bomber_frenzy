@@ -26,6 +26,10 @@ export default defineConfig({
       use: { ...devices['Pixel 7'], launchOptions: { args: gpuArgs } },
     },
     {
+      name: 'mobile-landscape',
+      use: { ...devices['Pixel 7 landscape'], launchOptions: { args: gpuArgs } },
+    },
+    {
       name: 'desktop',
       use: { browserName: 'chromium', viewport: { width: 1280, height: 720 }, launchOptions: { args: gpuArgs } },
     },
