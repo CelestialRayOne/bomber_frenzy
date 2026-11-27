@@ -303,7 +303,7 @@ export function breakBrick(w: World, x: number, y: number): void {
   const i = y * w.W + x;
   if (w.tiles[i] !== Tile.Soft) return;
   w.tiles[i] = Tile.Floor;
-  w.collapse.set(i, FLAME_LIFE + 0.15);
+  w.collapse.set(i, w.collapseTotal);
   w.bricksBroken++;
   w.events.push({ e: 'brick', x, y });
   const h = w.hidden[i];

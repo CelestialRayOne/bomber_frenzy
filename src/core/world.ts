@@ -109,9 +109,10 @@ export interface Robot {
 /**
  * chaser: straight at you along the shortest path, no hesitation. flanker: circles round to come at you from
  * behind. ambusher: heads for where you are going. drifter: clumsy, a bit random. cautious: chases but steps out of
- * bomb blast lines and waits at a safe distance.
+ * bomb blast lines and waits at a safe distance. dodger: chases hard and jumps out of a blast line when a bomb is
+ * about to go off, but notices late and not always, so it can still be caught.
  */
-export type RobotAi = 'chaser' | 'flanker' | 'ambusher' | 'drifter' | 'cautious';
+export type RobotAi = 'chaser' | 'flanker' | 'ambusher' | 'drifter' | 'cautious' | 'dodger';
 
 export interface Pickup {
   id: number;
@@ -308,6 +309,10 @@ export type GameEvent =
   | { e: 'robotHurt'; id: number; x: number; y: number; dmg: number }
   | { e: 'robotDie'; id: number; kind: RobotKind; x: number; y: number; dir: Dir }
   | { e: 'robotAttack'; id: number }
+  /** A robot's melee swing landed on the cadet. */
+  | { e: 'robotHit'; id: number }
+  /** A charger finished revving and starts its dash. */
+  | { e: 'dash'; id: number }
   | { e: 'playerHurt'; dmg: number; x: number; y: number }
   | { e: 'playerDie'; cause: string }
   | { e: 'kick'; x: number; y: number }
@@ -383,6 +388,8 @@ export interface World {
   bricksBroken: number;
   /** Cells of bricks that are collapsing (seconds left): they still absorb flames completely (owner). */
   collapse: Map<number, number>;
+  /** Length of that collapse window (seconds). */
+  collapseTotal: number;
   /** Boss reward picked up. */
   rewardTaken: boolean;
   startX: number;

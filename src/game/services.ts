@@ -26,8 +26,8 @@ export class GameContext {
     void this.services.save.save(this.progress).catch(() => {});
   }
 
-  sfx(id: SfxId, opts?: PlayOptions): void {
-    this.services.audio.play(id, opts);
+  sfx(id: SfxId, opts?: PlayOptions): { stop(): void } | null {
+    return this.services.audio.play(id, opts);
   }
 
   music(id: MusicId | null): void {

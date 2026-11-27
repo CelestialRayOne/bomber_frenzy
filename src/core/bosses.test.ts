@@ -11,9 +11,12 @@ import { STEP, Tile } from './types';
 import type { World } from './world';
 
 const home = { x: 0, y: 0 };
+/** While fighting, the passive test cadet is held at its spot (knockback could carry it out of the boss's reach). */
+let pin = true;
 
 function setup(level: number): World {
   const w = createLevel(level, loadoutOf(defaultProgress()));
+  pin = true;
   const b = w.boss!;
   // Stand in the arena, a few tiles left of the boss, on a floor cell; tough enough to watch the whole moveset.
   const y = 6;
@@ -41,7 +44,7 @@ function run(w: World, seconds: number, onStep?: () => void): { hurt: number; us
     // A passive test cadet: knockback may not shove it into flickering quantum cells (instant death).
     // ...nor onto a train track (a train is instant death too).
     const onTrack = w.hazards.trains?.tracks.some((t) => t.next < 1e8 && Math.abs(w.player.y - t.row) < 0.7);
-    if (onTrack || w.tiles[Math.round(w.player.y) * w.W + Math.round(w.player.x)] === Tile.Quantum) {
+    if (pin || onTrack || w.tiles[Math.round(w.player.y) * w.W + Math.round(w.player.x)] === Tile.Quantum) {
       w.player.x = home.x;
       w.player.y = home.y;
     }
@@ -93,7 +96,8 @@ describe('bosses', () => {
       expect(p2.hurt).toBeGreaterThan(0);
       expect(outOfArena, 'boss left its arena').toBe(0);
 
-      // Kill it.
+      // Kill it; from here on the cadet walks to the drop / portal.
+      pin = false;
       hitTo(-1);
       expect(b.dead, `status ${w.status} ${w.player.deathCause}`).toBe(true);
       if (def.reward) {
@@ -102,6 +106,7 @@ describe('bosses', () => {
         // Robots may still be alive: the special wins regardless (spec).
         w.player.x = pk!.x;
         w.player.y = pk!.y;
+        w.player.mvx = w.player.mvy = w.player.kbLeft = 0; // no leftover momentum or knockback after the teleport
       } else {
         expect(w.pickups.some((p) => p.kind === 'goldBig')).toBe(true);
         for (const r of w.robots) if (r.state !== 'dying') damageRobot(w, r, 1e9);
@@ -111,6 +116,7 @@ describe('bosses', () => {
         expect(w.portal.open).toBe(true);
         w.player.x = w.portal.x;
         w.player.y = w.portal.y;
+        w.player.mvx = w.player.mvy = w.player.kbLeft = 0;
       }
       // Walking onto the drop: no more trains (the drop may lie on a track).
       if (w.hazards.trains) {
@@ -118,7 +124,7 @@ describe('bosses', () => {
         for (const t of w.hazards.trains.tracks) t.next = 1e9;
       }
       run(w, 4);
-      expect(w.status, `died: ${w.player.deathCause}`).toBe("won");
+      expect(w.status, `died: ${w.player.deathCause}`).toBe('won');
     });
   }
 });

@@ -57,6 +57,8 @@ export class PlayScene extends Phaser.Scene {
   private beltLoop: LoopHandle | null = null;
   private trainLoop: LoopHandle | null = null;
   private beltCells: [number, number][] = [];
+  /** Rev sounds still playing, by robot id (cut when the dash starts). */
+  private revs = new Map<number, { stop(): void }>();
   private fuseLoopT = 0;
   hudHeight = 0;
 
@@ -76,6 +78,7 @@ export class PlayScene extends Phaser.Scene {
     this.beltLoop = null;
     this.trainLoop = null;
     this.beltCells = [];
+    this.revs.clear();
   }
 
   create(): void {
@@ -226,9 +229,9 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** A sound from a point in the arena: only heard nearby, louder as the cadet gets closer. */
-  private sfxAt(id: SfxId, vol: number, x: number, y: number, range = 8): void {
+  private sfxAt(id: SfxId, vol: number, x: number, y: number, range = 8): { stop(): void } | null {
     const k = falloff(Math.hypot(x - this.world.player.x, y - this.world.player.y), range);
-    if (k > 0.02) this.sfx(id, vol * k, x);
+    return k > 0.02 ? this.sfx(id, vol * k, x) : null;
   }
 
   private robotAt(id: number): { x: number; y: number } | null {
@@ -236,9 +239,9 @@ export class PlayScene extends Phaser.Scene {
     return r ? { x: r.x, y: r.y } : null;
   }
 
-  private sfx(id: SfxId, vol = 1, x?: number): void {
+  private sfx(id: SfxId, vol = 1, x?: number): { stop(): void } | null {
     const pan = x === undefined ? undefined : Phaser.Math.Clamp((wx(x) - this.camX) / (this.viewWidth() / 2), -1, 1) * 0.6;
-    ctx().sfx(id, { vol, ...(pan === undefined ? {} : { pan }) });
+    return ctx().sfx(id, { vol, ...(pan === undefined ? {} : { pan }) });
   }
 
   private onEvent(ev: GameEvent): void {
@@ -272,13 +275,19 @@ export class PlayScene extends Phaser.Scene {
         this.sfx('robotHurt', 0.8, ev.x);
         break;
       case 'robotDie':
+        this.revs.get(ev.id)?.stop();
+        this.revs.delete(ev.id);
         this.sfx('robotDeath', 0.9, ev.x);
         break;
       case 'robotAttack': {
+        // The swing, every time an attack starts (owner); the clank only when it lands.
         const r = this.robotAt(ev.id);
-        if (r) this.sfxAt('robotAttack', 0.8, r.x, r.y);
+        if (r) this.sfxAt('robotSwing', 0.8, r.x, r.y);
         break;
       }
+      case 'robotHit':
+        this.sfx('robotAttack', 0.9);
+        break;
       case 'playerHurt':
         this.sfx('playerHurt');
         break;
@@ -304,7 +313,16 @@ export class PlayScene extends Phaser.Scene {
       }
       case 'rev': {
         const r = this.robotAt(ev.id);
-        if (r) this.sfxAt('chargerRev', 0.9, r.x, r.y, 11);
+        const h = r ? this.sfxAt('chargerRev', 0.9, r.x, r.y, 11) : null;
+        if (h) this.revs.set(ev.id, h);
+        break;
+      }
+      case 'dash': {
+        // The rev is cut the instant the dash starts (owner), then the dash sound.
+        this.revs.get(ev.id)?.stop();
+        this.revs.delete(ev.id);
+        const r = this.robotAt(ev.id);
+        if (r) this.sfxAt('chargerDash', 1, r.x, r.y, 11);
         break;
       }
       case 'phase': {
@@ -314,7 +332,9 @@ export class PlayScene extends Phaser.Scene {
         break;
       }
       case 'split':
+        // One split sound per robot spawned (owner): twice in quick succession.
         this.sfx('splitterSplit', 1, ev.x);
+        this.time.delayedCall(140, () => this.sfx('splitterSplit', 0.9, ev.x));
         break;
       case 'remote':
         this.sfx('remoteClick');
@@ -359,7 +379,8 @@ export class PlayScene extends Phaser.Scene {
         this.sfx('oxygenAlarm', 0.8 * HAZARD_MAX);
         break;
       case 'bossWake':
-        ctx().music('musicBoss');
+        // One of three boss tracks, at random each fight (owner).
+        ctx().music(Phaser.Utils.Array.GetRandom(['musicBoss', 'musicBoss2', 'musicBoss3'] as const));
         this.sfx('bossRoar');
         break;
       case 'bossEnrage':

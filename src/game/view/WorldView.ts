@@ -319,9 +319,21 @@ export class WorldView {
     const type = this.w.info.type;
     const cx = wx(x);
     const cy = wy(y);
-    img.destroy();
+    // The block itself collapses for ~0.3 s (it still blocks the way meanwhile): a jolt, then it caves in and
+    // sinks into a dust cloud while the chunks fly.
+    img.setTint(0xfff0d0);
+    this.scene.tweens.add({
+      targets: img, duration: 300, ease: 'Quad.easeIn',
+      scaleY: 0.25, scaleX: 1.12, alpha: 0.2,
+      onUpdate: (tw) => {
+        img.x = cx + (1 - tw.progress) * (Math.random() - 0.5) * 6;
+      },
+      onComplete: () => img.destroy(),
+    });
     this.smoke.explode(5, cx, cy);
-    for (let k = 0; k < 5; k++) {
+    const dust = this.scene.add.image(cx, cy + 10, 'puff').setTint(0xc8b8a0).setAlpha(0.7).setScale(0.6).setDepth(row(y) + 1);
+    this.scene.tweens.add({ targets: dust, scale: 1.8, alpha: 0, y: cy - 6, duration: 520, onComplete: () => dust.destroy() });
+    for (let k = 0; k < 8; k++) {
       const s = this.scene.add.image(cx + (Math.random() - 0.5) * 30, cy - 10, `shard_${type}_${k % 4}`).setDepth(row(y) + 2);
       const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
       const sp = 140 + Math.random() * 200;

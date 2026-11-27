@@ -30,7 +30,13 @@ export const ROBOT_SPEED = 1.35;
 export const AGGRO_RANGE = 5;
 /** Seconds a robot keeps chasing after you leave that range. */
 export const AGGRO_MEMORY = 3;
-const AIS: readonly RobotAi[] = ['chaser', 'chaser', 'flanker', 'ambusher', 'drifter', 'cautious'];
+const AIS: readonly RobotAi[] = ['chaser', 'chaser', 'flanker', 'ambusher', 'drifter', 'cautious', 'dodger'];
+/**
+ * Dodger (owner: clever, but still killable): reacts only to bombs about to go off (within the time it needs to walk
+ * ~1.3 tiles), only when it is at a cell centre, and only this often.
+ */
+const DODGE_TILES = 1.3;
+const DODGE_CHANCE = 0.7;
 export const HUNTER_CHASE = 1.5 * ROBOT_SPEED;
 export const CHARGER_DASH = 7;
 export const LASER_RANGE = 10;
@@ -115,9 +121,10 @@ function fieldFrom(w: World, sx: number, sy: number, ghost: boolean): Int16Array
 }
 
 /** Cells a bomb or a live flame will burn: the "cautious" personality keeps out of them. */
-function dangerMap(w: World): Uint8Array {
+function dangerMap(w: World, maxFuse = Infinity): Uint8Array {
   const out = new Uint8Array(w.W * w.H);
   for (const b of w.bombs) {
+    if (b.fuse > maxFuse) continue;
     const cx = Math.round(b.x);
     const cy = Math.round(b.y);
     out[cy * w.W + cx] = 1;
@@ -152,18 +159,52 @@ function targetField(w: World, r: Robot, playerField: Int16Array): Int16Array {
   return playerField;
 }
 
-function chooseStep(w: World, r: Robot, cx: number, cy: number, homing: boolean, danger: Uint8Array): Dir | null {
+/** First step of the shortest walk (up to 4 steps) to a cell outside `map`, or null. */
+function escapeStep(w: World, r: Robot, cx: number, cy: number, map: Uint8Array): Dir | null {
+  const first = new Map<number, Dir>();
+  const start = cy * w.W + cx;
+  let frontier = [start];
+  const seen = new Set([start]);
+  for (let depth = 0; depth < 4 && frontier.length; depth++) {
+    const next: number[] = [];
+    for (const c of frontier) {
+      const x = c % w.W;
+      const y = (c - x) / w.W;
+      for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
+        const nx = x + DX[d]!;
+        const ny = y + DY[d]!;
+        const n = ny * w.W + nx;
+        if (seen.has(n) || robotBlocked(w, nx, ny, r.kind)) continue;
+        seen.add(n);
+        const f = c === start ? d : first.get(c)!;
+        first.set(n, f);
+        if (!map[n]) return f;
+        next.push(n);
+      }
+    }
+    frontier = next;
+  }
+  return null;
+}
+
+function chooseStep(w: World, r: Robot, cx: number, cy: number, homing: boolean, danger: Uint8Array, soon: () => Uint8Array): Dir | null {
   const opts = openDirs(w, r, cx, cy);
   if (!opts.length) return null;
   const back = ((r.dir + 2) % 4) as Dir;
   const forward = opts.filter((d) => d !== back);
   const at = (d: Dir) => (cy + DY[d]!) * w.W + cx + DX[d]!;
-  const careful = r.ai === 'cautious';
-  const inDanger = careful && danger[cy * w.W + cx] === 1;
-  const safe = careful ? opts.filter((d) => !danger[at(d)]) : opts;
+  // Cautious robots avoid every blast line; dodgers only react to bombs about to blow, and not every time.
+  const dodging = r.ai === 'dodger' && w.rng.chance(DODGE_CHANCE);
+  const careful = r.ai === 'cautious' || dodging;
+  const map = r.ai === 'cautious' ? danger : dodging ? soon() : danger;
+  const inDanger = careful && map[cy * w.W + cx] === 1;
+  const safe = careful ? opts.filter((d) => !map[at(d)]) : opts;
   if (inDanger) {
-    // Get out of the blast line first.
+    // Get out of the blast line first: the nearest safe cell within a few steps (it may lie past another
+    // dangerous cell).
     if (safe.length) return w.rng.pick(safe);
+    const esc = escapeStep(w, r, cx, cy, map);
+    if (esc !== null) return esc;
   }
   const playerField = r.kind === 'phantom' ? w.fieldGhost : w.field;
   const def = ROBOT_DEFS[r.kind];
@@ -284,7 +325,10 @@ export function updateRobots(w: World, dt: number): void {
     if (r.state === 'attack') {
       r.timer -= dt;
       if (r.timer <= 0) {
-        if (!p.dead && inReach(w, r, MELEE_HIT)) damagePlayer(w, r.melee, `a ${robotName(r.kind)}`);
+        if (!p.dead && inReach(w, r, MELEE_HIT)) {
+          w.events.push({ e: 'robotHit', id: r.id });
+          damagePlayer(w, r.melee, `a ${robotName(r.kind)}`);
+        }
         r.state = 'walk';
         r.meleeCd = 1.0;
       }
@@ -324,6 +368,7 @@ export function updateRobots(w: World, dt: number): void {
       if (r.timer <= 0) {
         r.state = 'dash';
         r.dashHit = false;
+        w.events.push({ e: 'dash', id: r.id });
       }
       continue;
     }
@@ -410,7 +455,7 @@ export function updateRobots(w: World, dt: number): void {
       if (dist >= 0 && dist <= AGGRO_RANGE) r.aggro = Math.max(r.aggro, AGGRO_MEMORY);
       const homing = r.aggro > 0 || (r.kind === 'hunter' && r.alert > 0);
       danger ??= dangerMap(w);
-      const d = chooseStep(w, r, cx, cy, homing, danger);
+      const d = chooseStep(w, r, cx, cy, homing, danger, () => dangerMap(w, DODGE_TILES / Math.max(0.3, r.speed)));
       if (d === null) continue;
       r.dir = d;
       r.tx = cx + DX[d]!;

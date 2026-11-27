@@ -20,7 +20,8 @@ export interface AudioService {
   /** Silent while the page does not have focus (owner: never play unless the game's tab is focused). */
   setFocused(f: boolean): void;
   setVolumes(sfx: number, music: number): void;
-  play(id: SfxId, opts?: PlayOptions): void;
+  /** Plays a sound; the handle can cut it short (e.g. a rev that ends when the dash starts). */
+  play(id: SfxId, opts?: PlayOptions): { stop(): void } | null;
   loop(id: SfxId, vol?: number): LoopHandle;
   music(id: MusicId | null): void;
   /** Pause everything (ads, hidden tab); resume restores. */
@@ -48,7 +49,7 @@ const MUSIC_URLS = filesById(MUSIC_FILES, MUSIC_IDS, /\/([A-Za-z0-9]+)\.mp3$/);
 
 /** Base mix levels per sound (recordings are normalised; this balances them). */
 const LEVEL: Partial<Record<SfxId, number>> = {
-  explode: 0.85, explodeBig: 0.95, footstep: 0.22, fuse: 0.35, gold: 0.55, bombPlace: 0.6, beamHum: 0.3, conveyor: 0.3,
+  explode: 0.85, explodeBig: 0.95, footstep: 0.22, fuse: 0.35, gold: 0.55, bombPlace: 0.6, beamHum: 0.3, conveyor: 0.12,
   bubbles: 0.35, robotHurt: 0.5, uiClick: 0.5, slime: 0.4, toxic: 0.45, quantum: 0.55, step: 0.2,
 } as Partial<Record<SfxId, number>>;
 
@@ -109,7 +110,8 @@ export function webAudio(): AudioService {
   async function ensureMusic(id: MusicId): Promise<AudioBuffer | null> {
     const have = musicBuffers.get(id);
     if (have) return have;
-    const url = MUSIC_URLS.get(id)?.[0];
+    // Boss tracks 2 and 3 fall back to the first one until they are installed.
+    const url = MUSIC_URLS.get(id)?.[0] ?? (id.startsWith('musicBoss') ? MUSIC_URLS.get('musicBoss')?.[0] : undefined);
     if (!url) return null;
     const b = await decode(url);
     if (b) musicBuffers.set(id, b);
@@ -180,12 +182,12 @@ export function webAudio(): AudioService {
       applyGains();
     },
     play(id, opts = {}) {
-      if (!ctx || !sfxBus || hostMuted || suspended || !focused || sfxVol <= 0) return;
+      if (!ctx || !sfxBus || hostMuted || suspended || !focused || sfxVol <= 0) return null;
       const list = buffers.get(id);
-      if (!list?.length) return;
+      if (!list?.length) return null;
       const now = ctx.currentTime;
-      if (now - (lastPlay.get(id) ?? -1) < 0.035) return;
-      if ((active.get(id) ?? 0) >= 5) return;
+      if (now - (lastPlay.get(id) ?? -1) < 0.035) return null;
+      if ((active.get(id) ?? 0) >= 5) return null;
       lastPlay.set(id, now);
       const v = (variant.get(id) ?? Math.floor(Math.random() * 7)) + 1;
       variant.set(id, v);
@@ -205,6 +207,18 @@ export function webAudio(): AudioService {
       active.set(id, (active.get(id) ?? 0) + 1);
       src.onended = () => active.set(id, Math.max(0, (active.get(id) ?? 1) - 1));
       src.start();
+      const c = ctx;
+      return {
+        stop() {
+          // Quick fade so the cut doesn't click.
+          gain.gain.setTargetAtTime(0, c.currentTime, 0.02);
+          try {
+            src.stop(c.currentTime + 0.1);
+          } catch {
+            // already stopped
+          }
+        },
+      };
     },
     loop(id, vol = 1) {
       let src: AudioBufferSourceNode | null = null;
@@ -282,7 +296,7 @@ export function nullAudio(): AudioService {
     setHostMuted() {},
     setFocused() {},
     setVolumes() {},
-    play() {},
+    play: () => null,
     loop: () => ({ setVolume() {}, stop() {} }),
     music() {},
     suspend() {},

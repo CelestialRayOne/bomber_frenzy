@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { explode, playerLayBomb } from './bombs';
+import { breakBrick, explode, playerLayBomb } from './bombs';
 import { damageRobot } from './combat';
 import { isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
 import { moveAlong, moveAxis, PLAYER_R } from './physics';
@@ -214,6 +214,20 @@ describe('bombs', () => {
     for (let i = 0; i < 40; i++) step(w, NO_INPUT);
     expect(w.player.hp).toBe(hp);
   });
+  it('a broken brick blocks the way for ~0.3 s while it crumbles', () => {
+    const w = createLevel(1, baseLoad());
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.tiles[5 * w.W + 7] = Tile.Soft;
+    w.player.x = 6;
+    w.player.y = 5;
+    breakBrick(w, 7, 5);
+    const input: Input = { dir: 1, mx: 1, my: 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false, ability: false };
+    for (let i = 0; i < 12; i++) step(w, input); // 0.2 s
+    expect(w.player.x).toBeLessThan(6.2);
+    for (let i = 0; i < 30; i++) step(w, input);
+    expect(w.player.x).toBeGreaterThan(6.5);
+  });
   it('own flames hurt the player as much as robots', () => {
     const w = createLevel(1, baseLoad());
     const hp = w.player.hp;
@@ -343,5 +357,40 @@ describe('robot AI', () => {
     expect(r.aggro).toBe(0);
     damageRobot(w, r, 1);
     expect(r.aggro).toBe(Infinity);
+  });
+});
+
+describe('dodger robots', () => {
+  it('usually jump out of a blast line, but not always (still killable)', () => {
+    const survive = (ai: 'dodger' | 'drifter') => {
+      let alive = 0;
+      for (let seed = 1; seed <= 40; seed++) {
+        const w = createLevel(1, loadoutOf(defaultProgress()));
+        w.rng = new Rng(seed * 31);
+        // A corridor along row 5 with one side pocket at (8,4): the only cover from the blast.
+        for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = y === 5 ? Tile.Floor : Tile.Hard;
+        w.tiles[4 * w.W + 8] = Tile.Floor;
+        w.robots = w.robots.slice(0, 1);
+        const r = w.robots[0]!;
+        Object.assign(r, { kind: 'walker', ai, x: 9, y: 5, tx: 9, ty: 5, aggro: 0, hp: 1, maxHp: 1 });
+        w.player.x = 1;
+        w.player.y = 5;
+        w.player.hp = w.player.maxHp = 1e6;
+        w.bombs.push({ id: 5, x: 6, y: 5, fuse: 1.6, maxFuse: 2, kind: 'normal', golden: false, range: 4, damage: 50, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+        for (let i = 0; i < 60 * 2.5; i++) {
+          w.viewX0 = 0;
+          w.viewX1 = w.W;
+          step(w, NO_INPUT);
+          w.events.length = 0;
+        }
+        if (w.robots.some((q) => q.state !== 'dying')) alive++;
+      }
+      return alive;
+    };
+    const dodger = survive('dodger');
+    const drifter = survive('drifter');
+    // Measured: 31/40 vs 4/40.
+    expect(dodger).toBeGreaterThan(drifter + 15);
+    expect(dodger).toBeLessThan(38);
   });
 });

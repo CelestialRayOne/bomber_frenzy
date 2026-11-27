@@ -27,16 +27,25 @@ export function bombAt(w: World, x: number, y: number): Bomb | undefined {
   return undefined;
 }
 
+/** Collapse time a broken brick still blocks the way (owner: ~0.3 s). */
+export const COLLAPSE_BLOCK = 0.3;
+
+/** A brick that broke under 0.3 s ago is still crumbling: nobody walks through it yet (owner). */
+export function collapsing(w: World, x: number, y: number): boolean {
+  const t = w.collapse.get(y * w.W + x);
+  return t !== undefined && t > w.collapseTotal - COLLAPSE_BLOCK;
+}
+
 export function playerBlocked(w: World, x: number, y: number): boolean {
   if (isWall(w, x, y)) return true;
-  if (isSoft(w, x, y) && w.player.ghostT <= 0) return true;
+  if ((isSoft(w, x, y) || collapsing(w, x, y)) && w.player.ghostT <= 0) return true;
   const b = bombAt(w, x, y);
   return !!b && !w.player.passBombs.has(b.id);
 }
 
 export function robotBlocked(w: World, x: number, y: number, kind: RobotKind): boolean {
   if (isWall(w, x, y)) return true;
-  if (isSoft(w, x, y) && kind !== 'phantom') return true;
+  if ((isSoft(w, x, y) || collapsing(w, x, y)) && kind !== 'phantom') return true;
   return !!bombAt(w, x, y);
 }
 
