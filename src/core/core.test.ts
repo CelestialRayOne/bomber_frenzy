@@ -103,10 +103,9 @@ describe('generator', () => {
       const seen = reachable(w);
       for (const i of openCells(w)) expect(seen.has(i), `cell ${i % w.W},${Math.floor(i / w.W)} unreachable`).toBe(true);
       const info = w.info;
-      if (!info.boss || !info.reward) {
-        const pi = w.portal.y * w.W + w.portal.x;
-        expect(w.portal.revealed || (w.tiles[pi] === Tile.Soft && w.hidden[pi] === 2)).toBe(true);
-      }
+      // Every level has a hidden portal, boss levels included.
+      const pi = w.portal.y * w.W + w.portal.x;
+      expect(w.portal.revealed || (w.tiles[pi] === Tile.Soft && w.hidden[pi] === 2)).toBe(true);
       expect(w.robots.length).toBeGreaterThanOrEqual(Math.min(info.robots, 2));
       for (const r of w.robots) expect(w.tiles[r.y * w.W + r.x]).not.toBe(Tile.Soft);
       expect(w.tiles[w.startY * w.W + w.startX]).toBe(Tile.Floor);
@@ -542,5 +541,33 @@ describe('boss rewards', () => {
     expect(fresh.pickups.some((p) => p.kind === 'special')).toBe(true);
     expect(owned.pickups.some((p) => p.kind === 'special')).toBe(false);
     expect(total(owned)).toBeGreaterThan(total(fresh) * 2);
+  });
+});
+
+describe('scrap pickups', () => {
+  const open = () => {
+    const w = createLevel(1, loadoutOf(defaultProgress()));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.player.x = 6;
+    w.player.y = 6;
+    return w;
+  };
+  it('scraps within 2 tiles (diagonals too) fly to the cadet; 3 tiles away they stay', () => {
+    const w = open();
+    w.pickups.push({ id: 1, kind: 'gold', x: 8, y: 8, amount: 5, age: 1, slideDir: null });
+    w.pickups.push({ id: 2, kind: 'gold', x: 9, y: 6, amount: 7, age: 1, slideDir: null });
+    for (let i = 0; i < 60; i++) step(w, NO_INPUT);
+    expect(w.roundGold).toBe(5);
+    expect(w.pickups.some((p) => p.id === 2)).toBe(true);
+  });
+  it('a robot scatters its scraps over its cell and the cells around it', () => {
+    const w = open();
+    const r = makeRobot(w, 'hunter', 10, 6, false);
+    w.robots.push(r);
+    damageRobot(w, r, 1e9);
+    const drops = w.pickups.filter((p) => p.kind === 'gold');
+    expect(drops.length).toBeGreaterThan(1);
+    for (const p of drops) expect(Math.max(Math.abs(p.x - 10), Math.abs(p.y - 6))).toBeLessThanOrEqual(1);
   });
 });

@@ -132,6 +132,8 @@ export interface Pickup {
   /** Pop-in animation and pickup delay. */
   age: number;
   slideDir: Dir | null;
+  /** Scraps flying to the cadet once in pickup range. */
+  homing?: boolean;
 }
 
 export interface Projectile {

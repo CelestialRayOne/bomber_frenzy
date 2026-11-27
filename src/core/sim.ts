@@ -52,17 +52,11 @@ export function step(w: World, input: Input = NO_INPUT, dt = STEP): void {
   if (portalLevel && w.portal.open && w.portal.revealed && !p.dead && !p.won &&
     Math.abs(p.x - w.portal.x) < 0.35 && Math.abs(p.y - w.portal.y) < 0.35) {
     // Entering the portal sweeps up all gold still lying around (owner).
+    // Scraps left lying around stay there (owner: no auto-pickup); a revealed hidden upgrade is still taken.
     for (const pk of w.pickups) {
-      if (pk.kind === 'special') continue;
-      // A revealed upgrade still lying there is taken too.
-      if (pk.kind === 'upgrade') {
-        w.events.push({ e: 'upgrade', x: pk.x, y: pk.y, ...(pk.upgrade ? { upgrade: pk.upgrade } : {}) });
-        continue;
-      }
-      w.roundGold += pk.amount;
-      w.events.push({ e: 'gold', amount: pk.amount, x: pk.x, y: pk.y });
+      if (pk.kind === 'upgrade') w.events.push({ e: 'upgrade', x: pk.x, y: pk.y, ...(pk.upgrade ? { upgrade: pk.upgrade } : {}) });
     }
-    w.pickups = w.pickups.filter((pk) => pk.kind === 'special');
+    w.pickups = w.pickups.filter((pk) => pk.kind !== 'upgrade');
     winLevel(w);
   }
   if (p.dead && p.deadT > 2.2) w.status = 'lost';

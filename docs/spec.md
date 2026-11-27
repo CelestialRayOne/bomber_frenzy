@@ -70,7 +70,7 @@ building, tunable at any time; change this file when a choice changes.
 - A brick swallows the flame that breaks it: no fire and no damage on its cell, for anyone **(owner)**. While it
   collapses it keeps absorbing the flames of any number of other bombs **(owner)**. It burns away white-hot as it
   breaks, the classic bomber look **(owner)**: very bright, almost white, filling exactly its own square and never
-  spilling past it, cooling to yellow and orange (visual only; the cell still never hurts anyone). It visibly crumbles and blocks
+  spilling past it, then burning away evenly from every side toward its centre **(owner)** (visual only; the cell still never hurts anyone). It visibly crumbles and blocks
   the way for about 0.3 s before anyone can walk through **(owner)**.
 - Flames hit each unit once per explosion, with no invulnerability frames for anyone **(owner)**. Your own flames
   hurt you as much as they hurt robots **(owner)**, minus Flame Shield.
@@ -93,9 +93,8 @@ building, tunable at any time; change this file when a choice changes.
   **(owner)**. Robots drop more than bricks **(owner)**. Flames don't destroy them **(owner)**. Each level also
   pays a completion bonus. Replaying a level you already cleared pays half, drops and bonus alike **(owner)**.
 - Death costs the scraps collected this round plus 5% of your saved scraps. Upgrades are never lost **(owner)**.
-- The level counts as won (and is saved) the instant the cadet enters the portal or grabs the special **(owner)**,
-  even if the player quits during the victory animation. Entering the portal also collects all gold still lying
-  on the floor **(owner)**.
+- The level counts as won (and is saved) the instant the cadet enters the portal **(owner)**, even if the player
+  quits during the victory animation. Scraps left on the floor are not collected (owner: no auto-pickup).
 - No stars **(owner)**.
 
 ## Campaign
@@ -199,6 +198,9 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
   moment after each hit, hidden at full health.
 - The top bar shows the level's hidden upgrade: a faint "?" until it is found, then its icon (a check mark on a
   replay where it was found before) **(owner)**.
+- Scraps are picked up from the cadet's tile plus 2 tiles in every direction, diagonals too (they fly to the
+  cadet) **(owner)**. Nothing is collected automatically at the portal **(owner)**. Robots scatter their scraps
+  over their tile and the tiles right around it (up to 3 pieces); bosses over up to 2 tiles around **(owner)**.
 - Scrap drops are drawn twice as big as the first version **(owner)**.
 - Pickups show what they are (owner: no vague orbs): the hidden upgrade shows its upgrade's icon (decided when
   the brick breaks), a boss's special drop shows that special's icon.

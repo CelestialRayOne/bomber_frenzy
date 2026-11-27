@@ -1,5 +1,6 @@
 // Damage, deaths and drops.
 import { brickGold, robotGold, SPECIAL_NUMBERS } from './progress';
+import { isSoft, isWall } from './physics';
 import { makeRobot } from './robots';
 import type { Dir } from './types';
 import type { Pickup, Robot, World } from './world';
@@ -63,7 +64,25 @@ export function killRobot(w: World, r: Robot): void {
   const cx = Math.round(r.x);
   const cy = Math.round(r.y);
   w.events.push({ e: 'robotDie', id: r.id, kind: r.kind, x: r.x, y: r.y, dir: r.dir });
-  if (!r.minion) spawnPickup(w, 'gold', cx, cy, Math.max(1, Math.round(robotGold(w.info.level, r.kind) * goldMult(w))));
+  if (!r.minion) {
+    // Scattered over up to 3 pieces on the robot's cell and the open cells right around it (owner).
+    const total = Math.max(1, Math.round(robotGold(w.info.level, r.kind) * goldMult(w)));
+    const spots: [number, number][] = [[cx, cy]];
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const x = cx + dx;
+        const y = cy + dy;
+        if ((dx || dy) && !isWall(w, x, y) && !isSoft(w, x, y)) spots.push([x, y]);
+      }
+    }
+    const pieces = Math.min(total, 3, spots.length);
+    const first = spots.shift()!;
+    const picked = [first, ...w.rng.shuffle(spots).slice(0, pieces - 1)];
+    picked.forEach(([x, y], k) => {
+      const amt = Math.floor(total / pieces) + (k < total % pieces ? 1 : 0);
+      if (amt > 0) spawnPickup(w, 'gold', x, y, amt);
+    });
+  }
   if (r.kind === 'splitter') {
     w.events.push({ e: 'split', x: r.x, y: r.y });
     for (let k = 0; k < 2; k++) {

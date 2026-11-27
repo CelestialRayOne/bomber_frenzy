@@ -265,6 +265,9 @@ function updateSlime(w: World, dt: number): void {
 }
 
 /** Pickups: pop-in, belts, collection. */
+/** Scrap pickup reach in tiles around the cadet's tile (owner: its tile + 2 in every direction). */
+export const SCRAP_REACH = 2;
+
 export function updatePickups(w: World, dt: number): void {
   const p = w.player;
   const belt = w.hazards.belt;
@@ -274,6 +277,7 @@ export function updatePickups(w: World, dt: number): void {
       const cx = Math.round(pk.x);
       const cy = Math.round(pk.y);
       const d = belt.dirs[cy * w.W + cx] ?? -1;
+      if (pk.homing) continue;
       const at = Math.abs(pk.x - cx) < 1e-6 && Math.abs(pk.y - cy) < 1e-6;
       if (at) pk.slideDir = d >= 0 && !isWall(w, cx + DX[d]!, cy + DY[d]!) && !isSoft(w, cx + DX[d]!, cy + DY[d]!) ? (d as Dir) : null;
       if (pk.slideDir !== null) {
@@ -289,6 +293,24 @@ export function updatePickups(w: World, dt: number): void {
     }
   }
   if (p.dead || p.won) return;
+  // Scraps within 2 tiles of the cadet's tile, diagonals included (owner), fly to it.
+  const pcx = Math.round(p.x);
+  const pcy = Math.round(p.y);
+  for (const pk of w.pickups) {
+    if ((pk.kind !== 'gold' && pk.kind !== 'goldBig') || pk.age <= 0.25) continue;
+    if (!pk.homing && Math.abs(Math.round(pk.x) - pcx) <= SCRAP_REACH && Math.abs(Math.round(pk.y) - pcy) <= SCRAP_REACH) pk.homing = true;
+    if (pk.homing) {
+      const dx = p.x - pk.x;
+      const dy = p.y - pk.y;
+      const d = Math.hypot(dx, dy);
+      const step = Math.min(d, (6 + pk.age * 6) * dt);
+      if (d > 1e-6) {
+        pk.x += (dx / d) * step;
+        pk.y += (dy / d) * step;
+      }
+      pk.slideDir = null;
+    }
+  }
   const keep = [];
   for (const pk of w.pickups) {
     const d = Math.hypot(pk.x - p.x, pk.y - p.y);

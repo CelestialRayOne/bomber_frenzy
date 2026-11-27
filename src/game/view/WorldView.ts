@@ -329,39 +329,33 @@ export class WorldView {
     const cx = wx(x);
     const bottom = wy(y) + T / 2;
     const inset = 4;
-    const x0 = cx - T / 2 + inset;
     const w = T - inset * 2;
     const h = T + CRATE_RISE - inset * 2;
-    const y0 = bottom - inset - h;
-    // The block itself flashes white and sinks into its own footprint (scaled from its base, never wider).
+    const my = bottom - inset - h / 2;
+    // The block goes white-hot and burns away evenly from every side toward its centre (owner: not sinking to
+    // the bottom), never spilling past its square.
+    img.setOrigin(0.5, 0.5).setY(bottom - img.height / 2);
     img.setTint(0xfffbe8);
     img.setTintMode(Phaser.TintModes.FILL);
-    this.scene.tweens.add({ targets: img, scaleY: 0.15, alpha: 0, duration: 380, ease: 'Quad.easeIn', onComplete: () => img.destroy() });
-    const g = this.scene.add.graphics().setDepth(row(y) + 1).setBlendMode(Phaser.BlendModes.ADD);
-    const tongues = Array.from({ length: 6 }, (_, k) => ({ x: x0 + (w * (k + 0.5)) / 6, ph: Math.random() * 6, s: 0.7 + Math.random() * 0.3 }));
+    this.scene.tweens.add({ targets: img, scale: 0.35, alpha: 0, duration: 420, ease: 'Quad.easeIn', onComplete: () => img.destroy() });
+    const g = this.scene.add.graphics().setDepth(row(y) + 1);
     const lerp = (a: number, b2: number, t: number) => a + (b2 - a) * t;
-    const col = (t: number) => {
-      // white -> yellow -> orange
-      const r = 255;
-      const gg = t < 0.5 ? lerp(252, 225, t * 2) : lerp(225, 140, (t - 0.5) * 2);
-      const bb = t < 0.5 ? lerp(235, 110, t * 2) : lerp(110, 40, (t - 0.5) * 2);
-      return Phaser.Display.Color.GetColor(r, Math.round(gg), Math.round(bb));
-    };
+    const col = (t: number) => Phaser.Display.Color.GetColor(255, Math.round(t < 0.5 ? lerp(252, 230, t * 2) : lerp(230, 170, (t - 0.5) * 2)),
+      Math.round(t < 0.5 ? lerp(240, 140, t * 2) : lerp(140, 70, (t - 0.5) * 2)));
     this.scene.tweens.addCounter({
-      from: 0, to: 1, duration: 620,
+      from: 0, to: 1, duration: 560,
       onUpdate: (tw) => {
         const t = tw.getValue() ?? 0;
-        const a = (t < 0.35 ? 1 : 1 - ((t - 0.35) / 0.65) ** 1.5) * (0.85 + Math.random() * 0.15);
+        // Full square at first, then shrinking evenly in all directions while it fades.
+        const k = t < 0.3 ? 1 : 1 - ((t - 0.3) / 0.7) ** 1.2;
+        // Stays fully bright while it shrinks; only the last bit fades.
+        const a = (t < 0.8 ? 1 : 1 - (t - 0.8) / 0.2) * (0.92 + Math.random() * 0.08);
+        const sw = w * (0.35 + 0.65 * k);
+        const sh = h * (0.35 + 0.65 * k);
         g.clear();
-        // White-hot core over the whole square.
-        g.fillStyle(col(t), a * 0.9).fillRect(x0, y0, w, h);
-        // Brighter fire tongues licking up from the base, always inside the square.
-        g.fillStyle(col(Math.max(0, t - 0.25)), a);
-        for (const f of tongues) {
-          const top = y0 + h * (1 - f.s * (0.75 + 0.25 * Math.sin(t * 30 + f.ph)) * (1 - t * 0.5));
-          const half = w / 12 + 4;
-          g.fillTriangle(Math.max(x0, f.x - half), y0 + h, Math.min(x0 + w, f.x + half), y0 + h, f.x, Math.max(y0, top));
-        }
+        g.fillStyle(col(t), a).fillRect(cx - sw / 2, my - sh / 2, sw, sh);
+        // A hotter, whiter core.
+        g.fillStyle(0xffffff, a).fillRect(cx - sw * 0.34, my - sh * 0.34, sw * 0.68, sh * 0.68);
       },
       onComplete: () => g.destroy(),
     });
@@ -429,7 +423,7 @@ export class WorldView {
     }
 
     // Portal.
-    if (w.portal.revealed && (!w.info.boss || !w.info.reward)) {
+    if (w.portal.revealed) {
       this.portalImg.setVisible(true).setTexture(w.portal.open ? 'portal_open' : 'portal_locked');
       this.portalSwirl.setVisible(w.portal.open).setRotation(-time * 3).setScale(1 + Math.sin(time * 4) * 0.08);
     }
