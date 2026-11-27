@@ -1,0 +1,350 @@
+// Robot AI. Robots walk cell to cell; bombs block them; they overlap each other and the player (owner).
+// AI is idle off screen (owner). Pathing is deliberately clumsy (owner): a distance field with random detours.
+import { damagePlayer } from './combat';
+import { bombAt, blocksFire, clearLine, isSoft, isWall, lineOfSight, robotBlocked } from './physics';
+import { DX, DY, type Dir, type RobotKind } from './types';
+import type { Robot, World } from './world';
+
+export interface RobotDef {
+  hp: number;
+  speed: number;
+  /** Chance of a random step instead of the best one. */
+  clumsy: number;
+  melee: number;
+}
+
+/** Player base speed is 3 tiles/s; robot speeds follow the owner's fractions. */
+export const ROBOT_DEFS: Readonly<Record<RobotKind, RobotDef>> = {
+  walker: { hp: 20, speed: 0.75, clumsy: 0.3, melee: 10 },
+  laser: { hp: 20, speed: 0.375, clumsy: 0.25, melee: 8 },
+  hunter: { hp: 32, speed: 0.75, clumsy: 0.15, melee: 12 },
+  charger: { hp: 28, speed: 0.9, clumsy: 0.25, melee: 10 },
+  phantom: { hp: 24, speed: 0.9, clumsy: 0.25, melee: 10 },
+  splitter: { hp: 30, speed: 1.1, clumsy: 0.2, melee: 10 },
+  mini: { hp: 10, speed: 1.6, clumsy: 0.3, melee: 6 },
+};
+
+export const HUNTER_CHASE = 1.5;
+export const CHARGER_DASH = 7;
+export const LASER_RANGE = 10;
+export const LASER_CHARGE = 0.8;
+export const LASER_FIRE = 0.3;
+export const LASER_COOLDOWN = 3.2;
+
+export function makeRobot(w: World, kind: RobotKind, x: number, y: number, minion: boolean): Robot {
+  const def = ROBOT_DEFS[kind];
+  const hp = Math.round(def.hp * w.info.hpScale);
+  const dir = w.rng.int(0, 3) as Dir;
+  return {
+    id: w.nextId++, kind, x, y, hp, maxHp: hp, speed: def.speed, dir, tx: x, ty: y, state: 'walk', timer: 0,
+    cooldown: w.rng.range(0.5, 2), meleeCd: 0.5, awake: false, alert: 0, flash: 0, beam: null, dashHit: false,
+    anim: w.rng.range(0, 10), slowed: 0, melee: Math.round(def.melee * w.info.dmgScale), wanderDir: dir,
+    wanderT: w.rng.range(1, 3), minion,
+  };
+}
+
+/** BFS distance field from the player's cell. ghost=true lets soft bricks through (phantoms). */
+export function computeField(w: World, out: Int16Array, ghost: boolean): void {
+  out.fill(-1);
+  const p = w.player;
+  const sx = Math.round(p.x);
+  const sy = Math.round(p.y);
+  if (sx < 0 || sy < 0 || sx >= w.W || sy >= w.H) return;
+  const q = new Int32Array(w.W * w.H);
+  let head = 0;
+  let tail = 0;
+  const s = sy * w.W + sx;
+  out[s] = 0;
+  q[tail++] = s;
+  while (head < tail) {
+    const c = q[head++] as number;
+    const x = c % w.W;
+    const y = (c - x) / w.W;
+    const dist = out[c] as number;
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DX[d]!;
+      const ny = y + DY[d]!;
+      const n = ny * w.W + nx;
+      if (nx < 0 || ny < 0 || nx >= w.W || ny >= w.H || (out[n] as number) >= 0) continue;
+      if (isWall(w, nx, ny) || (!ghost && isSoft(w, nx, ny)) || bombAt(w, nx, ny)) continue;
+      out[n] = dist + 1;
+      q[tail++] = n;
+    }
+  }
+}
+
+function isAwake(w: World, r: Robot): boolean {
+  return r.x >= w.viewX0 - 1 && r.x <= w.viewX1 + 1;
+}
+
+function openDirs(w: World, r: Robot, cx: number, cy: number): Dir[] {
+  const out: Dir[] = [];
+  for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) if (!robotBlocked(w, cx + DX[d]!, cy + DY[d]!, r.kind)) out.push(d);
+  return out;
+}
+
+function chooseStep(w: World, r: Robot, cx: number, cy: number, homing: boolean): Dir | null {
+  const opts = openDirs(w, r, cx, cy);
+  if (!opts.length) return null;
+  const back = ((r.dir + 2) % 4) as Dir;
+  const forward = opts.filter((d) => d !== back);
+  const field = r.kind === 'phantom' ? w.fieldGhost : w.field;
+  const here = field[cy * w.W + cx] ?? -1;
+  const def = ROBOT_DEFS[r.kind];
+  if (homing && here > 0 && !w.player.dead) {
+    if (!w.rng.chance(def.clumsy)) {
+      let best: Dir[] = [];
+      let bestV = here;
+      for (const d of opts) {
+        const v = field[(cy + DY[d]!) * w.W + cx + DX[d]!] ?? -1;
+        if (v < 0) continue;
+        if (v < bestV) {
+          bestV = v;
+          best = [d];
+        } else if (v === bestV && v < here) best.push(d);
+      }
+      if (best.length) return w.rng.pick(best);
+    }
+    return w.rng.pick(forward.length ? forward : opts);
+  }
+  // Wander: keep a preferred direction for a while, avoid reversing.
+  if (r.wanderT <= 0) {
+    r.wanderDir = w.rng.int(0, 3) as Dir;
+    r.wanderT = w.rng.range(1.5, 4);
+  }
+  if (opts.includes(r.wanderDir) && w.rng.chance(0.75)) return r.wanderDir;
+  return w.rng.pick(forward.length ? forward : opts);
+}
+
+function playerDist(w: World, r: Robot): number {
+  return Math.hypot(w.player.x - r.x, w.player.y - r.y);
+}
+
+/** Aligned with the player on a row or column with a clear line (bombs pass when `bombsPass`). */
+function alignedDir(w: World, r: Robot, maxRange: number, bombsPass: boolean): Dir | null {
+  const p = w.player;
+  if (p.dead) return null;
+  const rx = Math.round(r.x);
+  const ry = Math.round(r.y);
+  const px = Math.round(p.x);
+  const py = Math.round(p.y);
+  const blocks = (x: number, y: number) => blocksFire(w, x, y) || (!bombsPass && !!bombAt(w, x, y));
+  if (ry === py && Math.abs(p.y - ry) < 0.45 && Math.abs(px - rx) <= maxRange && px !== rx) {
+    if (clearLine(rx, ry, px, py, blocks) && !blocks(px, py)) return px > rx ? 1 : 3;
+  }
+  if (rx === px && Math.abs(p.x - rx) < 0.45 && Math.abs(py - ry) <= maxRange && py !== ry) {
+    if (clearLine(rx, ry, px, py, blocks) && !blocks(px, py)) return py > ry ? 2 : 0;
+  }
+  return null;
+}
+
+function hunterSees(w: World, r: Robot): boolean {
+  const d = playerDist(w, r);
+  if (d > 4.5 || w.player.dead) return false;
+  return lineOfSight(w, r.x, r.y, w.player.x, w.player.y, true);
+}
+
+function beamCells(w: World, r: Robot, d: Dir): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
+  let x = Math.round(r.x);
+  let y = Math.round(r.y);
+  for (let k = 0; k < LASER_RANGE + 2; k++) {
+    x += DX[d]!;
+    y += DY[d]!;
+    if (blocksFire(w, x, y)) break; // bricks and walls stop it, bombs do not (owner)
+    out.push({ x, y });
+  }
+  return out;
+}
+
+export function updateRobots(w: World, dt: number): void {
+  const p = w.player;
+  for (const r of w.robots) {
+    r.anim += dt;
+    r.flash = Math.max(0, r.flash - dt);
+    if (r.state === 'dying') {
+      r.timer += dt;
+      continue;
+    }
+    r.awake = isAwake(w, r);
+    if (!r.awake) continue;
+    r.cooldown -= dt;
+    r.meleeCd -= dt;
+    r.wanderT -= dt;
+    r.slowed = Math.max(0, r.slowed - dt);
+    if (r.kind === 'hunter') {
+      if (hunterSees(w, r)) r.alert = Math.max(r.alert, 6);
+      else r.alert = Math.max(0, r.alert - dt);
+    }
+
+    // Timed states.
+    if (r.state === 'attack') {
+      r.timer -= dt;
+      if (r.timer <= 0) {
+        if (!p.dead && playerDist(w, r) < 0.85) damagePlayer(w, r.melee, `a ${robotName(r.kind)}`);
+        r.state = 'walk';
+        r.meleeCd = 1.0;
+      }
+      continue;
+    }
+    if (r.state === 'charge') {
+      r.timer -= dt;
+      if (r.timer <= 0) {
+        r.state = 'fire';
+        r.timer = LASER_FIRE;
+        r.beam = beamCells(w, r, r.dir);
+        r.dashHit = false;
+        w.events.push({ e: 'laserFire', id: r.id });
+      }
+      continue;
+    }
+    if (r.state === 'fire') {
+      r.timer -= dt;
+      if (!r.dashHit && r.beam && !p.dead) {
+        const px = Math.round(p.x);
+        const py = Math.round(p.y);
+        const onLine = r.dir === 1 || r.dir === 3 ? Math.abs(p.y - Math.round(r.y)) < 0.5 : Math.abs(p.x - Math.round(r.x)) < 0.5;
+        if (onLine && r.beam.some((c) => c.x === px && c.y === py)) {
+          r.dashHit = true;
+          damagePlayer(w, Math.round(18 * w.info.dmgScale), 'a laser bot');
+        }
+      }
+      if (r.timer <= 0) {
+        r.state = 'walk';
+        r.beam = null;
+        r.cooldown = LASER_COOLDOWN;
+      }
+      continue;
+    }
+    if (r.state === 'rev') {
+      r.timer -= dt;
+      if (r.timer <= 0) {
+        r.state = 'dash';
+        r.dashHit = false;
+      }
+      continue;
+    }
+    if (r.state === 'stun') {
+      r.timer -= dt;
+      if (r.timer <= 0) r.state = 'walk';
+      continue;
+    }
+    if (r.state === 'dash') {
+      let dist = CHARGER_DASH * dt;
+      while (dist > 1e-6) {
+        const cx = Math.round(r.x);
+        const cy = Math.round(r.y);
+        const at = Math.abs(r.x - cx) < 1e-6 && Math.abs(r.y - cy) < 1e-6;
+        if (at && robotBlocked(w, cx + DX[r.dir]!, cy + DY[r.dir]!, r.kind)) {
+          r.state = 'stun';
+          r.timer = 1.2;
+          r.cooldown = 2.5;
+          r.tx = cx;
+          r.ty = cy;
+          w.events.push({ e: 'bump', x: cx, y: cy });
+          break;
+        }
+        const tx = at ? cx + DX[r.dir]! : (DX[r.dir]! > 0 ? Math.floor(r.x) + 1 : DX[r.dir]! < 0 ? Math.ceil(r.x) - 1 : cx);
+        const ty = at ? cy + DY[r.dir]! : (DY[r.dir]! > 0 ? Math.floor(r.y) + 1 : DY[r.dir]! < 0 ? Math.ceil(r.y) - 1 : cy);
+        const need = Math.abs(tx - r.x) + Math.abs(ty - r.y);
+        const step = Math.min(need, dist);
+        r.x += DX[r.dir]! * step;
+        r.y += DY[r.dir]! * step;
+        if (Math.abs(r.x - tx) < 1e-6) r.x = tx;
+        if (Math.abs(r.y - ty) < 1e-6) r.y = ty;
+        dist -= step;
+      }
+      if (!r.dashHit && !p.dead && playerDist(w, r) < 0.65) {
+        r.dashHit = true;
+        damagePlayer(w, Math.round(r.melee * 1.6), 'a charger bot');
+      }
+      if (r.state !== 'dash') {
+        r.tx = Math.round(r.x);
+        r.ty = Math.round(r.y);
+      }
+      continue;
+    }
+
+    // Melee: start a wind-up when touching the player (owner: animated melee).
+    if (!p.dead && !p.won && r.meleeCd <= 0 && playerDist(w, r) < 0.6) {
+      r.state = 'attack';
+      r.timer = 0.4;
+      w.events.push({ e: 'robotAttack', id: r.id });
+      continue;
+    }
+
+    // Walking: move towards the target cell; decide at cell centres.
+    const atTarget = Math.abs(r.x - r.tx) < 1e-6 && Math.abs(r.y - r.ty) < 1e-6;
+    if (atTarget) {
+      r.x = r.tx;
+      r.y = r.ty;
+      const cx = r.tx;
+      const cy = r.ty;
+      if (r.kind === 'laser' && r.cooldown <= 0) {
+        const d = alignedDir(w, r, LASER_RANGE, true);
+        if (d !== null) {
+          r.dir = d;
+          r.state = 'charge';
+          r.timer = LASER_CHARGE;
+          w.events.push({ e: 'laserCharge', id: r.id });
+          continue;
+        }
+      }
+      if (r.kind === 'charger' && r.cooldown <= 0) {
+        const d = alignedDir(w, r, 8, false);
+        if (d !== null && !robotBlocked(w, cx + DX[d]!, cy + DY[d]!, r.kind)) {
+          r.dir = d;
+          r.state = 'rev';
+          r.timer = 0.7;
+          w.events.push({ e: 'rev', id: r.id });
+          continue;
+        }
+      }
+      const homing = r.kind === 'hunter' ? r.alert > 0 : true;
+      const d = chooseStep(w, r, cx, cy, homing);
+      if (d === null) continue;
+      r.dir = d;
+      r.tx = cx + DX[d]!;
+      r.ty = cy + DY[d]!;
+      if (r.kind === 'phantom' && isSoft(w, r.tx, r.ty) !== isSoft(w, cx, cy)) w.events.push({ e: 'phase', id: r.id });
+    } else if (robotBlocked(w, r.tx, r.ty, r.kind)) {
+      // Something (a bomb) appeared ahead: turn back to the cell we came from.
+      const bx = r.tx - DX[r.dir]!;
+      const by = r.ty - DY[r.dir]!;
+      r.dir = ((r.dir + 2) % 4) as Dir;
+      r.tx = bx;
+      r.ty = by;
+    }
+    let speed = r.speed;
+    if (r.kind === 'hunter' && r.alert > 0) speed = HUNTER_CHASE;
+    if (r.slowed > 0) speed *= 1 - slimeSlow(w);
+    const dist = speed * dt;
+    const dx = r.tx - r.x;
+    const dy = r.ty - r.y;
+    const len = Math.abs(dx) + Math.abs(dy);
+    if (len <= dist) {
+      r.x = r.tx;
+      r.y = r.ty;
+    } else {
+      r.x += (dx / len) * dist;
+      r.y += (dy / len) * dist;
+    }
+  }
+  // Remove finished death animations (renderer debris lives on its own).
+  w.robots = w.robots.filter((r) => r.state !== 'dying' || r.timer < 1.2);
+}
+
+function slimeSlow(w: World): number {
+  return 0.3 + 0.08 * w.load.cat.move;
+}
+
+export function robotName(k: RobotKind): string {
+  return { walker: 'walker bot', laser: 'laser bot', hunter: 'hunter bot', charger: 'charger bot', phantom: 'phantom bot', splitter: 'splitter bot', mini: 'mini bot' }[k];
+}
+
+/** Robots alive (not dying). */
+export function robotsAlive(w: World): number {
+  let n = 0;
+  for (const r of w.robots) if (r.state !== 'dying') n++;
+  return n;
+}

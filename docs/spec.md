@@ -1,0 +1,194 @@
+# Bomber Frenzy: spec
+
+Source of truth for the game. Owner decisions are marked **(owner)**. Everything else is a design choice made while
+building, tunable at any time; change this file when a choice changes.
+
+## Product
+
+- Fast-paced futuristic arena bomber, inspired by Atomic Bomberman's feel (owner: "the golden example") and
+  Bomber Friends' landscape, horizontally scrolling arena **(owner)**.
+- CrazyGames web release first, keyboard and touch both first-class **(owner)**. Landscape locked on phones.
+- No monetization yet; the cadet's suit colour is a parameter so skins can be sold later **(owner)**.
+- Public repo, no licence, all rights reserved **(owner)**.
+
+## Look
+
+- 3/4 view like Atomic Bomberman **(owner)**: floor tiles seen from above, walls with a visible front face, upright
+  characters. Futuristic, vibrant, kid-friendly; visibility comes first **(owner)**.
+- Everything is drawn in code (Canvas 2D painters baked into textures at boot, at device resolution).
+- Player: a space cadet in a full suit, default blue **(owner)**. Robots: one distinct colour per type **(owner)**.
+- Regular floor: dark teal hex-panel deck with soft glowing seams. Hard walls: chunky alloy pillars with a lit top.
+  Soft bricks: neon-trimmed cargo crates. Every special level type has its own palette **(owner: distinct art)**.
+- Death animations are complex frame animations (not physics). Robot debris disappears after a short time
+  **(owner)**.
+
+## Arena
+
+- 13 rows tall (border included) **(owner)**. Width grows from 17 columns (level 1) to about 61 (level 100) and
+  about 71 (level 150).
+- Hard walls are randomly generated pieces (1x1, 2x1, 1x2, 2x2, L, T, bars), not a checkerboard; open plazas
+  wider than 3x3 can occur **(owner)**. Every non-hard cell is reachable from the start (soft bricks ignored).
+  Quantum walls are left out of this check **(owner)**.
+- The camera follows the player horizontally (and vertically only if the screen is too short for 13 rows).
+
+## Movement and controls
+
+- Atomic feel **(owner)**: free movement along lanes, with corner sliding that nudges you into a lane when
+  you are slightly off it.
+- Base speed 3 tiles/s **(owner)**, capped by upgrades at 4.6.
+- Touch: floating joystick on the left half of the screen **(owner)**, action buttons on the right.
+- Keyboard **(owner: WASD free, arrows, Space)**: arrows or WASD move, Space/J lays a bomb, Q/K = bomb-type
+  special, E/L = movement special, Esc/P = pause. One button per category **(owner)**. Only categories with an
+  active ability show a button (bomb type: remote and cluster; movement: wall passer). Rebindable in the Controls
+  menu.
+- Bombs block everyone. Only the bomb you just placed can be walked off **(owner)**.
+
+## Bombs and flames
+
+- Fuse 2.2 s. Start with 1 bomb, max 10 **(owner)**. Flame range starts at 3 (centre + 2) **(owner)** and is a basic
+  upgrade **(owner)**, max 8.
+- The flame is a cross. Each arm stops at a hard wall, and destroys and stops at the first soft brick. Bombs in the
+  path chain-detonate after 0.2 s **(owner)**. Flames pass through robots **(owner)**, gold and pickups.
+- Flames hit each unit once per explosion, with no invulnerability frames for anyone **(owner)**. Your own flames
+  hurt you as much as they hurt robots **(owner)**, minus Flame Shield.
+- Knockback **(owner)**: an explosion pushes the player away. The closer the player is to the bomb, the further the
+  push, up to 2.2 tiles. Asteroid impacts knock back too; robot melee does not **(owner)**. Upgrading Magnet Skates
+  shortens the push **(owner)**.
+
+## Win, loss, gold
+
+- Regular level: kill every robot and find the portal hidden in a soft brick. A portal found early stays locked
+  until all robots are dead **(owner)**.
+- Boss level: the boss is spawned at the far right of the map **(owner)**. Bosses 1-13 drop their special power-up,
+  and picking it up wins the level **(owner)**. Bosses 14-15 drop gold, and their level is finished through the
+  hidden portal once the boss and all robots are dead.
+- Gold: about 25% of bricks hide gold **(owner)**. Robots drop more than bricks **(owner)**. Flames don't destroy
+  gold **(owner)**. Each level also pays a completion bonus.
+- Death costs the gold collected this round plus 5% of your saved gold. Upgrades are never lost **(owner)**.
+- No stars **(owner)**.
+
+## Campaign
+
+- 150 levels, 15 bosses (every 10th level) **(owner)**. Bosses 1-13 each unlock one special **(owner)**, bosses
+  14-15 give gold only **(owner)**. Kick is the first unlock, at level 10 **(owner)**.
+- Level types: levels 1-10 are regular **(owner)**. After that the pattern is regular, regular, special **(owner)**,
+  and boss levels are always special **(owner)**. Ice is introduced at level 13, the first special slot after
+  level 10 (choice: level 10 must stay regular). From level 20 every boss level introduces the next type, in the
+  owner's order: 20 conveyor, 30 teleport, 40 quantum, 50 laser, 60 water, 70 asteroid, 80 train, 90 toxic. Once
+  introduced, a type is mixed into later special slots **(owner)**. Levels 100-150 reuse existing types **(owner)**.
+  Boss levels 10, 100-150 use a type from the mix.
+- No worlds, one continuous level list **(owner)**.
+- Difficulty ramps with width, robot count, robot HP and damage, robot variety, and the intensity of special
+  types. The exception is water: its oxygen lasts longer on wider maps **(owner)**.
+
+## Units
+
+Player: 100 HP, flame damage 20 at the start (upgrades raise both).
+
+| Robot | Colour | From level | Speed (tiles/s) | HP (base) | Behaviour |
+|---|---|---|---|---|---|
+| Walker | yellow **(owner)** | 1 | 0.75 (1/4 of player) **(owner)** | 20 | Walks towards the player on a slightly random, clumsy path **(owner)** |
+| Laser | red **(owner)** | 3 | 0.375 (1/8) **(owner)** | 20 | Lined up with the player and ready: charges up (visible), then fires a laser. The beam is blocked by walls and bricks, passes bombs, damages nothing but the player **(owner)**. Creeps towards the player during cooldown **(owner)** |
+| Hunter | green **(owner)** | 6 | wander 0.75, chase 1.5 (1/2) **(owner)** | 32 | Wanders until it sees the player (shorter sight than other bots) or takes damage **(owner)**, then rushes in |
+| Charger | orange | 16 | 0.9, dash 7 | 28 | Lined up with the player with nothing in between: revs up, then dashes in a straight line until it hits something. Stunned afterwards |
+| Phantom | purple | 31 | 0.9 | 24 | Floats through soft bricks. Fades nearly invisible while inside them |
+| Splitter | pink | 51 | 1.1 | 30 | Splits into two Minis when destroyed (Minis: 1.6 tiles/s, 10 HP, never split) |
+
+- Robot AI is idle while the robot is off screen (plus a 1-tile margin) **(owner)**.
+- Robots overlap each other and the player **(owner)**. Bombs block them. Melee attacks have a wind-up animation
+  **(owner)**.
+- HP and damage scale with the level number **(owner)**.
+
+## Bosses
+
+15 hovering bosses, each 2x2 tiles, each with its own look and moveset, built from a shared set of attacks: stomp
+shockwave, summon, aimed or spread shots, row/column beams, tile strikes, dash, teleport, phasing, boss bombs and
+heal. Each boss enrages at 50% HP. Bosses fly over walls and bricks within the arena on the right.
+
+| # | Level | Boss | Type | Drops |
+|---|---|---|---|---|
+| 1 | 10 | Gearhead | regular | Kick |
+| 2 | 20 | Hauler | conveyor | Magnet Skates |
+| 3 | 30 | Warp Weaver | teleport | Remote Control |
+| 4 | 40 | Flicker | quantum | Flame Shield |
+| 5 | 50 | Prism | laser | Piercing Flame |
+| 6 | 60 | Leviathan | water | Wall Passer |
+| 7 | 70 | Meteor Caller | asteroid | Gold Armor |
+| 8 | 80 | Locomotor | train | Cluster Bomb |
+| 9 | 90 | Sludge Titan | toxic | Slime Skates |
+| 10 | 100 | Inferno Core | ice | Lingering Flame |
+| 11 | 110 | Hydra Array | laser | Line Bombs |
+| 12 | 120 | Nano Hive | conveyor | Regeneration |
+| 13 | 130 | Solar Tyrant | asteroid | Golden Flame |
+| 14 | 140 | Void Reaper | teleport | gold |
+| 15 | 150 | Omega Prime | quantum | gold |
+
+## Workshop
+
+Basic upgrades (gold): flame damage, max HP, flame range, speed (capped, pricier), bombs (capped at 10, pricier)
+**(owner)**.
+
+Specials: one equipped per category **(owner)**. Each category has one upgrade track shared by its items, 5
+levels, pricier than basic upgrades **(owner)**.
+
+- **Bomb type** **(owner)**
+  - Remote control: the bomb-type button lays a remote bomb with a frozen red timer on it. Holding the button
+    (or tapping it when you can't lay another) detonates all remote bombs. Quota per level: 3 + 2 per category
+    level **(owner: upgrade scales the count)**. Remote bombs count against the bomb limit **(owner)**.
+  - Cluster bomb: the button lays a cluster bomb. When it explodes, 2 child bombs appear on random free cells
+    nearby (0.4 s fuse, half damage, half range) **(owner)**. Quota per level: 3 + 2 per category level.
+  - Line bombs: pressing the bomb button twice on the same tile lays bombs in a line in the direction you face, up
+    to your remaining bombs **(owner)**. Upgrades raise the line length (2 + 1 per level), never above the bomb
+    limit **(owner)**.
+- **Movement** **(owner)**
+  - Magnet skates: immune to ice. Upgrades reduce knockback (12% per level) **(owner: no speed bonus)**.
+  - Wall passer: the movement button lets you pass through soft walls for 5 s. Cooldown 30 s, minus 3 s per
+    level **(owner)**. If it ends while you're inside a brick, you get a 1 s warning, then are pushed to the
+    nearest free tile.
+  - Slime skates: you leave a yellow slime trail that lasts 1.5 s and slows robots by 30%, plus 8% per level
+    **(owner)**.
+- **Flames** **(owner)**
+  - Golden flame: a chance (10% + 6% per level) that a normal bomb is golden, with infinite range until a hard
+    wall; it still stops at the first soft brick **(owner)**. Cluster bombs are never golden **(owner)**.
+  - Piercing flame: flames pass through 1 soft brick, plus 1 per level, destroying each one **(owner)**.
+  - Lingering flame: flame tiles keep burning for 1.5 s and deal small damage over time, to the player as well
+    **(owner)**. Upgrades raise the damage **(owner)**.
+- **Utility** **(owner)**
+  - Kick: walk into a bomb to kick it. A kicked bomb explodes when it hits a robot **(owner)**. Upgrades make
+    kicks faster **(owner)**. Kicking has its own animation **(owner)**.
+  - Flame shield: less damage from your own flames, 25% plus 10% per level **(owner)**.
+  - Gold armor: more gold found, 25% plus 15% per level **(owner)**.
+  - Regeneration: very slow healing over time **(owner)**, 0.4% of max HP per second plus 0.2% per level.
+
+## Special level types (owner, with tuning choices)
+
+- **Ice**: only the player slides **(owner)**: momentum, slow braking, overshooting corners. Magnet skates make you
+  immune. Grows slipperier on later levels.
+- **Conveyor**: a rectangular belt loop around the level, 2-3 tiles in from the edges **(owner)**. It carries the
+  player when standing still, speeds them up going with it and slows them going against it. Bombs and gold ride it
+  too, like Atomic **(owner)**. Robots are unaffected **(owner)**. The belt gets faster on later levels.
+- **Teleport**: colour-coded pad pairs, player only, step off before a pad works again **(owner)**. Some pockets of
+  the map can only be reached through a pad.
+- **Quantum**: some hard walls flicker slowly in and out of existence, with a warning before they reappear
+  **(owner)**. A wall reappearing on the player kills them **(owner)**. Robots are pushed out instead **(owner)**.
+  A bomb on a reappearing wall goes off. A vanished wall is fully gone (flames and units pass) **(owner)**.
+- **Laser**: always-on beams between emitter walls, blocking nothing **(owner)**. Player damage once every 2 s
+  while in a beam **(owner)**. Robots are immune **(owner)**.
+- **Water**: an oxygen bar that runs out; when it's empty the player dies **(owner)**. It lasts longer on wider
+  maps **(owner)**.
+- **Asteroid**: impacts on floor tiles only (never on walls or bricks), announced by a flashing circle **(owner)**.
+  Heavy damage (45% of max HP, never a one-shot from full) **(owner)** plus knockback. They detonate bombs
+  **(owner)** and leave robots unhurt **(owner)**.
+- **Train**: full-width horizontal tracks. Trains come out of tunnels on the far right **(owner)**. A "!" warning and
+  the track flashing red 3 s before a train passes **(owner)**. Very fast, but not instant **(owner)**. A hit kills
+  the player instantly **(owner)**, destroys bombs **(owner)** and pushes robots aside unhurt **(owner)**.
+- **Toxic**: fixed pools **(owner)** that slow and damage the player **(owner)**. Robots are unaffected **(owner)**.
+
+## Audio
+
+- Sound effects and music are CC0 recordings from public libraries, picked by the owner from 20 candidates each
+  at `/dev/preview.html` **(owner)**. Credits go in CREDITS.md.
+
+## Out of scope for the MVP (owner)
+
+Multiplayer and battle mode, story, skin shop, cloud save, achievements.

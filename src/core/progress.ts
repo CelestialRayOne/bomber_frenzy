@@ -1,0 +1,217 @@
+// Upgrades, specials, economy and the derived loadout.
+import {
+  type BasicUpgrade, BASIC_UPGRADES, type Category, CATEGORIES, type Loadout, type Progress, SPECIAL_CATEGORY,
+  type SpecialId,
+} from './types';
+
+export const SAVE_VERSION = 1 as const;
+
+export interface BasicDef {
+  id: BasicUpgrade;
+  max: number;
+  base: number; // cost of the first level
+  growth: number; // cost multiplier per level
+}
+
+export const BASIC: Readonly<Record<BasicUpgrade, BasicDef>> = {
+  damage: { id: 'damage', max: 40, base: 60, growth: 1.155 },
+  hp: { id: 'hp', max: 40, base: 50, growth: 1.15 },
+  range: { id: 'range', max: 5, base: 400, growth: 2.3 },
+  speed: { id: 'speed', max: 8, base: 300, growth: 1.75 },
+  bombs: { id: 'bombs', max: 9, base: 250, growth: 1.72 },
+};
+
+export const CATEGORY_MAX = 5;
+export const CATEGORY_COST: readonly number[] = [1500, 4000, 10000, 22000, 45000];
+
+/** Base player numbers (spec). */
+export const PLAYER_BASE = { hp: 100, damage: 20, range: 3, speed: 3, bombs: 1 } as const;
+export const PER_LEVEL = { hp: 25, damage: 6, range: 1, speed: 0.2, bombs: 1 } as const;
+
+export function basicCost(id: BasicUpgrade, current: number): number | null {
+  const d = BASIC[id];
+  if (current >= d.max) return null;
+  return roundCost(d.base * d.growth ** current);
+}
+
+export function categoryCost(current: number): number | null {
+  return current >= CATEGORY_MAX ? null : (CATEGORY_COST[current] ?? null);
+}
+
+function roundCost(v: number): number {
+  if (v < 100) return Math.round(v / 5) * 5;
+  if (v < 1000) return Math.round(v / 10) * 10;
+  if (v < 10000) return Math.round(v / 50) * 50;
+  return Math.round(v / 500) * 500;
+}
+
+export function defaultKeys(): Record<string, string[]> {
+  return {
+    up: ['ArrowUp', 'KeyW'],
+    down: ['ArrowDown', 'KeyS'],
+    left: ['ArrowLeft', 'KeyA'],
+    right: ['ArrowRight', 'KeyD'],
+    bomb: ['Space', 'KeyJ'],
+    special: ['KeyQ', 'KeyK'],
+    ability: ['KeyE', 'KeyL'],
+    pause: ['Escape', 'KeyP'],
+  };
+}
+
+export function defaultProgress(): Progress {
+  return {
+    version: SAVE_VERSION,
+    unlocked: 1,
+    gold: 0,
+    basic: { damage: 0, hp: 0, range: 0, speed: 0, bombs: 0 },
+    cat: { bomb: 0, move: 0, flame: 0, util: 0 },
+    owned: [],
+    equipped: { bomb: null, move: null, flame: null, util: null },
+    seen: [],
+    settings: { sfx: 0.8, music: 0.55, keys: defaultKeys(), stick: 1, shake: true },
+    cleared: [],
+    deaths: 0,
+  };
+}
+
+export function loadoutOf(p: Progress): Loadout {
+  const specials: Loadout['specials'] = {};
+  for (const c of CATEGORIES) {
+    const s = p.equipped[c];
+    if (s && p.owned.includes(s) && SPECIAL_CATEGORY[s] === c) specials[c] = s;
+  }
+  return {
+    maxHp: PLAYER_BASE.hp + PER_LEVEL.hp * p.basic.hp,
+    damage: PLAYER_BASE.damage + PER_LEVEL.damage * p.basic.damage,
+    range: PLAYER_BASE.range + PER_LEVEL.range * p.basic.range,
+    speed: PLAYER_BASE.speed + PER_LEVEL.speed * p.basic.speed,
+    bombs: PLAYER_BASE.bombs + PER_LEVEL.bombs * p.basic.bombs,
+    specials,
+    cat: { ...p.cat },
+  };
+}
+
+/** Special numbers by category level (0..5). Kept here so the Workshop can describe them. */
+export const SPECIAL_NUMBERS = {
+  remoteQuota: (lv: number) => 3 + 2 * lv,
+  clusterQuota: (lv: number) => 3 + 2 * lv,
+  lineLength: (lv: number) => 2 + lv,
+  knockbackCut: (lv: number) => Math.min(0.6, 0.12 * lv),
+  wallpassDuration: 5,
+  wallpassCooldown: (lv: number) => 30 - 3 * lv,
+  slimeSlow: (lv: number) => Math.min(0.75, 0.3 + 0.08 * lv),
+  slimeLife: 1.5,
+  goldenChance: (lv: number) => 0.1 + 0.06 * lv,
+  pierce: (lv: number) => 1 + lv,
+  lingerTime: 1.5,
+  /** Fraction of flame damage per 0.5 s tick. */
+  lingerTick: (lv: number) => 0.06 + 0.03 * lv,
+  kickSpeed: (lv: number) => 7 + 1.5 * lv,
+  shield: (lv: number) => Math.min(0.75, 0.25 + 0.1 * lv),
+  goldBonus: (lv: number) => 0.25 + 0.15 * lv,
+  /** Fraction of max HP per second. */
+  regen: (lv: number) => 0.004 + 0.002 * lv,
+} as const;
+
+export interface SpecialDef {
+  id: SpecialId;
+  name: string;
+  short: string;
+  /** Whether it needs its own button (bomb type: special key; movement: ability key). */
+  active: boolean;
+  describe: (lv: number) => string;
+}
+
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+const N = SPECIAL_NUMBERS;
+
+export const SPECIALS: Readonly<Record<SpecialId, SpecialDef>> = {
+  remote: { id: 'remote', name: 'Remote Control', short: 'Detonate on command', active: true,
+    describe: (lv) => `Special button lays a remote bomb. Hold it to detonate them all. ${N.remoteQuota(lv)} per level.` },
+  cluster: { id: 'cluster', name: 'Cluster Bomb', short: 'Splits into 2 more', active: true,
+    describe: (lv) => `Special button lays a cluster bomb that spawns 2 half-power bombs nearby. ${N.clusterQuota(lv)} per level.` },
+  line: { id: 'line', name: 'Line Bombs', short: 'Double-tap for a line', active: false,
+    describe: (lv) => `Press bomb twice on the same spot to lay up to ${N.lineLength(lv)} bombs in a line.` },
+  magnet: { id: 'magnet', name: 'Magnet Skates', short: 'Grip on ice', active: false,
+    describe: (lv) => `Immune to ice.${lv ? ` Knockback ${pct(N.knockbackCut(lv))} shorter.` : ' Upgrades shorten knockback.'}` },
+  wallpass: { id: 'wallpass', name: 'Wall Passer', short: 'Phase through crates', active: true,
+    describe: (lv) => `Ability button: pass through crates for ${N.wallpassDuration} s. Cooldown ${N.wallpassCooldown(lv)} s.` },
+  slime: { id: 'slime', name: 'Slime Skates', short: 'Sticky trail', active: false,
+    describe: (lv) => `Leave a slime trail that slows robots by ${pct(N.slimeSlow(lv))}.` },
+  golden: { id: 'golden', name: 'Golden Flame', short: 'Infinite range', active: false,
+    describe: (lv) => `${pct(N.goldenChance(lv))} chance for a golden bomb with infinite flame range.` },
+  pierce: { id: 'pierce', name: 'Piercing Flame', short: 'Burns through crates', active: false,
+    describe: (lv) => `Flames burn through ${N.pierce(lv)} extra crate${N.pierce(lv) > 1 ? 's' : ''}.` },
+  linger: { id: 'linger', name: 'Lingering Flame', short: 'Burning ground', active: false,
+    describe: (lv) => `Flames keep burning for ${N.lingerTime} s, dealing ${pct(N.lingerTick(lv) * 2)} of flame damage per second. Hurts you too.` },
+  kick: { id: 'kick', name: 'Kick', short: 'Kick bombs', active: false,
+    describe: (lv) => `Walk into a bomb to kick it (${N.kickSpeed(lv)} tiles/s). It explodes on robots.` },
+  shield: { id: 'shield', name: 'Flame Shield', short: 'Resist own flames', active: false,
+    describe: (lv) => `Take ${pct(N.shield(lv))} less damage from your own flames.` },
+  goldArmor: { id: 'goldArmor', name: 'Gold Armor', short: 'More gold', active: false,
+    describe: (lv) => `Find ${pct(N.goldBonus(lv))} more gold.` },
+  regen: { id: 'regen', name: 'Regeneration', short: 'Slow healing', active: false,
+    describe: (lv) => `Regenerate ${(N.regen(lv) * 100).toFixed(1)}% of max HP per second.` },
+};
+
+export const CATEGORY_NAMES: Readonly<Record<Category, string>> = {
+  bomb: 'Bomb Type', move: 'Movement', flame: 'Flames', util: 'Utility',
+};
+
+// ---- Economy -------------------------------------------------------------------------------------------
+
+/** Gold in one brick drop at this level (before Gold Armor). */
+export function brickGold(level: number): number {
+  return Math.round(3 + level * 0.45);
+}
+
+/** Gold dropped by one robot (robots pay more than bricks). */
+export function robotGold(level: number, kind: string): number {
+  const k = kind === 'mini' ? 0.5 : kind === 'walker' ? 1 : 1.3;
+  return Math.round((8 + level * 1.2) * k);
+}
+
+export function bossGold(level: number, bossIndex: number): number {
+  return Math.round(200 + level * 18 + (bossIndex >= 14 ? level * 40 : 0));
+}
+
+/** Paid when a level is won: more the first time. */
+export function completionGold(level: number, firstClear: boolean): number {
+  const base = 15 + level * 3;
+  return firstClear ? base * 2 : base;
+}
+
+/** Death costs the round's gold (never banked) plus 5% of the saved gold (owner). */
+export function deathPenalty(savedGold: number): number {
+  return Math.floor(savedGold * 0.05);
+}
+
+export function buyBasic(p: Progress, id: BasicUpgrade): boolean {
+  const c = basicCost(id, p.basic[id]);
+  if (c === null || p.gold < c) return false;
+  p.gold -= c;
+  p.basic[id]++;
+  return true;
+}
+
+export function buyCategory(p: Progress, c: Category): boolean {
+  const cost = categoryCost(p.cat[c]);
+  if (cost === null || p.gold < cost) return false;
+  p.gold -= cost;
+  p.cat[c]++;
+  return true;
+}
+
+export function equip(p: Progress, s: SpecialId | null, c: Category): void {
+  if (s && (!p.owned.includes(s) || SPECIAL_CATEGORY[s] !== c)) return;
+  p.equipped[c] = s;
+}
+
+/** Grants a special (boss reward) and equips it if its category is empty. */
+export function grantSpecial(p: Progress, s: SpecialId): void {
+  if (!p.owned.includes(s)) p.owned.push(s);
+  const c = SPECIAL_CATEGORY[s];
+  if (!p.equipped[c]) p.equipped[c] = s;
+}
+
+export { BASIC_UPGRADES };

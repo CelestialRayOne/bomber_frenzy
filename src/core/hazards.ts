@@ -1,0 +1,325 @@
+// Special level hazards: quantum walls, laser beams, water, asteroids, trains, toxic pools, teleport pads,
+// slime and boss puddles, plus belt-carried pickups.
+import { damagePlayer, killPlayer } from './combat';
+import { crushCheck } from './player';
+import { isSoft, isWall, nearestCell, robotBlocked } from './physics';
+import { DX, DY, type Dir } from './types';
+import type { World } from './world';
+
+const QUANTUM_WARN = 1.2;
+const QUANTUM_ON = 0.55;
+
+function quantumState(time: number, period: number, phase: number): { solid: boolean; warning: boolean } {
+  const t = (((time + phase) % period) + period) % period;
+  const solid = t < period * QUANTUM_ON;
+  const warning = !solid && t >= period - QUANTUM_WARN;
+  return { solid, warning };
+}
+
+export function initHazards(w: World): void {
+  const q = w.hazards.quantum;
+  if (q) {
+    q.groups.forEach((g) => {
+      const s = quantumState(w.time, g.period, g.phase);
+      g.solid = s.solid;
+      g.warning = s.warning;
+    });
+    for (let i = 0; i < q.group.length; i++) {
+      const g = q.group[i] as number;
+      if (g >= 0) w.qSolid[i] = q.groups[g]!.solid ? 1 : 0;
+    }
+  }
+}
+
+function pushRobotOut(w: World, rIndex: number): void {
+  const r = w.robots[rIndex]!;
+  const spot = nearestCell(w, Math.round(r.x), Math.round(r.y), (x, y) => !robotBlocked(w, x, y, r.kind) && !trainCellBusy(w, x, y));
+  if (!spot) return;
+  r.x = spot[0];
+  r.y = spot[1];
+  r.tx = spot[0];
+  r.ty = spot[1];
+  if (r.state === 'dash' || r.state === 'rev') r.state = 'walk';
+}
+
+function trainCellBusy(w: World, x: number, y: number): boolean {
+  const tr = w.hazards.trains;
+  if (!tr) return false;
+  return tr.list.some((t) => t.warn <= 0 && t.row === y && x >= t.x - 1 && x <= t.x + t.length + 1) ||
+    tr.list.some((t) => t.row === y && t.warn < 1.5);
+}
+
+function updateQuantum(w: World): void {
+  const q = w.hazards.quantum;
+  if (!q) return;
+  q.groups.forEach((g, gi) => {
+    const s = quantumState(w.time, g.period, g.phase);
+    g.warning = s.warning;
+    if (s.solid === g.solid) return;
+    g.solid = s.solid;
+    w.events.push({ e: 'quantum', group: gi, solid: s.solid });
+    for (let i = 0; i < q.group.length; i++) {
+      if (q.group[i] !== gi) continue;
+      w.qSolid[i] = s.solid ? 1 : 0;
+      if (!s.solid) continue;
+      const x = i % w.W;
+      const y = (i - x) / w.W;
+      crushCheck(w, x, y);
+      w.robots.forEach((r, k) => {
+        if (r.state !== 'dying' && Math.abs(r.x - x) < 0.6 && Math.abs(r.y - y) < 0.6) pushRobotOut(w, k);
+        // A robot walking into it turns around at its next decision.
+        if (r.tx === x && r.ty === y && r.state !== 'dying') {
+          r.tx = Math.round(r.x);
+          r.ty = Math.round(r.y);
+          if (r.tx === x && r.ty === y) pushRobotOut(w, k);
+        }
+      });
+      for (const b of w.bombs) if (Math.round(b.x) === x && Math.round(b.y) === y) b.fuse = Math.min(b.fuse, 0);
+      for (const pk of w.pickups) {
+        if (Math.round(pk.x) === x && Math.round(pk.y) === y) {
+          const spot = nearestCell(w, x, y, (cx, cy) => !isWall(w, cx, cy) && !isSoft(w, cx, cy));
+          if (spot) {
+            pk.x = spot[0];
+            pk.y = spot[1];
+          }
+        }
+      }
+    }
+  });
+}
+
+function updateBeams(w: World, dt: number): void {
+  const cells = w.hazards.beamCells;
+  const p = w.player;
+  p.beamTick = Math.max(0, p.beamTick - dt);
+  if (!cells || p.dead) return;
+  const cx = Math.round(p.x);
+  const cy = Math.round(p.y);
+  if (!cells[cy * w.W + cx]) return;
+  // Close to the beam line (the beam runs through cell centres).
+  const beam = w.hazards.beams.find((b) => (b.y0 === b.y1 ? b.y0 === cy && cx > Math.min(b.x0, b.x1) && cx < Math.max(b.x0, b.x1)
+    : b.x0 === cx && cy > Math.min(b.y0, b.y1) && cy < Math.max(b.y0, b.y1)));
+  if (!beam) return;
+  const off = beam.y0 === beam.y1 ? Math.abs(p.y - cy) : Math.abs(p.x - cx);
+  if (off > 0.4) return;
+  if (p.beamTick <= 0) {
+    p.beamTick = 2;
+    damagePlayer(w, Math.round(12 * w.info.dmgScale), 'a laser beam');
+  }
+}
+
+function updateWater(w: World, dt: number): void {
+  const water = w.hazards.water;
+  if (!water || w.player.dead || w.player.won) return;
+  const before = water.left;
+  water.left = Math.max(0, water.left - dt);
+  const warn = (f: number) => before > water.total * f && water.left <= water.total * f;
+  if (warn(0.25) || warn(0.1) || (water.left < 10 && Math.floor(before) !== Math.floor(water.left))) w.events.push({ e: 'oxygenLow' });
+  if (water.left <= 0) killPlayer(w, 'running out of oxygen');
+}
+
+function updateAsteroids(w: World, dt: number): void {
+  const a = w.hazards.asteroids;
+  const p = w.player;
+  if (!a || p.dead || p.won) return;
+  a.next -= dt;
+  if (a.next > 0) return;
+  a.next = a.interval * w.rng.range(0.7, 1.3);
+  // Target: the player's tile sometimes, otherwise a floor tile near the player (never walls or bricks: owner).
+  const ok = (x: number, y: number) => x > 0 && y > 0 && x < w.W - 1 && y < w.H - 1 && !isWall(w, x, y) && !isSoft(w, x, y) &&
+    !w.telegraphs.some((t) => t.style === 'asteroid' && t.cells.some((c) => c.x === x && c.y === y));
+  let target: [number, number] | null = null;
+  const px = Math.round(p.x);
+  const py = Math.round(p.y);
+  if (w.rng.chance(0.35) && ok(px, py)) target = [px, py];
+  for (let t = 0; t < 30 && !target; t++) {
+    const x = px + w.rng.int(-7, 7);
+    const y = w.rng.int(1, w.H - 2);
+    if (ok(x, y)) target = [x, y];
+  }
+  if (!target) return;
+  w.telegraphs.push({
+    id: w.nextId++, cells: [{ x: target[0], y: target[1] }], t: 1.7, total: 1.7, damage: 0, style: 'asteroid',
+    hpFraction: 0.45, knockback: true, hold: 0, fired: false,
+  });
+  w.events.push({ e: 'asteroidWarn', x: target[0], y: target[1] });
+}
+
+function updateTrains(w: World, dt: number): void {
+  const tr = w.hazards.trains;
+  if (!tr) return;
+  const p = w.player;
+  for (const track of tr.tracks) {
+    const busy = tr.list.some((t) => t.row === track.row);
+    if (busy) continue;
+    track.next -= dt;
+    if (track.next <= 3) {
+      tr.list.push({ id: w.nextId++, row: track.row, x: w.W + 0.5, speed: tr.speed, length: 5 + w.rng.int(0, 2), warn: Math.max(0, track.next) });
+      w.events.push({ e: 'trainWarn', row: track.row });
+      track.next = w.rng.range(tr.interval[0], tr.interval[1]) + 3;
+    }
+  }
+  for (const t of tr.list) {
+    if (t.warn > 0) {
+      t.warn -= dt;
+      if (t.warn <= 0) w.events.push({ e: 'trainGo', row: t.row });
+      continue;
+    }
+    t.x -= t.speed * dt;
+    const x0 = t.x - 0.5;
+    const x1 = t.x + t.length - 0.5;
+    if (!p.dead && Math.abs(p.y - t.row) < 0.6 && p.x + 0.4 > x0 && p.x - 0.4 < x1) killPlayer(w, 'a train');
+    // Robots are shoved aside unharmed (owner); bombs are destroyed (owner); pickups pushed off.
+    w.robots.forEach((r, k) => {
+      if (r.state !== 'dying' && Math.abs(r.y - t.row) < 0.7 && r.x + 0.5 > x0 && r.x - 0.5 < x1) {
+        shoveOffTrack(w, k, t.row);
+      }
+    });
+    w.bombs = w.bombs.filter((b) => !(Math.round(b.y) === t.row && b.x + 0.5 > x0 && b.x - 0.5 < x1));
+    for (const pk of w.pickups) {
+      if (Math.round(pk.y) === t.row && pk.x + 0.5 > x0 && pk.x - 0.5 < x1) {
+        const ny = !isWall(w, Math.round(pk.x), t.row - 1) && !isSoft(w, Math.round(pk.x), t.row - 1) ? t.row - 1 : t.row + 1;
+        if (!isWall(w, Math.round(pk.x), ny) && !isSoft(w, Math.round(pk.x), ny)) {
+          pk.y = ny;
+          pk.x = Math.round(pk.x);
+        }
+      }
+    }
+  }
+  tr.list = tr.list.filter((t) => t.x + t.length > -2);
+}
+
+function shoveOffTrack(w: World, k: number, row: number): void {
+  const r = w.robots[k]!;
+  const x = Math.round(r.x);
+  for (const ny of [row - 1, row + 1]) {
+    if (!robotBlocked(w, x, ny, r.kind)) {
+      r.x = x;
+      r.y = ny;
+      r.tx = x;
+      r.ty = ny;
+      if (r.state === 'dash' || r.state === 'rev') r.state = 'walk';
+      return;
+    }
+  }
+  pushRobotOut(w, k);
+}
+
+function updateToxic(w: World, dt: number): void {
+  const p = w.player;
+  p.toxicTick = Math.max(0, p.toxicTick - dt);
+  for (const pp of w.hazards.puddles) pp.t -= dt;
+  w.hazards.puddles = w.hazards.puddles.filter((pp) => pp.t > 0);
+  if (p.dead) return;
+  const cx = Math.round(p.x);
+  const cy = Math.round(p.y);
+  const inPool = w.hazards.toxic?.[cy * w.W + cx] === 1 || w.hazards.puddles.some((pp) => pp.x === cx && pp.y === cy);
+  if (inPool && p.toxicTick <= 0) {
+    p.toxicTick = 0.8;
+    damagePlayer(w, Math.round(6 * w.info.dmgScale), 'toxic sludge');
+    w.events.push({ e: 'toxic' });
+  }
+}
+
+function updatePads(w: World): void {
+  const pads = w.hazards.pads;
+  const p = w.player;
+  if (!pads.length || p.dead || p.won) return;
+  if (p.padLock >= 0) {
+    const lock = pads.find((pd) => pd.id === p.padLock);
+    if (!lock || Math.hypot(lock.x - p.x, lock.y - p.y) > 0.65) p.padLock = -1;
+    else return;
+  }
+  for (const pd of pads) {
+    if (Math.hypot(pd.x - p.x, pd.y - p.y) > 0.3) continue;
+    const to = pads.find((q) => q.id === pd.partner);
+    if (!to) return;
+    w.events.push({ e: 'teleport', fromX: pd.x, fromY: pd.y, toX: to.x, toY: to.y, pair: pd.pair });
+    p.x = to.x;
+    p.y = to.y;
+    p.padLock = to.id;
+    p.vel = 0;
+    p.kbLeft = 0;
+    p.lastCell = to.y * w.W + to.x;
+    return;
+  }
+}
+
+function updateSlime(w: World, dt: number): void {
+  const sl = w.hazards.slime;
+  if (!sl.length) return;
+  for (const s of sl) s.t -= dt;
+  w.hazards.slime = sl.filter((s) => s.t > 0);
+  for (const r of w.robots) {
+    if (r.state === 'dying') continue;
+    const cx = Math.round(r.x);
+    const cy = Math.round(r.y);
+    if (w.hazards.slime.some((s) => s.x === cx && s.y === cy)) {
+      if (r.slowed <= 0) w.events.push({ e: 'slime' });
+      r.slowed = 0.6;
+    }
+  }
+}
+
+/** Pickups: pop-in, belts, collection. */
+export function updatePickups(w: World, dt: number): void {
+  const p = w.player;
+  const belt = w.hazards.belt;
+  for (const pk of w.pickups) {
+    pk.age += dt;
+    if (belt) {
+      const cx = Math.round(pk.x);
+      const cy = Math.round(pk.y);
+      const d = belt.dirs[cy * w.W + cx] ?? -1;
+      const at = Math.abs(pk.x - cx) < 1e-6 && Math.abs(pk.y - cy) < 1e-6;
+      if (at) pk.slideDir = d >= 0 && !isWall(w, cx + DX[d]!, cy + DY[d]!) && !isSoft(w, cx + DX[d]!, cy + DY[d]!) ? (d as Dir) : null;
+      if (pk.slideDir !== null) {
+        const sd = pk.slideDir;
+        const tx = at ? cx + DX[sd]! : DX[sd]! > 0 ? Math.floor(pk.x) + 1 : DX[sd]! < 0 ? Math.ceil(pk.x) - 1 : cx;
+        const ty = at ? cy + DY[sd]! : DY[sd]! > 0 ? Math.floor(pk.y) + 1 : DY[sd]! < 0 ? Math.ceil(pk.y) - 1 : cy;
+        const step = Math.min(belt.speed * dt, Math.abs(tx - pk.x) + Math.abs(ty - pk.y));
+        pk.x += DX[sd]! * step;
+        pk.y += DY[sd]! * step;
+        if (Math.abs(pk.x - tx) < 1e-6) pk.x = tx;
+        if (Math.abs(pk.y - ty) < 1e-6) pk.y = ty;
+      }
+    }
+  }
+  if (p.dead || p.won) return;
+  const keep = [];
+  for (const pk of w.pickups) {
+    const d = Math.hypot(pk.x - p.x, pk.y - p.y);
+    if (pk.age > 0.25 && d < 0.6) {
+      if (pk.kind === 'special') {
+        w.rewardTaken = true;
+        winLevel(w);
+        continue;
+      }
+      w.roundGold += pk.amount;
+      w.events.push({ e: 'gold', amount: pk.amount, x: pk.x, y: pk.y });
+      continue;
+    }
+    keep.push(pk);
+  }
+  w.pickups = keep;
+}
+
+export function winLevel(w: World): void {
+  const p = w.player;
+  if (p.won || p.dead) return;
+  p.won = true;
+  p.wonT = 0;
+  p.kbLeft = 0;
+  w.events.push({ e: 'win' });
+}
+
+export function updateHazards(w: World, dt: number): void {
+  updateQuantum(w);
+  updateBeams(w, dt);
+  updateWater(w, dt);
+  updateAsteroids(w, dt);
+  updateTrains(w, dt);
+  updateToxic(w, dt);
+  updatePads(w);
+  updateSlime(w, dt);
+}

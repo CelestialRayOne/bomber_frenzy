@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.log
+.DS_Store
+Thumbs.db
+.claude/settings.local.json
+# Sound and music candidates for the dev preview (large; regenerate with scripts/harvest-sfx.mjs)
+dev/sfx-candidates/
+dev/sfx-raw/
+bomber-frenzy-crazygames.zip

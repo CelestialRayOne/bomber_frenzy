@@ -1,0 +1,210 @@
+// Player controller: lane movement with corner sliding, ice momentum, conveyor belts, knockback, kick, abilities.
+import { playerLayBomb, playerSpecial } from './bombs';
+import { killPlayer } from './combat';
+import { bombAt, isSoft, moveAlong, nearestCell, playerBlocked } from './physics';
+import { SPECIAL_NUMBERS } from './progress';
+import { DX, DY, type Dir, opposite } from './types';
+import type { Input, World } from './world';
+
+const ASSIST = 0.62;
+const ICE_ASSIST = 0.22;
+
+function speedNow(w: World): number {
+  const p = w.player;
+  let s = w.load.speed;
+  const cell = Math.round(p.y) * w.W + Math.round(p.x);
+  const toxic = w.hazards.toxic?.[cell] === 1 || w.hazards.puddles.some((pp) => pp.x === Math.round(p.x) && pp.y === Math.round(p.y));
+  if (toxic) s *= 0.55;
+  return s;
+}
+
+function beltAt(w: World, x: number, y: number): Dir | null {
+  const belt = w.hazards.belt;
+  if (!belt) return null;
+  const d = belt.dirs[Math.round(y) * w.W + Math.round(x)] ?? -1;
+  return d >= 0 ? (d as Dir) : null;
+}
+
+export function updatePlayer(w: World, input: Input, dt: number): void {
+  const p = w.player;
+  p.flash = Math.max(0, p.flash - dt);
+  p.kickT = Math.max(0, p.kickT - dt);
+  if (p.dead) {
+    p.deadT += dt;
+    return;
+  }
+  if (p.won) {
+    p.wonT += dt;
+    return;
+  }
+  const blocked = (x: number, y: number) => playerBlocked(w, x, y);
+
+  // Abilities.
+  if (p.ghostCd > 0) p.ghostCd -= dt;
+  if (p.ghostT > 0) {
+    const before = p.ghostT;
+    p.ghostT -= dt;
+    if (before > 1 && p.ghostT <= 1) w.events.push({ e: 'ghostWarn' });
+    if (p.ghostT <= 0) {
+      p.ghostT = 0;
+      w.events.push({ e: 'ghost', on: false });
+      // Inside a crate when it ends: pushed to the nearest free tile.
+      const cx = Math.round(p.x);
+      const cy = Math.round(p.y);
+      const stuck = isSoft(w, cx, cy) || isSoft(w, Math.ceil(p.x - 0.01), Math.ceil(p.y - 0.01)) || isSoft(w, Math.floor(p.x + 0.01), Math.floor(p.y + 0.01));
+      if (stuck) {
+        const spot = nearestCell(w, cx, cy, (x, y) => !playerBlocked(w, x, y));
+        if (spot) {
+          p.x = spot[0];
+          p.y = spot[1];
+        }
+      }
+    }
+  }
+  if (input.ability && w.load.specials.move === 'wallpass' && p.ghostCd <= 0 && p.ghostT <= 0) {
+    p.ghostT = SPECIAL_NUMBERS.wallpassDuration;
+    p.ghostCd = SPECIAL_NUMBERS.wallpassCooldown(w.load.cat.move);
+    w.events.push({ e: 'ghost', on: true });
+  }
+
+  // Knockback overrides input.
+  if (p.kbLeft > 0 && p.kbDir !== null) {
+    const step = Math.min(p.kbLeft, 9 * dt);
+    const moved = moveAlong(p, p.kbDir, step, 0.3, blocked);
+    p.kbLeft -= step;
+    if (moved < step * 0.5) p.kbLeft = 0;
+    p.moving = false;
+  } else {
+    movement(w, input, dt);
+  }
+
+  // Bombs.
+  if (input.bomb) playerLayBomb(w);
+  playerSpecial(w, input.specialDown, input.specialHeld, dt);
+
+  // Walk-through set: forget bombs we no longer overlap.
+  for (const id of p.passBombs) {
+    const b = w.bombs.find((x) => x.id === id);
+    if (!b || Math.abs(b.x - p.x) >= 0.98 || Math.abs(b.y - p.y) >= 0.98) p.passBombs.delete(id);
+  }
+
+  // Footsteps and trail.
+  const cell = Math.round(p.y) * w.W + Math.round(p.x);
+  if (cell !== p.lastCell) {
+    if (w.load.specials.move === 'slime') {
+      const lx = p.lastCell % w.W;
+      const ly = (p.lastCell - lx) / w.W;
+      const ex = w.hazards.slime.find((s) => s.x === lx && s.y === ly);
+      if (ex) ex.t = SPECIAL_NUMBERS.slimeLife;
+      else w.hazards.slime.push({ x: lx, y: ly, t: SPECIAL_NUMBERS.slimeLife });
+    }
+    p.lastCell = cell;
+  }
+  if (p.moving) {
+    p.anim += dt * (w.load.speed / 3);
+    p.stepT += dt;
+    if (p.stepT > 0.3) {
+      p.stepT = 0;
+      w.events.push({ e: 'step' });
+    }
+  }
+
+  // Regeneration.
+  if (w.load.specials.util === 'regen' && p.hp < p.maxHp) {
+    p.regenAcc += p.maxHp * SPECIAL_NUMBERS.regen(w.load.cat.util) * dt;
+    if (p.regenAcc >= 1) {
+      const n = Math.floor(p.regenAcc);
+      p.regenAcc -= n;
+      p.hp = Math.min(p.maxHp, p.hp + n);
+    }
+  }
+}
+
+function tryKick(w: World, d: Dir): void {
+  if (w.load.specials.util !== 'kick') return;
+  const p = w.player;
+  const cx = Math.round(p.x);
+  const cy = Math.round(p.y);
+  const horiz = d === 1 || d === 3;
+  // Aligned on the lane and pressed against the next cell.
+  if (horiz ? Math.abs(p.y - cy) > 0.05 : Math.abs(p.x - cx) > 0.05) return;
+  if (horiz ? Math.abs(p.x - cx) > 0.08 : Math.abs(p.y - cy) > 0.08) return;
+  const b = bombAt(w, cx + DX[d]!, cy + DY[d]!);
+  if (!b || b.slideDir !== null || p.passBombs.has(b.id)) return;
+  b.slideDir = d;
+  b.slideSpeed = SPECIAL_NUMBERS.kickSpeed(w.load.cat.util);
+  b.kicked = true;
+  p.kickT = 0.3;
+  w.events.push({ e: 'kick', x: b.x, y: b.y });
+}
+
+function movement(w: World, input: Input, dt: number): void {
+  const p = w.player;
+  const blocked = (x: number, y: number) => playerBlocked(w, x, y);
+  const max = speedNow(w);
+  const ice = w.hazards.ice && w.load.specials.move !== 'magnet' ? w.hazards.ice : null;
+  const dirIn = input.dir;
+  p.moving = false;
+  if (dirIn !== null) p.facing = dirIn;
+
+  if (!ice) {
+    const belt = beltAt(w, p.x, p.y);
+    if (dirIn !== null) {
+      let s = max;
+      if (belt !== null && dirIn === belt) s += w.hazards.belt!.speed;
+      else if (belt !== null && dirIn === opposite(belt)) s = Math.max(max * 0.35, max - w.hazards.belt!.speed * 0.8);
+      const moved = moveAlong(p, dirIn, s * dt, ASSIST, blocked);
+      p.moving = moved > 1e-4;
+      p.moveDir = dirIn;
+      if (!p.moving) tryKick(w, dirIn);
+    } else if (belt !== null) {
+      // Standing still on a belt carries you (owner).
+      moveAlong(p, belt, w.hazards.belt!.speed * dt, ASSIST, blocked);
+    }
+    p.vel = p.moving ? max : 0;
+    return;
+  }
+
+  // Ice: momentum along the current direction, slow braking, turns only near a lane.
+  const cur = p.moveDir;
+  if (dirIn === null) {
+    p.vel = Math.max(0, p.vel - ice.decel * dt);
+  } else if (cur === null || p.vel <= 0.05 || dirIn === cur) {
+    if (cur !== dirIn && p.vel <= 0.05) p.vel = 0;
+    p.moveDir = dirIn;
+    p.vel = Math.min(max, p.vel + ice.accel * dt);
+  } else if (dirIn === opposite(cur)) {
+    p.vel -= (ice.accel + ice.decel) * dt;
+    if (p.vel <= 0) {
+      p.moveDir = dirIn;
+      p.vel = -p.vel;
+    }
+  } else {
+    // Perpendicular: keep sliding, try to catch the lane.
+    p.vel = Math.max(0, p.vel - ice.decel * 1.4 * dt);
+    const horizNew = dirIn === 1 || dirIn === 3;
+    const off = horizNew ? p.y - Math.round(p.y) : p.x - Math.round(p.x);
+    const lx = horizNew ? Math.round(p.x) + DX[dirIn]! : Math.round(p.x);
+    const ly = horizNew ? Math.round(p.y) : Math.round(p.y) + DY[dirIn]!;
+    if (Math.abs(off) < ICE_ASSIST && !blocked(horizNew ? lx : Math.round(p.x), horizNew ? Math.round(p.y) : ly)) {
+      p.moveDir = dirIn;
+      p.vel = Math.max(p.vel * 0.55, 0.6);
+    }
+  }
+  if (p.moveDir !== null && p.vel > 0) {
+    const want = p.vel * dt;
+    const moved = moveAlong(p, p.moveDir, want, ICE_ASSIST, blocked);
+    if (moved < want * 0.3) {
+      if (dirIn !== null) tryKick(w, p.moveDir);
+      p.vel = 0;
+    }
+    p.moving = moved > 1e-4;
+  }
+}
+
+/** Quantum wall reappearing on the player (owner: instant death). */
+export function crushCheck(w: World, x: number, y: number): void {
+  const p = w.player;
+  if (p.dead) return;
+  if (Math.abs(p.x - x) < 0.6 && Math.abs(p.y - y) < 0.6) killPlayer(w, 'a quantum wall');
+}

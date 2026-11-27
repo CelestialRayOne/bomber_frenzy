@@ -1,0 +1,198 @@
+import { describe, expect, it } from 'vitest';
+import { explode, playerLayBomb } from './bombs';
+import { isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
+import { moveAlong } from './physics';
+import { defaultProgress, loadoutOf } from './progress';
+import { Rng } from './rng';
+import { createLevel, step } from './sim';
+import { LEVEL_COUNT, ROWS, SPECIAL_TYPES, Tile, type Dir, type Loadout } from './types';
+import { NO_INPUT, type Input, type World } from './world';
+
+const baseLoad = (): Loadout => loadoutOf(defaultProgress());
+
+function openCells(w: World): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < w.tiles.length; i++) {
+    const t = w.tiles[i];
+    if (t !== Tile.Hard && t !== Tile.Border && t !== Tile.Emitter) out.push(i);
+  }
+  return out;
+}
+
+/** Reachability from the start, ignoring soft bricks; quantum walls count as open (owner); pads link pairs. */
+function reachable(w: World): Set<number> {
+  const seen = new Set<number>();
+  const start = w.startY * w.W + w.startX;
+  const q = [start];
+  seen.add(start);
+  const open = (i: number) => {
+    const t = w.tiles[i];
+    return t !== Tile.Hard && t !== Tile.Border && t !== Tile.Emitter;
+  };
+  while (q.length) {
+    const c = q.pop()!;
+    const x = c % w.W;
+    const y = (c - x) / w.W;
+    const next: number[] = [];
+    for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) next.push((y + dy!) * w.W + x + dx!);
+    for (const pad of w.hazards.pads) {
+      if (pad.y * w.W + pad.x === c) {
+        const to = w.hazards.pads.find((p) => p.id === pad.partner)!;
+        next.push(to.y * w.W + to.x);
+      }
+    }
+    for (const n of next) {
+      if (n < 0 || n >= w.tiles.length || seen.has(n) || !open(n)) continue;
+      seen.add(n);
+      q.push(n);
+    }
+  }
+  return seen;
+}
+
+describe('level table', () => {
+  it('first 10 levels are regular, boss every 10th, types introduced in order', () => {
+    for (let l = 1; l <= 10; l++) expect(levelType(l)).toBe('regular');
+    for (let l = 1; l <= LEVEL_COUNT; l++) expect(levelInfo(l).boss !== null).toBe(isBossLevel(l));
+    for (const t of SPECIAL_TYPES) {
+      const first = Array.from({ length: LEVEL_COUNT }, (_, i) => i + 1).find((l) => levelType(l) === t);
+      expect(first).toBe(TYPE_INTRO[t]);
+    }
+  });
+  it('after level 10: regular, regular, special', () => {
+    for (let l = 11; l <= LEVEL_COUNT; l++) {
+      if (isBossLevel(l)) {
+        if (l >= 20) expect(levelType(l)).not.toBe('regular');
+        continue;
+      }
+      const special = (l - 10) % 3 === 0;
+      expect(levelType(l) !== 'regular').toBe(special);
+    }
+  });
+  it('width grows and robots scale', () => {
+    expect(levelInfo(1).width).toBe(17);
+    expect(levelInfo(100 - 1).width).toBeGreaterThan(55);
+    expect(levelInfo(150 - 1).width).toBeGreaterThan(levelInfo(99).width);
+    expect(levelInfo(99).hpScale).toBeGreaterThan(levelInfo(9).hpScale);
+  });
+});
+
+describe('generator', () => {
+  for (let l = 1; l <= LEVEL_COUNT; l++) {
+    it(`level ${l}: connected, portal hidden, robots placed`, () => {
+      const w = createLevel(l, baseLoad());
+      expect(w.H).toBe(ROWS);
+      const seen = reachable(w);
+      for (const i of openCells(w)) expect(seen.has(i), `cell ${i % w.W},${Math.floor(i / w.W)} unreachable`).toBe(true);
+      const info = w.info;
+      if (!info.boss || !info.reward) {
+        const pi = w.portal.y * w.W + w.portal.x;
+        expect(w.portal.revealed || (w.tiles[pi] === Tile.Soft && w.hidden[pi] === 2)).toBe(true);
+      }
+      expect(w.robots.length).toBeGreaterThanOrEqual(Math.min(info.robots, 2));
+      for (const r of w.robots) expect(w.tiles[r.y * w.W + r.x]).not.toBe(Tile.Soft);
+      expect(w.tiles[w.startY * w.W + w.startX]).toBe(Tile.Floor);
+      if (info.boss) expect(w.boss).not.toBeNull();
+    });
+  }
+  it('is deterministic', () => {
+    const a = createLevel(37, baseLoad());
+    const b = createLevel(37, baseLoad());
+    expect(Array.from(a.tiles)).toEqual(Array.from(b.tiles));
+  });
+  it('is not a checkerboard: some 2x1 walls exist', () => {
+    let pairs = 0;
+    for (let l = 1; l <= 20; l++) {
+      const w = createLevel(l, baseLoad());
+      for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 2; x++) {
+        if (w.tiles[y * w.W + x] === Tile.Hard && w.tiles[y * w.W + x + 1] === Tile.Hard) pairs++;
+      }
+    }
+    expect(pairs).toBeGreaterThan(20);
+  });
+});
+
+describe('movement', () => {
+  const wall = new Set(['2,1']);
+  const blocked = (x: number, y: number) => wall.has(`${x},${y}`) || x < 0 || y < 0;
+  it('moves along a free lane', () => {
+    const m = { x: 1, y: 2 };
+    moveAlong(m, 1, 0.5, 0.6, blocked);
+    expect(m.x).toBeCloseTo(1.5);
+  });
+  it('stops at a wall at the cell centre', () => {
+    const m = { x: 1, y: 1 };
+    moveAlong(m, 1, 0.9, 0.6, blocked);
+    expect(m.x).toBe(1);
+  });
+  it('corner-slides into an open lane', () => {
+    // At (2, 1.3) moving down... use horizontal: player at x=1, y=1.3 moving right; row 1 blocked at x=2, row 2 free.
+    const m = { x: 1, y: 1.6 };
+    moveAlong(m, 1, 0.5, 0.62, blocked);
+    expect(m.y).toBe(2);
+    expect(m.x).toBeGreaterThan(1);
+  });
+});
+
+describe('bombs', () => {
+  it('cross stops at hard walls, breaks the first brick, chains bombs', () => {
+    const w = createLevel(1, baseLoad());
+    // Clear a plus around (5,5) and set up: brick at (7,5), brick at (8,5), hard at (5,3), bomb at (5,7).
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.tiles[5 * w.W + 7] = Tile.Soft;
+    w.tiles[5 * w.W + 8] = Tile.Soft;
+    w.tiles[3 * w.W + 5] = Tile.Hard;
+    w.bombs.push({ id: 900, x: 5, y: 7, fuse: 5, maxFuse: 5, kind: 'normal', golden: false, range: 3, damage: 20, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+    w.bombs.push({ id: 901, x: 5, y: 5, fuse: 0, maxFuse: 2, kind: 'normal', golden: false, range: 3, damage: 20, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+    explode(w, w.bombs[1]!);
+    const ex = w.explosions[0]!;
+    const has = (x: number, y: number) => ex.cells.some((c) => c.x === x && c.y === y);
+    expect(has(5, 5)).toBe(true);
+    expect(has(6, 5) && has(7, 5)).toBe(true);
+    expect(has(8, 5)).toBe(false);
+    expect(w.tiles[5 * w.W + 7]).toBe(Tile.Floor);
+    expect(w.tiles[5 * w.W + 8]).toBe(Tile.Soft);
+    expect(has(5, 4)).toBe(true);
+    expect(has(5, 3)).toBe(false);
+    expect(has(5, 6) && has(5, 7)).toBe(true);
+    expect(w.bombs[0]!.fuse).toBeCloseTo(0.2);
+    expect(has(3, 5) && has(4, 5)).toBe(true);
+    expect(has(2, 5)).toBe(false); // range 3 = centre + 2
+  });
+  it('own flames hurt the player as much as robots', () => {
+    const w = createLevel(1, baseLoad());
+    const hp = w.player.hp;
+    playerLayBomb(w);
+    for (let i = 0; i < 200; i++) step(w, NO_INPUT);
+    expect(hp - w.player.hp).toBe(w.load.damage);
+  });
+});
+
+describe('fuzz: every level runs with a random player', () => {
+  for (let l = 1; l <= LEVEL_COUNT; l += 1) {
+    it(`level ${l}`, () => {
+      const prog = defaultProgress();
+      prog.basic.bombs = 3;
+      const specials = ['remote', 'cluster', 'line', 'magnet', 'wallpass', 'slime', 'golden', 'pierce', 'linger', 'kick', 'shield', 'goldArmor', 'regen'] as const;
+      prog.owned = [...specials];
+      const r = new Rng(l * 7);
+      prog.equipped = { bomb: r.pick(['remote', 'cluster', 'line'] as const), move: r.pick(['magnet', 'wallpass', 'slime'] as const), flame: r.pick(['golden', 'pierce', 'linger'] as const), util: r.pick(['kick', 'shield', 'goldArmor', 'regen'] as const) };
+      prog.basic.hp = 40;
+      const w = createLevel(l, loadoutOf(prog));
+      let dir: Dir | null = 1;
+      for (let i = 0; i < 60 * 40 && w.status === 'play'; i++) {
+        if (i % 20 === 0) dir = r.chance(0.15) ? null : (r.int(0, 3) as Dir);
+        const input: Input = { dir, bomb: r.chance(0.02), specialDown: r.chance(0.01), specialHeld: r.chance(0.3), specialUp: false, ability: r.chance(0.005) };
+        w.viewX0 = w.player.x - 10;
+        w.viewX1 = w.player.x + 10;
+        step(w, input);
+        w.events.length = 0;
+        expect(Number.isFinite(w.player.x) && Number.isFinite(w.player.y)).toBe(true);
+        // Never inside a wall.
+        const t = w.tiles[Math.round(w.player.y) * w.W + Math.round(w.player.x)];
+        expect(t === Tile.Hard || t === Tile.Border || t === Tile.Emitter).toBe(false);
+      }
+    });
+  }
+});

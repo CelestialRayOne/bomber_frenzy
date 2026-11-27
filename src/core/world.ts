@@ -1,0 +1,393 @@
+// World state. Everything the simulation knows lives here; the renderer reads it and never writes.
+import type { Rng } from './rng';
+import type { BossKind, Dir, LevelInfo, Loadout, RobotKind, Tile } from './types';
+
+export type BombKind = 'normal' | 'remote' | 'cluster' | 'child' | 'boss';
+
+export interface Bomb {
+  id: number;
+  x: number;
+  y: number;
+  /** Seconds left; Infinity for an undetonated remote bomb. */
+  fuse: number;
+  maxFuse: number;
+  kind: BombKind;
+  golden: boolean;
+  range: number;
+  damage: number;
+  owner: 'player' | 'boss';
+  /** Sliding (kick or belt): direction and speed; null when still. */
+  slideDir: Dir | null;
+  slideSpeed: number;
+  kicked: boolean;
+  /** Set when a flame reached it (chain reaction scheduled). */
+  chained: boolean;
+  /** Animation clock. */
+  age: number;
+}
+
+export interface Explosion {
+  id: number;
+  x: number;
+  y: number;
+  damage: number;
+  owner: 'player' | 'boss';
+  golden: boolean;
+  /** Seconds the flames remain. */
+  t: number;
+  life: number;
+  cells: FlameCell[];
+  /** Unit ids already hit by this explosion. */
+  hit: Set<number>;
+  playerHit: boolean;
+}
+
+export interface FlameCell {
+  x: number;
+  y: number;
+  /** 'c' centre, 'h' horizontal arm, 'v' vertical arm; `end` marks the arm tip. */
+  part: 'c' | 'h' | 'v';
+  end: boolean;
+  dir: Dir | -1;
+  /** Distance from the centre (for the spreading animation). */
+  dist: number;
+}
+
+export interface Linger {
+  x: number;
+  y: number;
+  t: number;
+  tick: number;
+  damage: number;
+}
+
+export type RobotState = 'walk' | 'attack' | 'charge' | 'fire' | 'rev' | 'dash' | 'stun' | 'dying';
+
+export interface Robot {
+  id: number;
+  kind: RobotKind;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  dir: Dir;
+  /** Cell it is walking to. */
+  tx: number;
+  ty: number;
+  state: RobotState;
+  timer: number;
+  cooldown: number;
+  /** Melee attack cooldown. */
+  meleeCd: number;
+  awake: boolean;
+  /** Hunter: chasing the player; time left before it calms down. */
+  alert: number;
+  /** Hit flash timer for the renderer. */
+  flash: number;
+  /** Laser beam cells while firing (red robot). */
+  beam: { x: number; y: number }[] | null;
+  /** Dash already damaged the player. */
+  dashHit: boolean;
+  /** Animation clock. */
+  anim: number;
+  /** Slowed by slime (seconds left). */
+  slowed: number;
+  /** Damage dealt per melee hit. */
+  melee: number;
+  /** Wandering bias: preferred direction for a while. */
+  wanderDir: Dir;
+  wanderT: number;
+  /** Robot spawned by a boss or a split (no gold bonus). */
+  minion: boolean;
+}
+
+export interface Pickup {
+  id: number;
+  kind: 'gold' | 'special' | 'goldBig';
+  x: number;
+  y: number;
+  amount: number;
+  /** Pop-in animation and pickup delay. */
+  age: number;
+  slideDir: Dir | null;
+}
+
+export interface Projectile {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  damage: number;
+  radius: number;
+  life: number;
+  style: 'bolt' | 'orb' | 'shard' | 'goo' | 'spark';
+  /** Leaves a toxic puddle where it lands. */
+  puddle: boolean;
+}
+
+/** A warned area that strikes after `t` (boss attacks, asteroids). */
+export interface Telegraph {
+  id: number;
+  cells: { x: number; y: number }[];
+  t: number;
+  total: number;
+  damage: number;
+  style: 'strike' | 'stomp' | 'beam' | 'meteor' | 'crate' | 'bubble' | 'asteroid' | 'dash';
+  /** Fraction of max HP instead of flat damage (asteroids). */
+  hpFraction: number;
+  knockback: boolean;
+  /** Beam lasts this long after triggering (damage once). */
+  hold: number;
+  fired: boolean;
+}
+
+export interface BossState {
+  kind: BossKind;
+  name: string;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  phase: 1 | 2;
+  /** Current action and its timer. */
+  action: string;
+  timer: number;
+  /** Cooldowns per attack id. */
+  cds: Record<string, number>;
+  /** Next attack decision time. */
+  think: number;
+  vx: number;
+  vy: number;
+  /** Target point while moving. */
+  gx: number;
+  gy: number;
+  flash: number;
+  invulnerable: boolean;
+  /** Visible (false while teleporting). */
+  visible: boolean;
+  contactCd: number;
+  awake: boolean;
+  dead: boolean;
+  anim: number;
+  /** Dash direction and speed. */
+  dashDir: Dir | null;
+  dashSpeed: number;
+  dashHit: boolean;
+  hits: Set<number>;
+  enraged: boolean;
+  /** Arena bounds (tiles). */
+  minX: number;
+  maxX: number;
+  /** Damage of a contact hit / attack baseline. */
+  power: number;
+  /** Generic counter for multi-step attacks. */
+  step: number;
+}
+
+export interface Player {
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  facing: Dir;
+  moving: boolean;
+  /** Current movement direction and speed scalar (ice momentum). */
+  moveDir: Dir | null;
+  vel: number;
+  /** Bomb ids the player may walk through (just placed). */
+  passBombs: Set<number>;
+  /** Knockback in progress. */
+  kbDir: Dir | null;
+  kbLeft: number;
+  /** Damage flash timer. */
+  flash: number;
+  /** Kick animation timer. */
+  kickT: number;
+  dead: boolean;
+  deadT: number;
+  /** Cause shown on death. */
+  deathCause: string;
+  /** Remote/cluster quota left this level. */
+  quota: number;
+  /** Wall passer: time left active, cooldown left. */
+  ghostT: number;
+  ghostCd: number;
+  /** Line bombs: last bomb cell laid (for the double-tap). */
+  lastBombCell: number;
+  lastBombTime: number;
+  /** Hazard damage timers. */
+  beamTick: number;
+  toxicTick: number;
+  /** Teleport pad we arrived on (disarmed until we step off). */
+  padLock: number;
+  regenAcc: number;
+  /** Animation clock for walking. */
+  anim: number;
+  /** Seconds since last footstep event. */
+  stepT: number;
+  slimeT: number;
+  lastCell: number;
+  /** Holding the special button (remote detonation). */
+  holdT: number;
+  won: boolean;
+  wonT: number;
+}
+
+export interface TeleportPad {
+  id: number;
+  x: number;
+  y: number;
+  pair: number;
+  partner: number;
+}
+
+export interface Train {
+  id: number;
+  row: number;
+  /** Head x (moving left). */
+  x: number;
+  speed: number;
+  length: number;
+  /** Seconds before it enters (warning shown while > 0). */
+  warn: number;
+}
+
+export interface Track {
+  row: number;
+  next: number;
+}
+
+export interface QuantumGroup {
+  period: number;
+  phase: number;
+  solid: boolean;
+  /** True during the warning before reappearing. */
+  warning: boolean;
+}
+
+export interface Hazards {
+  ice: { accel: number; decel: number } | null;
+  belt: { dirs: Int8Array; speed: number } | null;
+  pads: TeleportPad[];
+  quantum: { group: Int8Array; groups: QuantumGroup[] } | null;
+  beams: { x0: number; y0: number; x1: number; y1: number }[];
+  /** cells covered by beams (1 = beam) */
+  beamCells: Uint8Array | null;
+  water: { total: number; left: number } | null;
+  asteroids: { next: number; interval: number } | null;
+  trains: { tracks: Track[]; list: Train[]; interval: [number, number]; speed: number } | null;
+  /** 1 = toxic pool; puddles from bosses are temporary (puddleT). */
+  toxic: Uint8Array | null;
+  puddles: { x: number; y: number; t: number }[];
+  slime: { x: number; y: number; t: number }[];
+}
+
+export type GameEvent =
+  | { e: 'bomb'; x: number; y: number; kind: BombKind }
+  | { e: 'explode'; id: number; x: number; y: number; golden: boolean; size: number; owner: 'player' | 'boss' }
+  | { e: 'brick'; x: number; y: number }
+  | { e: 'reveal'; what: 'gold' | 'portal'; x: number; y: number }
+  | { e: 'gold'; amount: number; x: number; y: number }
+  | { e: 'portalOpen'; x: number; y: number }
+  | { e: 'robotHurt'; id: number; x: number; y: number; dmg: number }
+  | { e: 'robotDie'; id: number; kind: RobotKind; x: number; y: number; dir: Dir }
+  | { e: 'robotAttack'; id: number }
+  | { e: 'playerHurt'; dmg: number; x: number; y: number }
+  | { e: 'playerDie'; cause: string }
+  | { e: 'kick'; x: number; y: number }
+  | { e: 'bump'; x: number; y: number }
+  | { e: 'laserCharge'; id: number }
+  | { e: 'laserFire'; id: number }
+  | { e: 'rev'; id: number }
+  | { e: 'phase'; id: number }
+  | { e: 'split'; x: number; y: number }
+  | { e: 'remote'; count: number }
+  | { e: 'ghost'; on: boolean }
+  | { e: 'ghostWarn' }
+  | { e: 'teleport'; fromX: number; fromY: number; toX: number; toY: number; pair: number }
+  | { e: 'quantum'; group: number; solid: boolean }
+  | { e: 'asteroidWarn'; x: number; y: number }
+  | { e: 'impact'; x: number; y: number; style: Telegraph['style'] }
+  | { e: 'trainWarn'; row: number }
+  | { e: 'trainGo'; row: number }
+  | { e: 'bossWake'; name: string }
+  | { e: 'bossAttack'; what: string }
+  | { e: 'bossHurt'; dmg: number }
+  | { e: 'bossEnrage' }
+  | { e: 'bossDie'; x: number; y: number }
+  | { e: 'bossShot' }
+  | { e: 'special'; x: number; y: number }
+  | { e: 'win' }
+  | { e: 'step' }
+  | { e: 'toxic' }
+  | { e: 'slime' }
+  | { e: 'knock'; power: number }
+  | { e: 'oxygenLow' }
+  | { e: 'summon'; x: number; y: number };
+
+export interface World {
+  info: LevelInfo;
+  load: Loadout;
+  W: number;
+  H: number;
+  tiles: Uint8Array;
+  /** Under soft bricks: 0 none, 1 gold, 2 portal. */
+  hidden: Uint8Array;
+  /** Quantum walls currently solid (1) or not (0), per cell. */
+  qSolid: Uint8Array;
+  portal: { x: number; y: number; revealed: boolean; open: boolean };
+  player: Player;
+  bombs: Bomb[];
+  explosions: Explosion[];
+  lingers: Linger[];
+  robots: Robot[];
+  boss: BossState | null;
+  pickups: Pickup[];
+  projectiles: Projectile[];
+  telegraphs: Telegraph[];
+  hazards: Hazards;
+  /** Broken bricks this frame and recent (renderer debris). */
+  time: number;
+  status: 'play' | 'won' | 'lost';
+  events: GameEvent[];
+  rng: Rng;
+  nextId: number;
+  /** Gold collected this round (banked on a win). */
+  roundGold: number;
+  /** Robot distance field (to the player), recomputed periodically. */
+  field: Int16Array;
+  fieldGhost: Int16Array;
+  fieldT: number;
+  /** Visible columns (camera), set by the scene each frame. */
+  viewX0: number;
+  viewX1: number;
+  /** Robots killed (stats). */
+  kills: number;
+  bricksBroken: number;
+  /** Boss reward picked up. */
+  rewardTaken: boolean;
+  startX: number;
+  startY: number;
+}
+
+export interface Input {
+  /** Held direction (most recent press wins). */
+  dir: Dir | null;
+  /** Bomb button pressed this tick. */
+  bomb: boolean;
+  /** Special button: pressed this tick / held / released this tick. */
+  specialDown: boolean;
+  specialHeld: boolean;
+  specialUp: boolean;
+  /** Ability button pressed this tick. */
+  ability: boolean;
+}
+
+export const NO_INPUT: Input = { dir: null, bomb: false, specialDown: false, specialHeld: false, specialUp: false, ability: false };
+
+export const cellIndex = (w: World, x: number, y: number): number => y * w.W + x;
+export const inBounds = (w: World, x: number, y: number): boolean => x >= 0 && y >= 0 && x < w.W && y < w.H;
+export const tileAt = (w: World, x: number, y: number): Tile =>
+  (inBounds(w, x, y) ? w.tiles[y * w.W + x] : 3) as Tile;

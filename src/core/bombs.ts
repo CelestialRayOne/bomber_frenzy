@@ -1,0 +1,381 @@
+// Bombs: laying, fuses, sliding (kick, belts), explosions, chain reactions, flame damage, lingering fire.
+import { damagePlayer, damageRobot, dropBrickGold, knockPlayer } from './combat';
+import { bombAt, isSoft, isWall, lineOfSight } from './physics';
+import { SPECIAL_NUMBERS } from './progress';
+import { bossCovers, damageBoss } from './boss';
+import { DX, DY, type Dir, Tile } from './types';
+import type { Bomb, BombKind, Explosion, FlameCell, World } from './world';
+
+export const FUSE = 2.2;
+export const CHAIN_DELAY = 0.2;
+export const FLAME_LIFE = 0.55;
+
+export function playerBombCount(w: World): number {
+  let n = 0;
+  for (const b of w.bombs) if (b.owner === 'player' && b.kind !== 'child') n++;
+  return n;
+}
+
+/** Can a bomb go on this cell right now? */
+export function canPlaceAt(w: World, x: number, y: number): boolean {
+  if (isWall(w, x, y) || isSoft(w, x, y)) return false;
+  if (bombAt(w, x, y)) return false;
+  const t = w.tiles[y * w.W + x];
+  return t === Tile.Floor || t === Tile.Quantum;
+}
+
+export function addBomb(w: World, x: number, y: number, kind: BombKind, opts: Partial<Bomb> = {}): Bomb {
+  const golden = kind === 'normal' && opts.owner !== 'boss' && w.load.specials.flame === 'golden' &&
+    w.rng.chance(SPECIAL_NUMBERS.goldenChance(w.load.cat.flame));
+  const b: Bomb = {
+    id: w.nextId++, x, y, fuse: kind === 'remote' ? Infinity : FUSE, maxFuse: FUSE, kind, golden,
+    range: w.load.range, damage: w.load.damage, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false,
+    chained: false, age: 0, ...opts,
+  };
+  if (opts.golden !== undefined) b.golden = opts.golden;
+  w.bombs.push(b);
+  w.events.push({ e: 'bomb', x, y, kind });
+  return b;
+}
+
+/** Player lays a bomb (bomb button). Handles the line-bomb double press. */
+export function playerLayBomb(w: World): void {
+  const p = w.player;
+  const cx = Math.round(p.x);
+  const cy = Math.round(p.y);
+  const cell = cy * w.W + cx;
+  const here = bombAt(w, cx, cy);
+  if (here) {
+    if (w.load.specials.bomb === 'line' && here.owner === 'player' && p.lastBombCell === cell) layLine(w, cx, cy);
+    return;
+  }
+  if (playerBombCount(w) >= w.load.bombs || !canPlaceAt(w, cx, cy)) return;
+  const b = addBomb(w, cx, cy, 'normal');
+  p.passBombs.add(b.id);
+  p.lastBombCell = cell;
+  p.lastBombTime = w.time;
+}
+
+function layLine(w: World, cx: number, cy: number): void {
+  const p = w.player;
+  const d = p.facing;
+  const max = SPECIAL_NUMBERS.lineLength(w.load.cat.bomb);
+  let x = cx;
+  let y = cy;
+  let laid = 0;
+  while (laid < max && playerBombCount(w) < w.load.bombs) {
+    x += DX[d]!;
+    y += DY[d]!;
+    if (!canPlaceAt(w, x, y)) break;
+    if (w.robots.some((r) => r.state !== 'dying' && Math.round(r.x) === x && Math.round(r.y) === y)) break;
+    addBomb(w, x, y, 'normal');
+    laid++;
+  }
+  p.lastBombCell = -1;
+}
+
+/** Special button for remote and cluster bombs. */
+export function playerSpecial(w: World, down: boolean, held: boolean, dt: number): void {
+  const p = w.player;
+  const kind = w.load.specials.bomb;
+  if (kind !== 'remote' && kind !== 'cluster') return;
+  const cx = Math.round(p.x);
+  const cy = Math.round(p.y);
+  if (kind === 'cluster') {
+    if (!down || p.quota <= 0 || playerBombCount(w) >= w.load.bombs || !canPlaceAt(w, cx, cy)) return;
+    const b = addBomb(w, cx, cy, 'cluster');
+    p.passBombs.add(b.id);
+    p.quota--;
+    return;
+  }
+  const remotes = w.bombs.filter((b) => b.kind === 'remote' && b.fuse === Infinity);
+  if (down) {
+    p.holdT = 0;
+    const canLay = p.quota > 0 && playerBombCount(w) < w.load.bombs && canPlaceAt(w, cx, cy);
+    if (canLay) {
+      const b = addBomb(w, cx, cy, 'remote');
+      p.passBombs.add(b.id);
+      p.quota--;
+    } else if (remotes.length) {
+      detonateRemotes(w);
+      p.holdT = -1;
+    }
+    return;
+  }
+  if (held && p.holdT >= 0) {
+    p.holdT += dt;
+    if (p.holdT >= 0.35) {
+      if (remotes.length) detonateRemotes(w);
+      p.holdT = -1;
+    }
+  }
+}
+
+export function detonateRemotes(w: World): void {
+  let n = 0;
+  for (const b of w.bombs) {
+    if (b.kind === 'remote' && b.fuse === Infinity) {
+      b.fuse = 0.05 * n;
+      n++;
+    }
+  }
+  if (n) w.events.push({ e: 'remote', count: n });
+}
+
+function cellBlockedForBomb(w: World, x: number, y: number, self: Bomb): boolean {
+  if (isWall(w, x, y) || isSoft(w, x, y)) return true;
+  const other = bombAt(w, x, y);
+  if (other && other !== self) return true;
+  const p = w.player;
+  if (!p.dead && Math.abs(p.x - x) < 0.9 && Math.abs(p.y - y) < 0.9 && !p.passBombs.has(self.id)) return true;
+  if (w.boss && !w.boss.dead && w.boss.visible && bossCovers(w.boss, x, y)) return true;
+  return false;
+}
+
+/** Bomb motion: kicks and belts. */
+function slideBomb(w: World, b: Bomb, dt: number): void {
+  if (b.slideDir === null) {
+    // Belt pickup: a still bomb on a belt cell starts riding it.
+    const belt = w.hazards.belt;
+    if (belt) {
+      const d = belt.dirs[Math.round(b.y) * w.W + Math.round(b.x)] ?? -1;
+      if (d >= 0) {
+        const nx = Math.round(b.x) + DX[d]!;
+        const ny = Math.round(b.y) + DY[d]!;
+        if (!cellBlockedForBomb(w, nx, ny, b)) {
+          b.slideDir = d as Dir;
+          b.slideSpeed = belt.speed;
+        }
+      }
+    }
+    if (b.slideDir === null) return;
+  }
+  const d = b.slideDir;
+  let dist = b.slideSpeed * dt;
+  while (dist > 1e-6 && b.slideDir !== null) {
+    const cx = Math.round(b.x);
+    const cy = Math.round(b.y);
+    const atCentre = Math.abs(b.x - cx) < 1e-6 && Math.abs(b.y - cy) < 1e-6;
+    if (atCentre) {
+      // Re-evaluate at each cell centre.
+      if (!b.kicked) {
+        const belt = w.hazards.belt;
+        const bd = belt ? (belt.dirs[cy * w.W + cx] ?? -1) : -1;
+        if (bd < 0) {
+          b.slideDir = null;
+          break;
+        }
+        b.slideDir = bd as Dir;
+      }
+      const sd = b.slideDir as Dir;
+      const nx = cx + DX[sd]!;
+      const ny = cy + DY[sd]!;
+      // Kicked bomb meeting a robot explodes (owner).
+      if (b.kicked && w.robots.some((r) => r.state !== 'dying' && Math.abs(r.x - nx) < 0.75 && Math.abs(r.y - ny) < 0.75)) {
+        b.fuse = 0;
+        b.slideDir = null;
+        break;
+      }
+      if (cellBlockedForBomb(w, nx, ny, b)) {
+        if (b.kicked) w.events.push({ e: 'bump', x: cx, y: cy });
+        b.slideDir = null;
+        b.kicked = false;
+        break;
+      }
+    }
+    const sd = b.slideDir as Dir;
+    const tx = (atCentre ? cx + DX[sd]! : cx + (Math.abs(b.x - cx) > 1e-6 || Math.abs(b.y - cy) > 1e-6 ? 0 : 0));
+    // Move towards the next cell centre in the slide direction.
+    const targetX = DX[sd] !== 0 ? (DX[sd]! > 0 ? Math.floor(b.x + 1e-6) + 1 : Math.ceil(b.x - 1e-6) - 1) : b.x;
+    const targetY = DY[sd] !== 0 ? (DY[sd]! > 0 ? Math.floor(b.y + 1e-6) + 1 : Math.ceil(b.y - 1e-6) - 1) : b.y;
+    void tx;
+    const need = Math.abs(targetX - b.x) + Math.abs(targetY - b.y);
+    const step = Math.min(dist, need);
+    b.x += DX[sd]! * step;
+    b.y += DY[sd]! * step;
+    if (Math.abs(targetX - b.x) < 1e-6) b.x = targetX;
+    if (Math.abs(targetY - b.y) < 1e-6) b.y = targetY;
+    dist -= step;
+    // A kicked bomb running into a robot mid-cell also explodes.
+    if (b.kicked && w.robots.some((r) => r.state !== 'dying' && Math.abs(r.x - b.x) < 0.6 && Math.abs(r.y - b.y) < 0.6)) {
+      b.fuse = 0;
+      b.slideDir = null;
+    }
+  }
+  // Snap the off-axis coordinate.
+  if (b.slideDir === null) {
+    b.x = Math.round(b.x);
+    b.y = Math.round(b.y);
+  }
+  void d;
+}
+
+export function updateBombs(w: World, dt: number): void {
+  for (const b of w.bombs) {
+    b.age += dt;
+    slideBomb(w, b, dt);
+    if (b.fuse !== Infinity) b.fuse -= dt;
+  }
+  // Explode in order of fuse; explosions can chain others (they get CHAIN_DELAY).
+  for (let guard = 0; guard < 64; guard++) {
+    const b = w.bombs.find((x) => x.fuse <= 0);
+    if (!b) break;
+    explode(w, b);
+  }
+}
+
+export function explode(w: World, b: Bomb): void {
+  const i = w.bombs.indexOf(b);
+  if (i >= 0) w.bombs.splice(i, 1);
+  w.player.passBombs.delete(b.id);
+  const cx = Math.round(b.x);
+  const cy = Math.round(b.y);
+  const cells: FlameCell[] = [{ x: cx, y: cy, part: 'c', end: false, dir: -1, dist: 0 }];
+  const pierceMax = b.owner === 'player' && w.load.specials.flame === 'pierce' ? SPECIAL_NUMBERS.pierce(w.load.cat.flame) : 0;
+  const range = b.golden ? w.W : b.range;
+  const broken: [number, number][] = [];
+  for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
+    let pierce = pierceMax;
+    for (let k = 1; k < range; k++) {
+      const x = cx + DX[d]! * k;
+      const y = cy + DY[d]! * k;
+      if (isWall(w, x, y)) break;
+      const horiz = d === 1 || d === 3;
+      const cell: FlameCell = { x, y, part: horiz ? 'h' : 'v', end: k === range - 1, dir: d, dist: k };
+      cells.push(cell);
+      if (isSoft(w, x, y)) {
+        broken.push([x, y]);
+        if (pierce > 0) {
+          pierce--;
+          continue;
+        }
+        cell.end = true;
+        break;
+      }
+      const other = bombAt(w, x, y);
+      if (other && other !== b) {
+        if (other.fuse > CHAIN_DELAY) other.fuse = CHAIN_DELAY;
+        other.chained = true;
+        cell.end = true;
+        break;
+      }
+    }
+  }
+  // Flames reaching a bomb in the centre cell too (stacked bombs cannot happen, but kicked ones can pass).
+  const ex: Explosion = {
+    id: w.nextId++, x: cx, y: cy, damage: b.damage, owner: b.owner, golden: b.golden, t: FLAME_LIFE, life: FLAME_LIFE,
+    cells, hit: new Set(), playerHit: false,
+  };
+  w.explosions.push(ex);
+  w.events.push({ e: 'explode', id: ex.id, x: cx, y: cy, golden: b.golden, size: cells.length, owner: b.owner });
+  for (const [x, y] of broken) breakBrick(w, x, y);
+  // Asteroid-free bombs on quantum walls etc. are handled elsewhere. Knockback (owner): closer = further.
+  if (lineOfSight(w, cx, cy, w.player.x, w.player.y, false)) knockPlayer(w, cx, cy, 2.2, 2.4);
+  // Cluster: two half-power children on random free cells nearby (owner).
+  if (b.kind === 'cluster') {
+    const spots: [number, number][] = [];
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      if (!dx && !dy) continue;
+      const x = cx + dx;
+      const y = cy + dy;
+      if (canPlaceAt(w, x, y)) spots.push([x, y]);
+    }
+    w.rng.shuffle(spots);
+    for (const [x, y] of spots.slice(0, 2)) {
+      const child = addBomb(w, x, y, 'child', {
+        fuse: 0.4, maxFuse: 0.4, damage: b.damage / 2, range: Math.max(2, Math.ceil(b.range / 2)), golden: false,
+      });
+      // Not chained by the parent's flames: it keeps its own short fuse.
+      child.chained = false;
+    }
+  }
+  applyFlames(w, ex);
+}
+
+export function breakBrick(w: World, x: number, y: number): void {
+  const i = y * w.W + x;
+  if (w.tiles[i] !== Tile.Soft) return;
+  w.tiles[i] = Tile.Floor;
+  w.bricksBroken++;
+  w.events.push({ e: 'brick', x, y });
+  const h = w.hidden[i];
+  w.hidden[i] = 0;
+  if (h === 1) {
+    dropBrickGold(w, x, y);
+    w.events.push({ e: 'reveal', what: 'gold', x, y });
+  } else if (h === 2) {
+    w.portal.revealed = true;
+    w.events.push({ e: 'reveal', what: 'portal', x, y });
+  }
+}
+
+/** Flames hit every unit on their cells once per explosion (no invulnerability frames: owner). */
+function applyFlames(w: World, ex: Explosion): void {
+  const p = w.player;
+  const onCell = (x: number, y: number) => ex.cells.some((c) => c.x === x && c.y === y);
+  if (!ex.playerHit && !p.dead && !p.won && onCell(Math.round(p.x), Math.round(p.y))) {
+    ex.playerHit = true;
+    let dmg = ex.damage;
+    if (ex.owner === 'player' && w.load.specials.util === 'shield') dmg *= 1 - SPECIAL_NUMBERS.shield(w.load.cat.util);
+    damagePlayer(w, dmg, ex.owner === 'player' ? 'your own bomb' : 'a boss bomb');
+  }
+  if (ex.owner !== 'player') return;
+  for (const r of w.robots) {
+    if (r.state === 'dying' || ex.hit.has(r.id)) continue;
+    if (onCell(Math.round(r.x), Math.round(r.y))) {
+      ex.hit.add(r.id);
+      damageRobot(w, r, ex.damage);
+    }
+  }
+  const boss = w.boss;
+  if (boss && !boss.dead && !ex.hit.has(-1) && ex.cells.some((c) => bossCovers(boss, c.x, c.y))) {
+    ex.hit.add(-1);
+    damageBoss(w, ex.damage);
+  }
+}
+
+export function updateExplosions(w: World, dt: number): void {
+  for (const ex of w.explosions) {
+    ex.t -= dt;
+    if (ex.t > 0) applyFlames(w, ex);
+  }
+  const done = w.explosions.filter((e) => e.t <= 0);
+  if (done.length) {
+    w.explosions = w.explosions.filter((e) => e.t > 0);
+    if (w.load.specials.flame === 'linger') {
+      for (const ex of done) {
+        if (ex.owner !== 'player') continue;
+        for (const c of ex.cells) {
+          if (isWall(w, c.x, c.y)) continue;
+          const existing = w.lingers.find((l) => l.x === c.x && l.y === c.y);
+          const dmg = ex.damage * SPECIAL_NUMBERS.lingerTick(w.load.cat.flame);
+          if (existing) {
+            existing.t = SPECIAL_NUMBERS.lingerTime;
+            existing.damage = Math.max(existing.damage, dmg);
+          } else w.lingers.push({ x: c.x, y: c.y, t: SPECIAL_NUMBERS.lingerTime, tick: 0.5, damage: dmg });
+        }
+      }
+    }
+  }
+  // Lingering fire: damage over time to robots and the player (owner: it hurts the player).
+  for (const l of w.lingers) {
+    l.t -= dt;
+    l.tick -= dt;
+    if (l.tick > 0) continue;
+    l.tick += 0.5;
+    const p = w.player;
+    if (!p.dead && Math.round(p.x) === l.x && Math.round(p.y) === l.y) {
+      let dmg = l.damage;
+      if (w.load.specials.util === 'shield') dmg *= 1 - SPECIAL_NUMBERS.shield(w.load.cat.util);
+      damagePlayer(w, dmg, 'lingering fire');
+    }
+    for (const r of w.robots) if (r.state !== 'dying' && Math.round(r.x) === l.x && Math.round(r.y) === l.y) damageRobot(w, r, l.damage);
+    if (w.boss && !w.boss.dead && bossCovers(w.boss, l.x, l.y)) damageBoss(w, l.damage * 0.5);
+  }
+  w.lingers = w.lingers.filter((l) => l.t > 0);
+}
+
+/** Is any active flame on this cell? (renderer and AI) */
+export function flameAt(w: World, x: number, y: number): boolean {
+  return w.explosions.some((e) => e.cells.some((c) => c.x === x && c.y === y));
+}

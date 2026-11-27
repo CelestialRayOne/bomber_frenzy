@@ -1,0 +1,114 @@
+// Shared types and constants of the simulation. Coordinates are in tiles; cell (x, y) has its centre at (x, y).
+
+export const ROWS = 13;
+export const LEVEL_COUNT = 150;
+export const STEP = 1 / 60;
+
+export type Dir = 0 | 1 | 2 | 3; // up, right, down, left
+export const DX: readonly number[] = [0, 1, 0, -1];
+export const DY: readonly number[] = [-1, 0, 1, 0];
+export const opposite = (d: Dir): Dir => ((d + 2) % 4) as Dir;
+export const isHorizontal = (d: Dir): boolean => d === 1 || d === 3;
+
+export const enum Tile {
+  Floor = 0,
+  Hard = 1,
+  Soft = 2,
+  Border = 3,
+  Emitter = 4, // laser emitter, indestructible
+  Quantum = 5, // flickering hard wall (solidity in World.quantumSolid)
+}
+
+export type LevelType = 'regular' | 'ice' | 'conveyor' | 'teleport' | 'quantum' | 'laser' | 'water' | 'asteroid' | 'train' | 'toxic';
+export const SPECIAL_TYPES: readonly LevelType[] = ['ice', 'conveyor', 'teleport', 'quantum', 'laser', 'water', 'asteroid', 'train', 'toxic'];
+
+export type RobotKind = 'walker' | 'laser' | 'hunter' | 'charger' | 'phantom' | 'splitter' | 'mini';
+export const ROBOT_KINDS: readonly RobotKind[] = ['walker', 'laser', 'hunter', 'charger', 'phantom', 'splitter', 'mini'];
+
+export type Category = 'bomb' | 'move' | 'flame' | 'util';
+export const CATEGORIES: readonly Category[] = ['bomb', 'move', 'flame', 'util'];
+
+export type SpecialId =
+  | 'remote' | 'cluster' | 'line'
+  | 'magnet' | 'wallpass' | 'slime'
+  | 'golden' | 'pierce' | 'linger'
+  | 'kick' | 'shield' | 'goldArmor' | 'regen';
+
+export const SPECIAL_CATEGORY: Readonly<Record<SpecialId, Category>> = {
+  remote: 'bomb', cluster: 'bomb', line: 'bomb',
+  magnet: 'move', wallpass: 'move', slime: 'move',
+  golden: 'flame', pierce: 'flame', linger: 'flame',
+  kick: 'util', shield: 'util', goldArmor: 'util', regen: 'util',
+};
+export const SPECIAL_IDS = Object.keys(SPECIAL_CATEGORY) as SpecialId[];
+
+export type BasicUpgrade = 'damage' | 'hp' | 'range' | 'speed' | 'bombs';
+export const BASIC_UPGRADES: readonly BasicUpgrade[] = ['damage', 'hp', 'range', 'speed', 'bombs'];
+
+export type BossKind =
+  | 'gearhead' | 'hauler' | 'weaver' | 'flicker' | 'prism' | 'leviathan' | 'meteor' | 'locomotor'
+  | 'sludge' | 'inferno' | 'hydra' | 'hive' | 'solar' | 'reaper' | 'omega';
+
+export interface Settings {
+  sfx: number; // 0..1
+  music: number; // 0..1
+  /** action -> key codes (KeyboardEvent.code) */
+  keys: Record<string, string[]>;
+  /** Joystick size multiplier for touch. */
+  stick: number;
+  shake: boolean;
+}
+
+export interface Progress {
+  version: 1;
+  /** Highest level the player may start. */
+  unlocked: number;
+  gold: number;
+  basic: Record<BasicUpgrade, number>;
+  /** Category upgrade levels. */
+  cat: Record<Category, number>;
+  owned: SpecialId[];
+  equipped: Record<Category, SpecialId | null>;
+  /** Tutorial/intro flags already shown. */
+  seen: string[];
+  settings: Settings;
+  /** Levels completed at least once (for the first-clear bonus). */
+  cleared: number[];
+  /** Total deaths (stats only). */
+  deaths: number;
+}
+
+/** What the player brings into a level, derived from Progress. */
+export interface Loadout {
+  maxHp: number;
+  damage: number;
+  range: number;
+  speed: number;
+  bombs: number;
+  specials: Partial<Record<Category, SpecialId>>;
+  cat: Record<Category, number>;
+}
+
+export interface LevelInfo {
+  level: number;
+  width: number;
+  type: LevelType;
+  /** 0..1 strength of the special type's hazard (water ignores it). */
+  intensity: number;
+  /** First appearance of this type (shows the intro card). */
+  introducesType: boolean;
+  boss: BossKind | null;
+  bossIndex: number; // 1..15, 0 when no boss
+  robots: number;
+  /** Relative weights per robot kind available at this level. */
+  mix: Partial<Record<RobotKind, number>>;
+  /** Robot kind first met here (shows the intro card). */
+  newRobot: RobotKind | null;
+  hpScale: number;
+  dmgScale: number;
+  brickDensity: number;
+  wallDensity: number;
+  seed: number;
+  /** Special unlocked by this level's boss, if any. */
+  reward: SpecialId | null;
+}
