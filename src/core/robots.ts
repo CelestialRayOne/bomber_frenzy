@@ -120,6 +120,24 @@ function playerDist(w: World, r: Robot): number {
   return Math.hypot(w.player.x - r.x, w.player.y - r.y);
 }
 
+/** Melee (choice): wind-up time; reach covers the whole next tile, so a cadet standing on a bomb can be hit. */
+export const MELEE_WINDUP = 0.22;
+const MELEE_START = 1.1;
+const MELEE_HIT = 1.3;
+
+/** The player is within `reach` and no wall or brick stands between (bombs don't shield you). */
+function inReach(w: World, r: Robot, reach: number): boolean {
+  if (playerDist(w, r) >= reach) return false;
+  const rx = Math.round(r.x);
+  const ry = Math.round(r.y);
+  const px = Math.round(w.player.x);
+  const py = Math.round(w.player.y);
+  if (rx === px && ry === py) return true;
+  // Diagonal neighbours: one of the two side cells must be open (no swinging through a wall corner).
+  if (rx !== px && ry !== py) return !blocksFire(w, px, ry) || !blocksFire(w, rx, py);
+  return !blocksFire(w, px, py) || Math.abs(rx - px) + Math.abs(ry - py) <= 1;
+}
+
 /** Aligned with the player on a row or column with a clear line (bombs pass when `bombsPass`). */
 function alignedDir(w: World, r: Robot, maxRange: number, bombsPass: boolean): Dir | null {
   const p = w.player;
@@ -181,7 +199,7 @@ export function updateRobots(w: World, dt: number): void {
     if (r.state === 'attack') {
       r.timer -= dt;
       if (r.timer <= 0) {
-        if (!p.dead && playerDist(w, r) < 0.85) damagePlayer(w, r.melee, `a ${robotName(r.kind)}`);
+        if (!p.dead && inReach(w, r, MELEE_HIT)) damagePlayer(w, r.melee, `a ${robotName(r.kind)}`);
         r.state = 'walk';
         r.meleeCd = 1.0;
       }
@@ -266,9 +284,9 @@ export function updateRobots(w: World, dt: number): void {
     }
 
     // Melee: start a wind-up when touching the player (owner: animated melee).
-    if (!p.dead && !p.won && r.meleeCd <= 0 && playerDist(w, r) < 0.6) {
+    if (!p.dead && !p.won && r.meleeCd <= 0 && inReach(w, r, MELEE_START)) {
       r.state = 'attack';
-      r.timer = 0.4;
+      r.timer = MELEE_WINDUP;
       w.events.push({ e: 'robotAttack', id: r.id });
       continue;
     }

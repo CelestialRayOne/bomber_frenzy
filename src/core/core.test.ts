@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { explode, playerLayBomb } from './bombs';
 import { isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
-import { moveAlong } from './physics';
+import { moveAlong, moveAxis, PLAYER_R } from './physics';
 import { defaultProgress, loadoutOf } from './progress';
 import { Rng } from './rng';
 import { createLevel, step } from './sim';
@@ -144,6 +144,26 @@ describe('movement', () => {
     expect(m.y).toBe(2);
     expect(m.x).toBeGreaterThan(1);
   });
+  it('free mover: stops flush against a wall, slides round corners from up to 0.8 tiles off', () => {
+    const m = { x: 1, y: 1 };
+    moveAxis(m, 'x', 0.9, 0.8, blocked);
+    expect(m.x).toBeCloseTo(1.5 - PLAYER_R);
+    // 0.75 off the free lane (row 2) and pressing right into the wall at (2,1): glides down into row 2.
+    const n = { x: 1.1, y: 1.25 };
+    for (let i = 0; i < 20; i++) moveAxis(n, 'x', 0.06, 0.8, blocked);
+    expect(n.y).toBeGreaterThan(1.85); // clear of the wall row; the box fits the lane with 0.1 slack
+    expect(n.x).toBeGreaterThan(1.5);
+    // Too far off (0.85): no glide.
+    const o = { x: 1.1, y: 1.15 };
+    moveAxis(o, 'x', 0.06, 0.8, blocked);
+    expect(o.y).toBe(1.15);
+  });
+  it('free mover: a cell already overlapped never traps the player (its own bomb)', () => {
+    const bomb = new Set(['1,1']);
+    const m = { x: 1, y: 1 };
+    moveAxis(m, 'x', 0.3, 0.8, (x, y) => bomb.has(`${x},${y}`));
+    expect(m.x).toBeCloseTo(1.3);
+  });
 });
 
 describe('bombs', () => {
@@ -193,17 +213,30 @@ describe('fuzz: every level runs with a random player', () => {
       prog.basic.hp = 40;
       const w = createLevel(l, loadoutOf(prog));
       let dir: Dir | null = 1;
+      let mx = 0;
+      let my = 0;
       for (let i = 0; i < 60 * 40 && w.status === 'play'; i++) {
-        if (i % 20 === 0) dir = r.chance(0.15) ? null : (r.int(0, 3) as Dir);
-        const input: Input = { dir, bomb: r.chance(0.02), specialDown: r.chance(0.01), specialHeld: r.chance(0.3), specialUp: false, ability: r.chance(0.005) };
+        if (i % 20 === 0) {
+          dir = r.chance(0.15) ? null : (r.int(0, 3) as Dir);
+          mx = dir === null ? 0 : dir === 1 ? 1 : dir === 3 ? -1 : 0;
+          my = dir === null ? 0 : dir === 2 ? 1 : dir === 0 ? -1 : 0;
+          // Some diagonals.
+          if (dir !== null && r.chance(0.4)) {
+            if (mx === 0) mx = r.chance(0.5) ? 1 : -1;
+            else my = r.chance(0.5) ? 1 : -1;
+          }
+        }
+        const input: Input = { dir, mx, my, bomb: r.chance(0.02), specialDown: r.chance(0.01), specialHeld: r.chance(0.3), specialUp: false, ability: r.chance(0.005) };
         w.viewX0 = w.player.x - 10;
         w.viewX1 = w.player.x + 10;
         step(w, input);
         w.events.length = 0;
         expect(Number.isFinite(w.player.x) && Number.isFinite(w.player.y)).toBe(true);
-        // Never inside a wall.
-        const t = w.tiles[Math.round(w.player.y) * w.W + Math.round(w.player.x)];
-        expect(t === Tile.Hard || t === Tile.Border || t === Tile.Emitter).toBe(false);
+        // The collision box never overlaps a wall.
+        for (const [ax, ay] of [[-0.39, -0.39], [0.39, -0.39], [-0.39, 0.39], [0.39, 0.39]] as const) {
+          const t = w.tiles[Math.round(w.player.y + ay) * w.W + Math.round(w.player.x + ax)];
+          expect(t === Tile.Hard || t === Tile.Border || t === Tile.Emitter).toBe(false);
+        }
       }
     });
   }

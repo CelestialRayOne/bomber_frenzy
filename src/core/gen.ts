@@ -441,7 +441,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
   for (const i of bricks) if (!hidden[i] && rng.chance(0.25)) hidden[i] = 1;
 
   const player: Player = {
-    x: START_X, y: START_Y, hp: load.maxHp, maxHp: load.maxHp, facing: 1, moving: false, moveDir: null, vel: 0,
+    x: START_X, y: START_Y, hp: load.maxHp, maxHp: load.maxHp, facing: 1, moving: false, moveDir: null, mvx: 0, mvy: 0, vel: 0,
     passBombs: new Set(), kbDir: null, kbLeft: 0, flash: 0, kickT: 0, dead: false, deadT: 0, deathCause: '',
     quota: load.specials.bomb === 'remote' ? SPECIAL_NUMBERS.remoteQuota(load.cat.bomb)
       : load.specials.bomb === 'cluster' ? SPECIAL_NUMBERS.clusterQuota(load.cat.bomb) : 0,

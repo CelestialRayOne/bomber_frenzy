@@ -1,5 +1,5 @@
 // Player input: rebindable keyboard (KeyboardEvent.code) plus touch (joystick and buttons fed by the HUD).
-// The most recently pressed direction wins; presses between fixed steps are queued so none are lost.
+// Two directions on different axes move diagonally; otherwise the most recently pressed direction wins; presses between fixed steps are queued so none are lost.
 import type { Dir } from '../core/types';
 import type { Input } from '../core/world';
 
@@ -29,6 +29,8 @@ export class PlayerInput {
   private held: Dir[] = [];
   private down = new Set<string>();
   touchDir: Dir | null = null;
+  /** Touch joystick vector, 8-way (-1..1 per axis), set with touchDir. */
+  touchVec: { x: number; y: number } | null = null;
   private bombQ = 0;
   private specialQ = 0;
   private abilityQ = 0;
@@ -107,6 +109,7 @@ export class PlayerInput {
     this.held = [];
     this.down.clear();
     this.touchDir = null;
+    this.touchVec = null;
     this.bombQ = 0;
     this.specialQ = 0;
     this.abilityQ = 0;
@@ -117,8 +120,22 @@ export class PlayerInput {
   /** One fixed step's input. Queued presses are released one per step. */
   consume(): Input {
     const dir = this.touchDir ?? (this.held.length ? (this.held[this.held.length - 1] as Dir) : null);
+    // Two held directions on different axes = diagonal; on the same axis the latest press wins.
+    let mx = 0;
+    let my = 0;
+    for (const d of this.held) {
+      if (d === 1 || d === 3) mx = d === 1 ? 1 : -1;
+      else my = d === 2 ? 1 : -1;
+    }
+    if (this.touchDir !== null) {
+      mx = this.touchVec?.x ?? 0;
+      my = this.touchVec?.y ?? 0;
+    }
+    const on = this.enabled && dir !== null;
     const out: Input = {
       dir: this.enabled ? dir : null,
+      mx: on ? mx : 0,
+      my: on ? my : 0,
       bomb: this.bombQ > 0,
       specialDown: this.specialQ > 0,
       specialHeld: this.specialHeldKey || this.specialHeldTouch,

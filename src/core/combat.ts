@@ -89,11 +89,6 @@ export function knockPlayer(w: World, fromX: number, fromY: number, radius: numb
   if (d < 0.25) dir = ((p.facing + 2) % 4) as Dir;
   else if (Math.abs(dx) >= Math.abs(dy)) dir = dx > 0 ? 1 : 3;
   else dir = dy > 0 ? 2 : 0;
-  // Push along the axis the player is aligned with, if possible.
-  const offX = Math.abs(p.x - Math.round(p.x));
-  const offY = Math.abs(p.y - Math.round(p.y));
-  if ((dir === 1 || dir === 3) && offY > 0.05 && offX < 0.05) dir = dy >= 0 ? 2 : 0;
-  else if ((dir === 0 || dir === 2) && offX > 0.05 && offY < 0.05) dir = dx >= 0 ? 1 : 3;
   p.kbDir = dir;
   p.kbLeft = Math.max(p.kbLeft, dist);
   p.vel = 0;

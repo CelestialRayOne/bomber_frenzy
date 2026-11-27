@@ -1,6 +1,6 @@
 // Bombs: laying, fuses, sliding (kick, belts), explosions, chain reactions, flame damage, lingering fire.
 import { damagePlayer, damageRobot, dropBrickGold, knockPlayer } from './combat';
-import { bombAt, isSoft, isWall, lineOfSight } from './physics';
+import { bombAt, isSoft, isWall } from './physics';
 import { SPECIAL_NUMBERS } from './progress';
 import { bossCovers, damageBoss } from './boss';
 import { DX, DY, type Dir, Tile } from './types';
@@ -269,8 +269,6 @@ export function explode(w: World, b: Bomb): void {
   w.explosions.push(ex);
   w.events.push({ e: 'explode', id: ex.id, x: cx, y: cy, golden: b.golden, size: cells.length, owner: b.owner });
   for (const [x, y] of broken) breakBrick(w, x, y);
-  // Asteroid-free bombs on quantum walls etc. are handled elsewhere. Knockback (owner): closer = further.
-  if (lineOfSight(w, cx, cy, w.player.x, w.player.y, false)) knockPlayer(w, cx, cy, 2.2, 2.4);
   // Cluster: two half-power children on random free cells nearby (owner).
   if (b.kind === 'cluster') {
     const spots: [number, number][] = [];
@@ -318,6 +316,8 @@ function applyFlames(w: World, ex: Explosion): void {
     let dmg = ex.damage;
     if (ex.owner === 'player' && w.load.specials.util === 'shield') dmg *= 1 - SPECIAL_NUMBERS.shield(w.load.cat.util);
     damagePlayer(w, dmg, ex.owner === 'player' ? 'your own bomb' : 'a boss bomb');
+    // Knockback only from the flames themselves (owner), never from standing near a blast; closer = further (owner).
+    knockPlayer(w, ex.x, ex.y, Math.max(2.2, Math.hypot(p.x - ex.x, p.y - ex.y) + 0.5), 2.4);
   }
   if (ex.owner !== 'player') return;
   for (const r of w.robots) {

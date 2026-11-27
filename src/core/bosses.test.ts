@@ -10,6 +10,8 @@ import { createLevel, step } from './sim';
 import { STEP, Tile } from './types';
 import type { World } from './world';
 
+const home = { x: 0, y: 0 };
+
 function setup(level: number): World {
   const w = createLevel(level, loadoutOf(defaultProgress()));
   const b = w.boss!;
@@ -20,6 +22,8 @@ function setup(level: number): World {
   w.player.x = x;
   w.player.y = y;
   w.player.maxHp = w.player.hp = 1e9;
+  home.x = x;
+  home.y = y;
   return w;
 }
 
@@ -34,6 +38,11 @@ function run(w: World, seconds: number, onStep?: () => void): { hurt: number; us
     for (const e of w.events) if (e.e === 'playerHurt') hurt++;
     // Percent-of-max-HP hazards (asteroids) would still wear down a huge HP pool: keep the test cadet topped up.
     w.player.hp = w.player.maxHp;
+    // A passive test cadet: knockback may not shove it into flickering quantum cells (instant death).
+    if (w.tiles[Math.round(w.player.y) * w.W + Math.round(w.player.x)] === Tile.Quantum) {
+      w.player.x = home.x;
+      w.player.y = home.y;
+    }
     w.events.length = 0;
     for (const [k, v] of Object.entries(w.boss!.cds)) if (v > 0) used.add(k);
     onStep?.();
@@ -84,7 +93,7 @@ describe('bosses', () => {
 
       // Kill it.
       hitTo(-1);
-      expect(b.dead).toBe(true);
+      expect(b.dead, `status ${w.status} ${w.player.deathCause}`).toBe(true);
       if (def.reward) {
         const pk = w.pickups.find((p) => p.kind === 'special');
         expect(pk, 'special drop').toBeTruthy();

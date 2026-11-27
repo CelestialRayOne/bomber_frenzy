@@ -59,17 +59,6 @@ export function robotParts(kind: RobotKind): PartSpec[] {
     case 'walker': {
       // Boxy one-eyed bot with antenna and pincer arms.
       const body = (f: 'front' | 'back' | 'side') => (ctx: C2D, w: number, h: number) => {
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(w / 2, 14);
-        ctx.lineTo(w / 2 + (f === 'side' ? -6 : 0), 2);
-        ctx.stroke();
-        glow(ctx, w / 2 + (f === 'side' ? -6 : 0), 4, 9, [255, 80, 60], 0.8);
-        ctx.fillStyle = '#ff5a3c';
-        ctx.beginPath();
-        ctx.arc(w / 2 + (f === 'side' ? -6 : 0), 4, 4, 0, Math.PI * 2);
-        fillLine(ctx, '#ff5a3c', INK, 2);
         const bw = f === 'side' ? w - 22 : w - 8;
         plate(ctx, (w - bw) / 2, 12, bw, h - 16, c, 12);
         // Face screen.
@@ -77,7 +66,7 @@ export function robotParts(kind: RobotKind): PartSpec[] {
           const fx = f === 'side' ? w * 0.6 : w / 2;
           rr(ctx, fx - (f === 'side' ? 12 : 20), 22, f === 'side' ? 20 : 40, 28, 8);
           fillLine(ctx, '#1a1f38', INK, 2.5);
-          eye(ctx, fx + (f === 'side' ? 2 : 0), 36, 10, CYAN);
+          // The eye itself is a separate part (it looks around and blinks).
           // Vents.
           for (let k = 0; k < 3; k++) {
             ctx.fillStyle = rgba(shade(c, -0.45));
@@ -101,20 +90,38 @@ export function robotParts(kind: RobotKind): PartSpec[] {
       add('body_side', 62, 76, 0.5, 1, body('side'));
       add('leg', 18, 24, 0.5, 0.05, leg(false));
       add('leg_dark', 18, 24, 0.5, 0.05, leg(true));
-      add('arm', 16, 30, 0.5, 0.1, (ctx, w, h) => {
-        rr(ctx, w / 2 - 4, 0, 8, h - 10, 3);
+      add('arm', 12, 22, 0.5, 0.1, (ctx, w, h) => {
+        rr(ctx, w / 2 - 4, 0, 8, h - 2, 3);
         fillLine(ctx, rgba(STEEL), INK, 2.5);
-        // Pincer.
-        ctx.beginPath();
-        ctx.moveTo(2, h - 12);
-        ctx.lineTo(w / 2, h - 2);
-        ctx.lineTo(w - 2, h - 12);
-        ctx.lineTo(w - 5, h - 14);
-        ctx.lineTo(w / 2, h - 8);
-        ctx.lineTo(5, h - 14);
-        ctx.closePath();
-        fillLine(ctx, rgba(shade(c, -0.1)), INK, 2.5);
+        ctx.fillStyle = rgba(shade(STEEL, -0.35));
+        ctx.fillRect(w / 2 - 3, h * 0.45, 6, 2.5);
       });
+      // One pincer jaw (two per arm, mirrored, so the claw opens and snaps).
+      add('jaw', 12, 16, 0.2, 0.1, (ctx, w, h) => {
+        ctx.beginPath();
+        ctx.moveTo(2, 1);
+        ctx.quadraticCurveTo(w + 1, h * 0.35, w * 0.55, h - 1);
+        ctx.lineTo(w * 0.3, h - 3);
+        ctx.quadraticCurveTo(w * 0.55, h * 0.4, 1, 6);
+        ctx.closePath();
+        fillLine(ctx, rgba(shade(c, -0.1)), INK, 2.2);
+      });
+      add('antenna', 16, 24, 0.5, 0.96, (ctx, w, h) => {
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(w / 2, h);
+        ctx.quadraticCurveTo(w / 2 + 2, h * 0.5, w / 2, 9);
+        ctx.stroke();
+        ctx.strokeStyle = rgba(STEEL);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        glow(ctx, w / 2, 7, 8, [255, 80, 60], 0.8);
+        ctx.beginPath();
+        ctx.arc(w / 2, 7, 4.5, 0, Math.PI * 2);
+        fillLine(ctx, '#ff5a3c', INK, 2);
+      });
+      add('eye', 24, 24, 0.5, 0.5, (ctx, w, h) => eye(ctx, w / 2, h / 2, 9, CYAN));
       break;
     }
     case 'laser': {
@@ -123,10 +130,11 @@ export function robotParts(kind: RobotKind): PartSpec[] {
         if (f === 'side') {
           rr(ctx, 2, 6, w - 4, h - 8, 12);
           fillLine(ctx, rgba(DARK), INK, LW);
-          for (let k = 0; k < 4; k++) {
-            ctx.beginPath();
-            ctx.arc(12 + k * ((w - 24) / 3), h / 2 + 3, 6, 0, Math.PI * 2);
-            fillLine(ctx, rgba(STEEL), INK, 2);
+          // Tread teeth along the top and bottom (the wheels are separate, spinning parts).
+          ctx.fillStyle = rgba(shade(DARK, 0.35));
+          for (let k = 0; k < 9; k++) {
+            ctx.fillRect(6 + k * ((w - 16) / 8), 7, 3, 3);
+            ctx.fillRect(6 + k * ((w - 16) / 8), h - 6, 3, 3);
           }
         } else {
           for (const s of [0, w - 16]) {
@@ -171,6 +179,19 @@ export function robotParts(kind: RobotKind): PartSpec[] {
       add('turret_front', 70, 56, 0.5, 0.95, turret('front'));
       add('turret_back', 70, 56, 0.5, 0.95, turret('back'));
       add('turret_side', 70, 56, 0.5, 0.95, turret('side'));
+      add('dish', 26, 18, 0.5, 0.95, (ctx, w, h) => {
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(w / 2, h);
+        ctx.lineTo(w / 2, h * 0.5);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(w / 2, h * 0.38, w * 0.44, h * 0.3, 0, Math.PI, 0);
+        ctx.closePath();
+        fillLine(ctx, lgrad(ctx, 0, 0, 0, h, [[0, shade(STEEL, 0.3)], [1, shade(STEEL, -0.3)]]), INK, 2.2);
+        glow(ctx, w / 2, h * 0.3, 5, [255, 70, 90], 0.9);
+      });
       add('charge', 48, 48, 0.5, 0.5, (ctx, w, h) => {
         glow(ctx, w / 2, h / 2, w / 2, [255, 60, 80], 0.9);
         glow(ctx, w / 2, h / 2, w / 4, [255, 230, 230], 0.9);
@@ -211,17 +232,29 @@ export function robotParts(kind: RobotKind): PartSpec[] {
       add('eyes_red', 72, 54, 0.5, 0.85, (ctx, w, h) => {
         for (const s of [-1, 1]) eye(ctx, w / 2 + s * 11, h * 0.5 + 9, 6, REDEYE);
       });
-      add('leg', 14, 28, 0.5, 0.1, (ctx, w, h) => {
+      add('leg', 14, 18, 0.5, 0.12, (ctx, w, h) => {
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 8;
+        ctx.lineWidth = 9;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(w / 2, 3);
-        ctx.lineTo(w / 2, h - 4);
+        ctx.lineTo(w / 2, h - 3);
         ctx.stroke();
-        ctx.strokeStyle = rgba(shade(c, -0.25));
-        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = rgba(shade(c, -0.2));
+        ctx.lineWidth = 5.5;
         ctx.stroke();
+      });
+      add('shin', 12, 20, 0.5, 0.1, (ctx, w, h) => {
+        ctx.beginPath();
+        ctx.moveTo(w / 2 - 4, 2);
+        ctx.lineTo(w / 2 + 4, 2);
+        ctx.lineTo(w / 2 + 1, h - 1);
+        ctx.lineTo(w / 2 - 1, h - 1);
+        ctx.closePath();
+        fillLine(ctx, rgba(shade(DARK, 0.35)), INK, 2.2);
+        ctx.beginPath();
+        ctx.arc(w / 2, 3, 3.5, 0, Math.PI * 2);
+        fillLine(ctx, rgba(shade(c, -0.1)), INK, 2);
       });
       break;
     }
@@ -232,11 +265,6 @@ export function robotParts(kind: RobotKind): PartSpec[] {
         if (f === 'side') {
           rr(ctx, 4, h - 22, w - 8, 20, 10);
           fillLine(ctx, rgba(DARK), INK, LW);
-          for (let k = 0; k < 4; k++) {
-            ctx.beginPath();
-            ctx.arc(14 + k * ((w - 28) / 3), h - 12, 5, 0, Math.PI * 2);
-            fillLine(ctx, rgba(STEEL), INK, 2);
-          }
         } else {
           for (const s of [2, w - 18]) {
             rr(ctx, s, h - 26, 16, 24, 6);
@@ -277,6 +305,11 @@ export function robotParts(kind: RobotKind): PartSpec[] {
       add('body_front', 78, 70, 0.5, 1, body('front'));
       add('body_back', 78, 70, 0.5, 1, body('back'));
       add('body_side', 84, 70, 0.5, 1, body('side'));
+      add('puff', 22, 22, 0.5, 0.5, (ctx, w, h) => {
+        ctx.fillStyle = radial(ctx, w / 2, h / 2, 0, w / 2, [[0, [150, 150, 170], 0.85], [1, [90, 90, 110], 0]]);
+        ellipse(ctx, w / 2, h / 2, w / 2, h / 2);
+        ctx.fill();
+      });
       add('flame', 26, 26, 0.5, 0.5, (ctx, w, h) => {
         glow(ctx, w / 2, h / 2, w / 2, [255, 150, 40], 0.9);
         glow(ctx, w / 2, h / 2, w / 4, [255, 255, 200], 0.9);
@@ -299,7 +332,10 @@ export function robotParts(kind: RobotKind): PartSpec[] {
         ctx.fill();
         if (f === 'back') return;
         const ex = f === 'side' ? w * 0.68 : w / 2;
-        eye(ctx, ex, h * 0.42, 11, [230, 200, 255]);
+        // Dark socket; the glowing eye is a separate part.
+        ctx.beginPath();
+        ctx.arc(ex, h * 0.42, 12, 0, Math.PI * 2);
+        fillLine(ctx, '#1a0f33', INK, 2.5);
         // Grin slit.
         ctx.strokeStyle = '#1a0f33';
         ctx.lineWidth = 3;
@@ -310,6 +346,7 @@ export function robotParts(kind: RobotKind): PartSpec[] {
       add('dome_front', 64, 60, 0.5, 0.8, dome('front'));
       add('dome_back', 64, 60, 0.5, 0.8, dome('back'));
       add('dome_side', 64, 60, 0.5, 0.8, dome('side'));
+      add('eye', 26, 26, 0.5, 0.5, (ctx, w, h) => eye(ctx, w / 2, h / 2, 9, [230, 200, 255]));
       add('tendril', 14, 30, 0.5, 0.05, (ctx, w, h) => {
         ctx.beginPath();
         ctx.moveTo(2, 0);
@@ -351,8 +388,31 @@ export function robotParts(kind: RobotKind): PartSpec[] {
       add('body_back', W, H, 0.5, 0.92, body('back'));
       add('body_side', W, H, 0.5, 0.92, body('side'));
       add('leg', Math.round(16 * s + 4), Math.round(18 * s + 4), 0.5, 0.05, leg(false));
+      add('core', Math.round(26 * s + 6), Math.round(26 * s + 6), 0.5, 0.5, (ctx, w, h) => {
+        glow(ctx, w / 2, h / 2, w / 2, [255, 255, 255], 0.55);
+        glow(ctx, w / 2, h / 2, w / 3, shade(c, 0.5), 0.9);
+      });
       break;
     }
+  }
+  if (kind === 'laser' || kind === 'charger') {
+    out.push({
+      key: `r_${kind}_wheel`, w: 16, h: 16, ox: 0.5, oy: 0.5,
+      paint: (ctx, w, h) => {
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, 6.5, 0, Math.PI * 2);
+        fillLine(ctx, rgba(STEEL), INK, 2);
+        ctx.strokeStyle = rgba(shade(STEEL, -0.45));
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let k = 0; k < 3; k++) {
+          const a = (k / 3) * Math.PI;
+          ctx.moveTo(w / 2 - Math.cos(a) * 5, h / 2 - Math.sin(a) * 5);
+          ctx.lineTo(w / 2 + Math.cos(a) * 5, h / 2 + Math.sin(a) * 5);
+        }
+        ctx.stroke();
+      },
+    });
   }
   out.push({
     key: `r_${kind}_shadow`, w: 70, h: 22, ox: 0.5, oy: 0.5,

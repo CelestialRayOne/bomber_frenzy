@@ -195,10 +195,10 @@ export function menuBackdrop(scene: Phaser.Scene): Phaser.GameObjects.Container 
   c.add(sky);
   const g = scene.add.graphics();
   c.add(g);
-  let t = 0;
-  const onUpdate = (_: number, dt: number) => {
-    t += dt / 1000;
-    sky.tilePositionX += dt * 0.006;
+  // Driven by the game clock, not a per-scene timer, so switching menus never restarts the animation.
+  const onUpdate = () => {
+    const t = scene.game.loop.time / 1000;
+    sky.tilePositionX = (t * 6) % 100000;
     g.clear();
     const hy = height * 0.68;
     g.fillGradientStyle(0x2a0f5a, 0x2a0f5a, 0x070b1a, 0x070b1a, 0.0, 0.0, 0.95, 0.95);
@@ -215,6 +215,7 @@ export function menuBackdrop(scene: Phaser.Scene): Phaser.GameObjects.Container 
     g.lineStyle(3, UI.cyan, 0.7);
     g.lineBetween(0, hy, width, hy);
   };
+  onUpdate();
   scene.events.on('update', onUpdate);
   scene.events.once('shutdown', () => scene.events.off('update', onUpdate));
   return c;

@@ -157,3 +157,70 @@ export function dirTo(dx: number, dy: number): Dir {
   if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 1 : 3;
   return dy >= 0 ? 2 : 0;
 }
+
+/** Half-size of the player's square collision box, in tiles (lanes are 1 tile wide). */
+export const PLAYER_R = 0.4;
+const EDGE = 1e-4;
+
+/**
+ * Free 2D movement for the player along one axis with box collision against blocked cells. Only cells the box is
+ * entering are tested, so a cell the player already overlaps (its own bomb, a wall-pass exit) never traps it.
+ * When the move is stopped by a corner, slides on the other axis towards a lane (within `assist` tiles of the
+ * player's centre) whose cell ahead is open: corner sliding. `prefer` (-1, 0, 1) restricts that slide to one side
+ * (the other input axis while moving diagonally). Returns the distance travelled, slide included.
+ */
+export function moveAxis(
+  m: Mover, axis: 'x' | 'y', amt: number, assist: number, blocked: (x: number, y: number) => boolean, prefer = 0,
+): number {
+  if (Math.abs(amt) < EPS) return 0;
+  const moved = rawAxis(m, axis, amt, blocked);
+  const left = Math.abs(amt) - moved;
+  if (left < EPS || assist <= 0) return moved;
+  // Blocked: find the lane to slide into.
+  const s = Math.sign(amt);
+  const along = axis === 'x' ? m.x : m.y;
+  const perp = axis === 'x' ? m.y : m.x;
+  // The cell row/column the box is pressed against.
+  const nextCell = s > 0 ? Math.round(along + PLAYER_R - EDGE) + 1 : Math.round(along - PLAYER_R + EDGE) - 1;
+  const base = Math.round(perp);
+  let best: number | null = null;
+  for (const lane of [base, base - 1, base + 1]) {
+    const dist = lane - perp;
+    if (Math.abs(dist) > assist) continue;
+    if (prefer !== 0 && Math.abs(dist) > EPS && Math.sign(dist) !== prefer) continue;
+    if (axis === 'x' ? blocked(nextCell, lane) : blocked(lane, nextCell)) continue;
+    if (best === null || Math.abs(dist) < Math.abs(best - perp)) best = lane;
+  }
+  if (best === null || Math.abs(best - perp) < EPS) return moved;
+  const slide = Math.min(left, Math.abs(best - perp)) * Math.sign(best - perp);
+  return moved + rawAxis(m, axis === 'x' ? 'y' : 'x', slide, blocked);
+}
+
+function rawAxis(m: Mover, axis: 'x' | 'y', amt: number, blocked: (x: number, y: number) => boolean): number {
+  const s = Math.sign(amt);
+  const along = axis === 'x' ? m.x : m.y;
+  const perp = axis === 'x' ? m.y : m.x;
+  let pos = along + amt;
+  // Cells the box spans now and after the move (edges touching a cell do not count as overlap).
+  const a0 = Math.round(along - PLAYER_R + EDGE);
+  const a1 = Math.round(along + PLAYER_R - EDGE);
+  const b0 = Math.round(pos - PLAYER_R + EDGE);
+  const b1 = Math.round(pos + PLAYER_R - EDGE);
+  const q0 = Math.round(perp - PLAYER_R + EDGE);
+  const q1 = Math.round(perp + PLAYER_R - EDGE);
+  const first = s > 0 ? a1 + 1 : a0 - 1;
+  const last = s > 0 ? b1 : b0;
+  for (let c = first; s > 0 ? c <= last : c >= last; c += s) {
+    let hit = false;
+    for (let q = q0; q <= q1 && !hit; q++) hit = axis === 'x' ? blocked(c, q) : blocked(q, c);
+    if (hit) {
+      // Stop flush against the cell.
+      const stop = s > 0 ? c - 0.5 - PLAYER_R : c + 0.5 + PLAYER_R;
+      pos = s > 0 ? Math.max(along, Math.min(pos, stop)) : Math.min(along, Math.max(pos, stop));
+      break;
+    }
+  }
+  if (axis === 'x') m.x = pos;
+  else m.y = pos;
+  return Math.abs(pos - along);
+}

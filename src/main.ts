@@ -9,6 +9,7 @@ import { MapScene } from './game/scenes/MapScene';
 import { PlayScene } from './game/scenes/PlayScene';
 import { TitleScene } from './game/scenes/TitleScene';
 import { WorkshopScene } from './game/scenes/WorkshopScene';
+import { CadetRig, RobotRig } from './game/view/rigs';
 import { ctx, provideServices } from './game/services';
 
 const flags = parseFlags(location.search);
@@ -118,6 +119,8 @@ if (flags.debug || import.meta.env.DEV) {
     win: () => play()?.debugWin(),
     progress: () => ctx().progress,
     give: (gold: number) => { ctx().progress.gold += gold; ctx().commit(); },
+    /** Rig classes, for animation contact sheets (scripts/sheet.mjs). */
+    rigs: { CadetRig, RobotRig },
   };
   window.addEventListener('keydown', (e) => {
     const p = play();

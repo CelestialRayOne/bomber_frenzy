@@ -7,7 +7,7 @@ export const TYPE_NAMES: Readonly<Record<LevelType, string>> = {
 };
 
 export const TYPE_INTRO: Readonly<Record<LevelType, string>> = {
-  regular: 'Blast every robot, then find the portal hidden under a crate.',
+  regular: 'Blast every robot, then find the portal hidden under a brick.',
   ice: 'The floor is frozen! You slide and keep your momentum, so brake early before corners.',
   conveyor: 'Conveyor belts carry you, your bombs and your gold. Walking against the belt slows you down.',
   teleport: 'Step on a pad to warp to the pad of the same colour. Step off before you can use it again.',
@@ -26,10 +26,10 @@ export const ROBOT_NAMES: Readonly<Record<RobotKind, string>> = {
 
 export const ROBOT_INTRO: Readonly<Record<RobotKind, string>> = {
   walker: 'Slow and clumsy, but it never stops coming for you.',
-  laser: 'Fires a laser when it lines up with you. Walls and crates block the beam, bombs don\'t.',
+  laser: 'Fires a laser when it lines up with you. Walls and bricks block the beam, bombs don\'t.',
   hunter: 'Wanders around until it spots you or gets hit, then rushes in. Tougher than most.',
   charger: 'Revs up when it lines up with you, then charges in a straight line. Dodge sideways!',
-  phantom: 'Floats right through crates. It can come from anywhere.',
+  phantom: 'Floats right through bricks. It can come from anywhere.',
   splitter: 'Splits into two fast mini bots when destroyed.',
   mini: 'Small and fast.',
 };
@@ -53,12 +53,16 @@ export const BOSS_TAUNTS: Readonly<Record<BossKind, string>> = {
 };
 
 export const TIPS: readonly string[] = [
+  'Hold two directions at once to move diagonally.',
+  'Steel blocks never break. Brick blocks crumble in one blast.',
   'Flames chain-react: one bomb can set off a whole line.',
   'Your own flames hurt you as much as they hurt robots. Keep your distance!',
-  'Explosions knock you back. The closer you are, the further you fly.',
-  'Robots drop more gold than crates. Spend it in the Workshop.',
-  'Bigger blast radius means more crates per bomb.',
-  'Robots switch off when they\'re off screen.',
+  'Getting caught in a blast knocks you back. The closer to the bomb, the further you fly.',
+  'Robots drop more gold than bricks. Spend it in the Workshop.',
+  'Robots can hit you from the next tile, even while you stand on your bomb.',
+  'Bigger blast radius means more bricks per bomb.',
+  "Robots switch off when they're off screen.",
   'A portal you find early stays locked until every robot is gone.',
+  "Can't find the portal? After a while, its brick starts to glow.",
   'Upgrade your HP before tough levels: dying costs 5% of your gold.',
 ];

@@ -195,6 +195,26 @@ test.describe('landscape', () => {
     expect(errors).toEqual([]);
   });
 
+  test('pause menu: controls open on top of it, workshop is reachable', async ({ page }) => {
+    await boot(page, '?debug=1&level=3&nointro=1', 'Play');
+    await untilRunning(page);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    await clickLabel(page, 'Hud', 'CONTROLS');
+    await active(page, 'Controls');
+    // Drawn after (above) the HUD and its pause menu.
+    const order = await page.evaluate(() => {
+      const keys = (window.__game.game.scene as unknown as { scenes: { sys: { settings: { key: string } } }[] }).scenes.map((x) => x.sys.settings.key);
+      return { hud: keys.indexOf('Hud'), controls: keys.indexOf('Controls') };
+    });
+    expect(order.controls).toBeGreaterThan(order.hud);
+    await clickLabel(page, 'Controls', 'DONE');
+    await page.waitForTimeout(300);
+    await clickLabel(page, 'Hud', 'WORKSHOP');
+    await active(page, 'Workshop');
+    expect(errors).toEqual([]);
+  });
+
   test('every level type and a boss boot and run without errors', async ({ page }) => {
     test.setTimeout(180_000);
     await boot(page);

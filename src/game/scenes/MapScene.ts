@@ -4,7 +4,7 @@ import { levelInfo } from '../../core/levels';
 import { LEVEL_COUNT, type LevelType } from '../../core/types';
 import { toInt } from '../art/paint';
 import { THEMES } from '../art/themes';
-import { CSS, UI } from '../config';
+import { CSS, LEVEL_JUMP, UI } from '../config';
 import { ctx } from '../services';
 import { TYPE_NAMES } from '../strings';
 import { button, chamferFill, chamferStroke, drawPanel, formatGold, menuBackdrop, text } from '../ui';
@@ -58,7 +58,7 @@ export class MapScene extends Phaser.Scene {
     const x0 = (width - areaW) / 2;
     const g = this.add.graphics();
     drawPanel(g, x0 - 16, y0 - 14, areaW + 32, areaH + 28, UI.edge, 20, UI.panel, 0.6);
-    const unlockAll = c.services.flags.unlockAll || (c.debug && c.services.flags.debug);
+    const unlockAll = LEVEL_JUMP || c.services.flags.unlockAll || (c.debug && c.services.flags.debug);
     for (let i = 0; i < PER_PAGE; i++) {
       const lv = first + i;
       if (lv > LEVEL_COUNT) break;

@@ -33,18 +33,27 @@ export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'clus
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   fillLine(ctx, radial(ctx, cx - r * 0.35, cy - r * 0.4, 2, r * 1.3, [[0, shade(body, 0.55)], [0.5, body], [1, shade(body, -0.6)]]), INK, 3.5);
-  // Energy band around the equator.
+  // Riveted steel band around the middle (no glow: owner).
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.clip();
-  ctx.strokeStyle = rgba(core, 0.95);
-  ctx.lineWidth = kind === 'child' ? 4 : 6;
-  ctx.shadowColor = rgba(core);
-  ctx.shadowBlur = 10;
-  ellipse(ctx, cx, cy + r * 0.12, r * 1.02, r * 0.32);
+  const band = kind === 'golden' ? hex('#b07a12') : hex('#7d869f');
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = kind === 'child' ? 8 : 11;
+  ellipse(ctx, cx, cy + r * 0.12, r * 1.02, r * 0.3);
   ctx.stroke();
+  ctx.strokeStyle = rgba(band);
+  ctx.lineWidth = kind === 'child' ? 5 : 7;
+  ctx.stroke();
+  ctx.fillStyle = rgba(shade(band, 0.5));
+  for (const k of [-0.62, -0.22, 0.22, 0.62]) {
+    ctx.beginPath();
+    ctx.arc(cx + k * r, cy + r * 0.12 + Math.sqrt(1 - k * k) * r * 0.3, kind === 'child' ? 1.6 : 2.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
+  void core;
   if (kind === 'cluster') {
     for (const s of [-1, 1]) {
       ctx.beginPath();
@@ -65,9 +74,9 @@ export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'clus
     ctx.stroke();
     glow(ctx, cx + r * 0.85, cy - r * 1.38, 8, hex('#ff4a5a'), 0.9);
   } else {
-    // Fuse cap with spark slot.
-    rr(ctx, cx - 9, cy - r - 8, 18, 12, 4);
-    fillLine(ctx, '#8f98b5', INK, 2.5);
+    // Fuse collar (the fuse itself is drawn live by the view and burns down).
+    rr(ctx, cx - 9, cy - r - 6, 18, 11, 4);
+    fillLine(ctx, lgrad(ctx, 0, cy - r - 6, 0, cy - r + 5, [[0, hex('#c3cadc')], [1, hex('#5d6680')]]), INK, 2.5);
   }
   // Highlight.
   ctx.fillStyle = 'rgba(255,255,255,0.55)';

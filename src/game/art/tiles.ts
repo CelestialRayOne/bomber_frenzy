@@ -287,70 +287,62 @@ export function sparkle(ctx: C2D, x: number, y: number, s: number): void {
 
 // ---- Hard walls (T x T+R): top face y in [0, T), front face y in [T, T+R) ----------------------------------
 
-export function paintWall(ctx: C2D, th: Theme, variant: number): void {
+export function paintWall(ctx: C2D, th: Theme): void {
+  // One design everywhere (owner: one hard-wall look): a heavy, dark steel block. Solid, matte, bolted down; nothing
+  // about it looks like it could break.
   const w = T;
-  const top = th.wallTop;
-  const front = th.wallFront;
-  const acc = th.wallAccent;
-  // Drop shadow under the front.
-  // Front face.
-  ctx.fillStyle = vgrad(ctx, T - 6, T + R, [[0, shade(front, 0.1)], [1, shade(front, -0.35)]]);
-  rr(ctx, 2, T - 8, w - 4, R + 6, 6);
+  // Always reads as steel: the theme colour is only a tint (bricks keep the strong colour).
+  const top = mix(th.wallTop, [150, 160, 182], 0.5);
+  const front = mix(th.wallFront, [70, 78, 100], 0.5);
+  // Front face: tall and dark with two steel bands.
+  ctx.fillStyle = vgrad(ctx, T - 8, T + R, [[0, shade(front, 0.05)], [1, shade(front, -0.5)]]);
+  rr(ctx, 1, T - 10, w - 2, R + 9, 5);
   fillLine(ctx, ctx.fillStyle, INK, 3);
-  // Ribs on the front.
-  ctx.fillStyle = rgba(shade(front, -0.35), 0.9);
-  for (let k = 1; k < 4; k++) ctx.fillRect((w / 4) * k - 2, T + 2, 4, R - 8);
-  // Accent light strip.
-  ctx.fillStyle = rgba(acc, 0.95);
-  rr(ctx, 12, T + R * 0.35, w - 24, 5, 2.5);
-  ctx.fill();
-  glow(ctx, w / 2, T + R * 0.35 + 2, 30, acc, 0.35);
-  // Top face.
-  chamfer(ctx, 2, 2, w - 4, T - 4, 12);
-  fillLine(ctx, lgrad(ctx, 0, 0, 0, T, [[0, shade(top, 0.3)], [0.5, top], [1, shade(top, -0.18)]]), INK, 3);
-  // Inner plate.
-  chamfer(ctx, 14, 14, w - 28, T - 28, 8);
-  ctx.fillStyle = lgrad(ctx, 0, 14, 0, T - 14, [[0, shade(top, -0.12)], [1, shade(top, 0.12)]]);
-  ctx.fill();
-  ctx.strokeStyle = rgba(shade(top, -0.45), 0.85);
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  // Bevel highlight.
-  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-  ctx.lineWidth = 2;
+  ctx.fillStyle = rgba(shade(front, -0.45), 0.95);
+  ctx.fillRect(5, T + R * 0.28, w - 10, 5);
+  ctx.fillRect(5, T + R * 0.62, w - 10, 5);
+  ctx.fillStyle = rgba(shade(front, 0.25), 0.5);
+  ctx.fillRect(5, T + R * 0.28 - 2, w - 10, 2);
+  ctx.fillRect(5, T + R * 0.62 - 2, w - 10, 2);
+  // Top face: thick slab with a deep bevel.
+  chamfer(ctx, 1, 1, w - 2, T - 2, 10);
+  fillLine(ctx, lgrad(ctx, 0, 0, w, T, [[0, shade(top, 0.22)], [1, shade(top, -0.28)]]), INK, 3);
+  // Bevel: light upper-left edge, dark lower-right edge.
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = rgba(shade(top, 0.45), 0.7);
   ctx.beginPath();
-  ctx.moveTo(14, 5);
-  ctx.lineTo(w - 14, 5);
+  ctx.moveTo(8, T - 14);
+  ctx.lineTo(8, 14);
+  ctx.lineTo(14, 8);
+  ctx.lineTo(w - 14, 8);
   ctx.stroke();
-  if (variant === 0) {
-    // Glowing core.
-    glow(ctx, w / 2, T / 2, 20, acc, 0.5);
-    ctx.fillStyle = rgba(shade(acc, 0.5));
+  ctx.strokeStyle = rgba(shade(top, -0.5), 0.75);
+  ctx.beginPath();
+  ctx.moveTo(w - 8, 14);
+  ctx.lineTo(w - 8, T - 14);
+  ctx.lineTo(w - 14, T - 8);
+  ctx.lineTo(14, T - 8);
+  ctx.stroke();
+  // Recessed centre plate with a brushed finish.
+  chamfer(ctx, 20, 20, w - 40, T - 40, 6);
+  ctx.fillStyle = lgrad(ctx, 0, 20, 0, T - 20, [[0, shade(top, -0.2)], [1, shade(top, -0.02)]]);
+  ctx.fill();
+  ctx.strokeStyle = rgba(shade(top, -0.55), 0.9);
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.save();
+  ctx.clip();
+  ctx.strokeStyle = rgba(shade(top, 0.3), 0.12);
+  ctx.lineWidth = 1;
+  for (let k = 0; k < 12; k++) {
     ctx.beginPath();
-    ctx.arc(w / 2, T / 2, 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = rgba(shade(top, -0.5));
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  } else if (variant === 1) {
-    // Vent slots.
-    for (let k = 0; k < 3; k++) {
-      ctx.fillStyle = rgba(shade(top, -0.55));
-      rr(ctx, 28, 30 + k * 13, w - 56, 6, 3);
-      ctx.fill();
-    }
-  } else {
-    // Cross brace.
-    ctx.strokeStyle = rgba(shade(top, -0.35), 0.9);
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(24, 24);
-    ctx.lineTo(w - 24, T - 24);
-    ctx.moveTo(w - 24, 24);
-    ctx.lineTo(24, T - 24);
+    ctx.moveTo(20, 24 + k * 4.5);
+    ctx.lineTo(w - 20, 22 + k * 4.5);
     ctx.stroke();
   }
-  for (const [x, y] of [[9, 9], [w - 9, 9], [9, T - 9], [w - 9, T - 9]] as const) rivet(ctx, x, y, 3, shade(top, 0.1));
+  ctx.restore();
+  // Big corner bolts.
+  for (const [x, y] of [[15, 15], [w - 15, 15], [15, T - 15], [w - 15, T - 15]] as const) rivet(ctx, x, y, 4.5, shade(top, 0.05));
 }
 
 export function paintBorder(ctx: C2D, th: Theme, variant: number): void {
@@ -380,99 +372,95 @@ export function paintBorder(ctx: C2D, th: Theme, variant: number): void {
 
 export const CRATE_RISE = Math.round(R * 0.8);
 
-export function paintCrate(ctx: C2D, th: Theme, variant: number): void {
+export function paintCrate(ctx: C2D, th: Theme): void {
+  // One design everywhere (owner: one breakable look): a lower block of loose, cracked bricks in the level's warm
+  // colour. Mortar lines, chips and cracks say "this breaks".
   const w = T;
   const rise = CRATE_RISE;
-  const body = th.crate[variant % th.crate.length] as RGB;
-  const trim = th.crateTrim;
-  const inset = 6;
-  // Front face.
-  ctx.fillStyle = vgrad(ctx, T - 10, T + rise, [[0, shade(body, -0.15)], [1, shade(body, -0.45)]]);
-  rr(ctx, inset, T - 12, w - inset * 2, rise + 10, 5);
-  fillLine(ctx, ctx.fillStyle, INK, 3);
-  ctx.fillStyle = rgba(shade(body, -0.55), 0.8);
-  for (let k = 1; k < 5; k++) ctx.fillRect(inset + ((w - inset * 2) / 5) * k - 1.5, T, 3, rise - 6);
-  // Top face (the visible lid).
+  const body = th.crate[0] as RGB;
+  const mortar = shade(body, -0.62);
+  const r = rng(7);
+  const inset = 5;
   const x0 = inset;
-  const y0 = inset;
   const s = w - inset * 2;
-  const sh = T - inset * 2 - 2;
-  rr(ctx, x0, y0, s, sh, 6);
-  fillLine(ctx, lgrad(ctx, 0, y0, 0, y0 + sh, [[0, shade(body, 0.28)], [1, shade(body, -0.05)]]), INK, 3);
-  // Frame.
-  ctx.strokeStyle = rgba(trim, 0.9);
-  ctx.lineWidth = 6;
-  rr(ctx, x0 + 6, y0 + 6, s - 12, sh - 12, 3);
-  ctx.stroke();
-  ctx.strokeStyle = rgba(shade(body, 0.45), 0.8);
-  ctx.lineWidth = 1.5;
-  rr(ctx, x0 + 9.5, y0 + 9.5, s - 19, sh - 19, 2);
-  ctx.stroke();
-  // Contents marking: X brace, chevrons or a glowing hazard label.
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x0 + 12, y0 + 12, s - 24, sh - 24);
-  ctx.clip();
-  if (variant % 3 === 0) {
-    ctx.strokeStyle = rgba(trim, 0.85);
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(x0 + 12, y0 + 12);
-    ctx.lineTo(x0 + s - 12, y0 + sh - 12);
-    ctx.moveTo(x0 + s - 12, y0 + 12);
-    ctx.lineTo(x0 + 12, y0 + sh - 12);
-    ctx.stroke();
-  } else if (variant % 3 === 1) {
-    ctx.fillStyle = rgba(trim, 0.75);
-    for (let k = 0; k < 3; k++) {
-      const yy = y0 + 22 + k * 14;
-      ctx.beginPath();
-      ctx.moveTo(x0 + 20, yy);
-      ctx.lineTo(w / 2, yy + 9);
-      ctx.lineTo(x0 + s - 20, yy);
-      ctx.lineTo(x0 + s - 20, yy + 5);
-      ctx.lineTo(w / 2, yy + 14);
-      ctx.lineTo(x0 + 20, yy + 5);
-      ctx.closePath();
+  const y0 = inset + 2;
+  const sh = T - inset * 2 - 4;
+  /** One course of bricks between x0 and x0+s; `off` staggers the joints. */
+  const course = (y: number, h: number, off: number, light: number) => {
+    const n = 3;
+    const bw = s / n;
+    for (let k = -1; k <= n; k++) {
+      const bx = Math.max(x0, x0 + k * bw + off);
+      const ex = Math.min(x0 + s, x0 + (k + 1) * bw + off);
+      if (ex - bx < 4) continue;
+      const c = shade(body, light + (r() - 0.5) * 0.16);
+      rr(ctx, bx + 1.5, y + 1.5, ex - bx - 3, h - 3, 3);
+      ctx.fillStyle = lgrad(ctx, 0, y, 0, y + h, [[0, shade(c, 0.18)], [1, shade(c, -0.12)]]);
       ctx.fill();
+      ctx.fillStyle = rgba(shade(c, 0.45), 0.55);
+      ctx.fillRect(bx + 4, y + 3, ex - bx - 8, 2);
     }
-  } else {
-    ctx.fillStyle = rgba(trim, 0.8);
-    rr(ctx, w / 2 - 18, y0 + sh / 2 - 11, 36, 22, 4);
-    ctx.fill();
-    ctx.fillStyle = rgba(shade(body, 0.6));
-    ctx.font = 'bold 16px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('⚡', w / 2, y0 + sh / 2 + 1);
-  }
-  ctx.restore();
-  // Neon corner lights.
-  for (const [x, y] of [[x0 + 6, y0 + 6], [x0 + s - 6, y0 + 6]] as const) {
-    glow(ctx, x, y, 8, th.glow, 0.5);
-  }
-  // Lid shine.
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
-  rr(ctx, x0 + 4, y0 + 3, s - 8, 5, 2);
+  };
+  // Front face.
+  rr(ctx, x0, T - 14, s, rise + 12, 4);
+  fillLine(ctx, rgba(mortar), INK, 3);
+  const fh = (rise + 6) / 2;
+  course(T - 10, fh, -s / 6, -0.3);
+  course(T - 10 + fh, fh, 0, -0.38);
+  // Top face: four staggered courses on mortar.
+  rr(ctx, x0, y0, s, sh, 5);
+  fillLine(ctx, rgba(mortar), INK, 3);
+  const ch = sh / 4;
+  for (let k = 0; k < 4; k++) course(y0 + k * ch, ch, k % 2 ? -s / 6 : 0, 0.05 - k * 0.03);
+  // Cracks.
+  ctx.strokeStyle = rgba(shade(mortar, -0.3), 0.95);
+  ctx.lineWidth = 2.5;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x0 + s * 0.62, y0 + 2);
+  ctx.lineTo(x0 + s * 0.55, y0 + sh * 0.22);
+  ctx.lineTo(x0 + s * 0.66, y0 + sh * 0.38);
+  ctx.lineTo(x0 + s * 0.58, y0 + sh * 0.56);
+  ctx.moveTo(x0 + s * 0.55, y0 + sh * 0.22);
+  ctx.lineTo(x0 + s * 0.42, y0 + sh * 0.3);
+  ctx.moveTo(x0 + 2, y0 + sh * 0.7);
+  ctx.lineTo(x0 + s * 0.16, y0 + sh * 0.64);
+  ctx.lineTo(x0 + s * 0.26, y0 + sh * 0.78);
+  ctx.stroke();
+  // Chipped corner.
+  ctx.fillStyle = rgba(mortar);
+  ctx.beginPath();
+  ctx.moveTo(x0 + s - 16, y0);
+  ctx.lineTo(x0 + s, y0);
+  ctx.lineTo(x0 + s, y0 + 13);
+  ctx.lineTo(x0 + s - 7, y0 + 8);
+  ctx.closePath();
   ctx.fill();
+  // Pebbles of rubble at the foot.
+  ctx.fillStyle = rgba(shade(body, -0.2));
+  for (const [px, py, pr] of [[x0 + 8, T + rise - 2, 3], [x0 + s - 10, T + rise - 1, 2.5]] as const) {
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
-/** Crate breaking: four fragment pieces (debris textures). */
+/** Brick breaking: four chunks of brick (debris textures). */
 export function paintCrateShard(ctx: C2D, th: Theme, k: number): void {
-  const body = th.crate[k % th.crate.length] as RGB;
+  const body = th.crate[0] as RGB;
   const s = 30;
   ctx.beginPath();
-  ctx.moveTo(2, 4);
-  ctx.lineTo(s - 4 - (k % 2) * 6, 2);
-  ctx.lineTo(s - 2, s - 8);
-  ctx.lineTo(8 + (k % 3) * 3, s - 2);
+  ctx.moveTo(2, 6 + (k % 2) * 3);
+  ctx.lineTo(s - 6 - (k % 2) * 5, 2);
+  ctx.lineTo(s - 2, s - 10);
+  ctx.lineTo(10 + (k % 3) * 3, s - 3);
   ctx.closePath();
-  fillLine(ctx, lgrad(ctx, 0, 0, s, s, [[0, shade(body, 0.25)], [1, shade(body, -0.3)]]), INK, 2.5);
-  ctx.strokeStyle = rgba(th.crateTrim, 0.8);
-  ctx.lineWidth = 4;
+  fillLine(ctx, lgrad(ctx, 0, 0, s, s, [[0, shade(body, 0.2)], [1, shade(body, -0.35)]]), INK, 2.5);
+  ctx.strokeStyle = rgba(shade(body, -0.6), 0.9);
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(4, 10);
-  ctx.lineTo(s - 6, 8);
+  ctx.moveTo(5, 15);
+  ctx.lineTo(s - 5, 13);
   ctx.stroke();
 }
 
@@ -516,7 +504,7 @@ export function paintQuantumGhost(ctx: C2D, th: Theme): void {
 }
 
 export function paintEmitter(ctx: C2D, th: Theme): void {
-  paintWall(ctx, th, 1);
+  paintWall(ctx, th);
   const w = T;
   glow(ctx, w / 2, T / 2, 34, [255, 58, 74], 0.7);
   ctx.fillStyle = radial(ctx, w / 2 - 4, T / 2 - 4, 1, 16, [[0, [255, 230, 230]], [0.5, [255, 60, 80]], [1, [120, 10, 30]]]);

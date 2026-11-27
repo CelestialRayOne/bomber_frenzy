@@ -31,9 +31,9 @@ function addParts(scene: Phaser.Scene, parts: PartSpec[]): void {
 
 export const FLAME_FRAMES = 3;
 export const BELT_FRAMES = 4;
-export const WALL_VARIANTS = 3;
+export const WALL_VARIANTS = 1;
 export const FLOOR_VARIANTS = 3;
-export const CRATE_VARIANTS = 3;
+export const CRATE_VARIANTS = 1;
 
 export function registerShared(scene: Phaser.Scene): void {
   addParts(scene, cadetParts('cadet', CADET_BLUE));
@@ -93,9 +93,9 @@ export function registerTheme(scene: Phaser.Scene, type: LevelType): void {
     add(scene, `floor_${type}_a${v}`, T, T, (c) => TL.paintFloor(c, th, false, v));
     add(scene, `floor_${type}_b${v}`, T, T, (c) => TL.paintFloor(c, th, true, v));
   }
-  for (let v = 0; v < WALL_VARIANTS; v++) add(scene, `wall_${type}_${v}`, T, T + WALL_RISE, (c) => TL.paintWall(c, th, v));
+  for (let v = 0; v < WALL_VARIANTS; v++) add(scene, `wall_${type}_${v}`, T, T + WALL_RISE, (c) => TL.paintWall(c, th));
   for (let v = 0; v < 2; v++) add(scene, `border_${type}_${v}`, T, T + WALL_RISE, (c) => TL.paintBorder(c, th, v));
-  for (let v = 0; v < CRATE_VARIANTS; v++) add(scene, `crate_${type}_${v}`, T, T + TL.CRATE_RISE, (c) => TL.paintCrate(c, th, v));
+  for (let v = 0; v < CRATE_VARIANTS; v++) add(scene, `crate_${type}_${v}`, T, T + TL.CRATE_RISE, (c) => TL.paintCrate(c, th));
   for (let k = 0; k < 4; k++) add(scene, `shard_${type}_${k}`, 30, 30, (c) => TL.paintCrateShard(c, th, k));
   if (type === 'quantum') {
     add(scene, 'quantum', T, T + WALL_RISE, (c) => TL.paintQuantum(c, th));

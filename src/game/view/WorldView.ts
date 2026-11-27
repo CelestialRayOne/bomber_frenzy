@@ -37,7 +37,7 @@ export class WorldView {
   private beamImgs: Img[] = [];
   private padImgs: { pad: Img; swirl: Img }[] = [];
   private trackWarn = new Map<number, Img[]>();
-  private bombs = new Map<number, { img: Img; label: Phaser.GameObjects.Text | null; spark: Img | null }>();
+  private bombs = new Map<number, { img: Img; label: Phaser.GameObjects.Text | null; spark: Img | null; fuse: Phaser.GameObjects.Graphics | null }>();
   private flames = new Map<number, FlameView>();
   private pickups = new Map<number, Img>();
   private robots = new Map<number, RobotRig>();
@@ -52,6 +52,8 @@ export class WorldView {
   private laserBeams = new Map<number, Img[]>();
   private portalImg: Img;
   private portalSwirl: Img;
+  /** Faint hint glow on the portal's brick, 15 s after it unlocks while still hidden (owner). */
+  private portalHint: Img;
   readonly cadet: CadetRig;
   private boss: BossRig | null = null;
   private bossGone = false;
@@ -125,6 +127,8 @@ export class WorldView {
     // Portal (under its brick; shown when revealed).
     this.portalImg = scene.add.image(wx(w.portal.x), wy(w.portal.y), 'portal_locked').setDepth(D_OVER + 0.3).setVisible(false);
     this.portalSwirl = scene.add.image(wx(w.portal.x), wy(w.portal.y), 'swirl').setDepth(D_OVER + 0.4).setVisible(false).setBlendMode(Phaser.BlendModes.ADD);
+    this.portalHint = scene.add.image(wx(w.portal.x), wy(w.portal.y) - 20, 'puff').setDepth(row(w.portal.y) + 0.5).setVisible(false)
+      .setBlendMode(Phaser.BlendModes.ADD).setTint(0x7ff6ff);
 
     // Walls, crates, quantum.
     for (let y = 0; y < w.H; y++) {
@@ -239,8 +243,11 @@ export class WorldView {
         if (ev.what === 'portal') this.ring(wx(ev.x), wy(ev.y), 0x7ff6ff);
         break;
       case 'portalOpen':
-        this.ring(wx(ev.x), wy(ev.y), 0x7ff6ff);
-        this.ring(wx(ev.x), wy(ev.y), 0xffffff, 120);
+        // A hidden portal stays hidden (owner): no burst at its brick.
+        if (this.w.portal.revealed) {
+          this.ring(wx(ev.x), wy(ev.y), 0x7ff6ff);
+          this.ring(wx(ev.x), wy(ev.y), 0xffffff, 120);
+        }
         break;
       case 'teleport':
         this.ring(wx(ev.fromX), wy(ev.fromY), toInt(PAD_COLORS[ev.pair % PAD_COLORS.length]!));
@@ -400,6 +407,9 @@ export class WorldView {
       this.portalImg.setVisible(true).setTexture(w.portal.open ? 'portal_open' : 'portal_locked');
       this.portalSwirl.setVisible(w.portal.open).setRotation(-time * 3).setScale(1 + Math.sin(time * 4) * 0.08);
     }
+    const hint = !w.portal.revealed && w.portal.open && w.portal.openedAt !== undefined && w.time - w.portal.openedAt > 15;
+    this.portalHint.setVisible(hint);
+    if (hint) this.portalHint.setAlpha(0.16 + Math.sin(time * 2.4) * 0.08).setScale(1.5 + Math.sin(time * 2.4) * 0.08);
 
     this.syncBombs(time);
     this.syncFlames(dt);
@@ -423,7 +433,8 @@ export class WorldView {
         const img = this.scene.add.image(0, 0, key);
         const label = b.kind === 'remote' ? this.scene.add.text(0, 0, '2.2', { fontFamily: FONT_UI, fontSize: '20px', fontStyle: 'bold', color: '#ff2a3a', stroke: '#120004', strokeThickness: 3 }).setOrigin(0.5) : null;
         const spark = b.kind !== 'remote' ? this.scene.add.image(0, 0, 'spark').setBlendMode(Phaser.BlendModes.ADD) : null;
-        v = { img, label, spark };
+        const fuse = b.kind !== 'remote' ? this.scene.add.graphics() : null;
+        v = { img, label, spark, fuse };
         this.bombs.set(b.id, v);
         img.setScale(0.4);
         this.scene.tweens.add({ targets: img, scale: 1, duration: 140, ease: 'Back.easeOut' });
@@ -440,9 +451,45 @@ export class WorldView {
         v.img.setTintMode(Phaser.TintModes.MULTIPLY);
       } else v.img.clearTint();
       if (v.label) v.label.setPosition(x, y + 4).setDepth(row(b.y) - 29).setText(b.fuse === Infinity ? '2.2' : (Math.max(0, b.fuse)).toFixed(1));
-      if (v.spark) {
+      if (v.spark && v.fuse) {
+        // A real fuse: a curled cord from the collar that burns down to nothing as the timer runs out (owner).
+        const s = v.img.scale;
         const r = b.kind === 'child' ? 22 : 31;
-        v.spark.setPosition(x + Math.sin(time * 40) * 2, y + T * 0.06 - r - 12).setDepth(row(b.y) - 28).setScale(0.6 + Math.random() * 0.5);
+        const fx = x;
+        const fy = y + (T * 0.06 - r - 6) * s;
+        const len = b.kind === 'child' ? 0.7 : 1;
+        const u = b.fuse === Infinity ? 1 : left;
+        const pt = (k: number) => {
+          // Cubic curve: up, then curling over to the right.
+          const q = 1 - k;
+          const p0 = [0, 0], p1 = [2, -22], p2 = [22, -34], p3 = [34, -20];
+          return [
+            (q * q * q * p0[0]! + 3 * q * q * k * p1[0]! + 3 * q * k * k * p2[0]! + k * k * k * p3[0]!) * len * s,
+            (q * q * q * p0[1]! + 3 * q * q * k * p1[1]! + 3 * q * k * k * p2[1]! + k * k * k * p3[1]!) * len * s,
+          ] as const;
+        };
+        const g = v.fuse;
+        g.clear().setDepth(row(b.y) - 29.5);
+        const pts: (readonly [number, number])[] = [];
+        const n = 14;
+        for (let i = 0; i <= n; i++) pts.push(pt((i / n) * u));
+        const stroke = (width: number, color: number) => {
+          g.lineStyle(width, color, 1);
+          g.beginPath();
+          g.moveTo(fx + pts[0]![0], fy + pts[0]![1]);
+          for (const [px, py] of pts) g.lineTo(fx + px, fy + py);
+          g.strokePath();
+        };
+        if (u > 0.02) {
+          stroke(7 * s, 0x0b0d1c);
+          stroke(4 * s, 0xb38a5a);
+          stroke(1.5 * s, 0xe8c99a);
+        }
+        const tip = pts[pts.length - 1]!;
+        // Charred, glowing end.
+        g.fillStyle(0xff7a1a, 1).fillCircle(fx + tip[0], fy + tip[1], 3.5 * s);
+        v.spark.setPosition(fx + tip[0] + Math.sin(time * 40) * 1.5, fy + tip[1]).setDepth(row(b.y) - 28)
+          .setScale(0.55 + Math.random() * 0.55).setAngle(Math.random() * 360);
       }
     }
     for (const [id, v] of this.bombs) {
@@ -450,6 +497,7 @@ export class WorldView {
       v.img.destroy();
       v.label?.destroy();
       v.spark?.destroy();
+      v.fuse?.destroy();
       this.bombs.delete(id);
     }
   }

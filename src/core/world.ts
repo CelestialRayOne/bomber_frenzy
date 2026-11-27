@@ -195,6 +195,9 @@ export interface Player {
   moving: boolean;
   /** Current movement direction and speed scalar (ice momentum). */
   moveDir: Dir | null;
+  /** Actual velocity last step (tiles/s), for animation. */
+  mvx: number;
+  mvy: number;
   vel: number;
   /** Bomb ids the player may walk through (just placed). */
   passBombs: Set<number>;
@@ -337,7 +340,8 @@ export interface World {
   hidden: Uint8Array;
   /** Quantum walls currently solid (1) or not (0), per cell. */
   qSolid: Uint8Array;
-  portal: { x: number; y: number; revealed: boolean; open: boolean };
+  /** openedAt: world time the portal unlocked (a hint glow shows on its brick 15 s later if still hidden). */
+  portal: { x: number; y: number; revealed: boolean; open: boolean; openedAt?: number };
   player: Player;
   bombs: Bomb[];
   explosions: Explosion[];
@@ -375,6 +379,9 @@ export interface World {
 export interface Input {
   /** Held direction (most recent press wins). */
   dir: Dir | null;
+  /** Held movement vector (-1..1 per axis; both set for diagonals). Falls back to `dir` when absent. */
+  mx?: number;
+  my?: number;
   /** Bomb button pressed this tick. */
   bomb: boolean;
   /** Special button: pressed this tick / held / released this tick. */

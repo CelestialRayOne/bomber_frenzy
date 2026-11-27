@@ -37,11 +37,10 @@ export class TitleScene extends Phaser.Scene {
       rig.root.setScale(0.95);
       return rig;
     });
-    let t = 0;
     const speed = 150;
-    const onUpdate = (_: number, dtMs: number) => {
-      const dt = dtMs / 1000;
-      t += dt;
+    // Game clock: coming back to the title continues the parade instead of restarting it.
+    const onUpdate = () => {
+      const t = this.game.loop.time / 1000;
       const span = width + 900;
       const cx = ((t * speed) % span) - 150;
       cadet.root.setPosition(cx, groundY).setDepth(groundY);
@@ -73,6 +72,7 @@ export class TitleScene extends Phaser.Scene {
     button(this, bx, by + 140, bw, 54, 'WORKSHOP', () => this.scene.start('Workshop', { next }), { accent: UI.gold });
     button(this, bx, by + 206, bw, 54, 'CONTROLS & SETTINGS', () => {
       this.scene.launch('Controls', { returnTo: TitleScene.KEY });
+      this.scene.bringToTop('Controls');
       this.scene.pause();
       this.scene.get('Controls').events.once('shutdown', () => this.scene.resume());
     });

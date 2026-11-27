@@ -1,12 +1,13 @@
 // Player controller: lane movement with corner sliding, ice momentum, conveyor belts, knockback, kick, abilities.
 import { playerLayBomb, playerSpecial } from './bombs';
 import { killPlayer } from './combat';
-import { bombAt, isSoft, moveAlong, nearestCell, playerBlocked } from './physics';
+import { bombAt, isSoft, moveAxis, nearestCell, playerBlocked } from './physics';
 import { SPECIAL_NUMBERS } from './progress';
 import { DX, DY, type Dir, opposite } from './types';
 import type { Input, World } from './world';
 
-const ASSIST = 0.62;
+/** Corner sliding: how far (tiles, from the player's centre) a lane may be and still pull the player into it. */
+const ASSIST = 0.8;
 const ICE_ASSIST = 0.22;
 
 function speedNow(w: World): number {
@@ -70,7 +71,8 @@ export function updatePlayer(w: World, input: Input, dt: number): void {
   // Knockback overrides input.
   if (p.kbLeft > 0 && p.kbDir !== null) {
     const step = Math.min(p.kbLeft, 9 * dt);
-    const moved = moveAlong(p, p.kbDir, step, 0.3, blocked);
+    const horiz = p.kbDir === 1 || p.kbDir === 3;
+    const moved = moveAxis(p, horiz ? 'x' : 'y', (horiz ? DX[p.kbDir]! : DY[p.kbDir]!) * step, 0.3, blocked);
     p.kbLeft -= step;
     if (moved < step * 0.5) p.kbLeft = 0;
     p.moving = false;
@@ -127,8 +129,8 @@ function tryKick(w: World, d: Dir): void {
   const cy = Math.round(p.y);
   const horiz = d === 1 || d === 3;
   // Aligned on the lane and pressed against the next cell.
-  if (horiz ? Math.abs(p.y - cy) > 0.05 : Math.abs(p.x - cx) > 0.05) return;
-  if (horiz ? Math.abs(p.x - cx) > 0.08 : Math.abs(p.y - cy) > 0.08) return;
+  if (horiz ? Math.abs(p.y - cy) > 0.3 : Math.abs(p.x - cx) > 0.3) return;
+  if (horiz ? Math.abs(p.x - cx) > 0.14 : Math.abs(p.y - cy) > 0.14) return;
   const b = bombAt(w, cx + DX[d]!, cy + DY[d]!);
   if (!b || b.slideDir !== null || p.passBombs.has(b.id)) return;
   b.slideDir = d;
@@ -149,17 +151,54 @@ function movement(w: World, input: Input, dt: number): void {
 
   if (!ice) {
     const belt = beltAt(w, p.x, p.y);
-    if (dirIn !== null) {
+    const bs = belt !== null ? w.hazards.belt!.speed : 0;
+    let ix = input.mx ?? (dirIn !== null ? DX[dirIn]! : 0);
+    let iy = input.my ?? (dirIn !== null ? DY[dirIn]! : 0);
+    if (ix === 0 && iy === 0 && dirIn !== null) {
+      ix = DX[dirIn]!;
+      iy = DY[dirIn]!;
+    }
+    const x0 = p.x;
+    const y0 = p.y;
+    if (ix !== 0 || iy !== 0) {
+      // Free 8-way movement; diagonals are normalised. Belts speed you up along them, slow you against them.
+      const len = Math.hypot(ix, iy);
+      const ux = ix / len;
+      const uy = iy / len;
       let s = max;
-      if (belt !== null && dirIn === belt) s += w.hazards.belt!.speed;
-      else if (belt !== null && dirIn === opposite(belt)) s = Math.max(max * 0.35, max - w.hazards.belt!.speed * 0.8);
-      const moved = moveAlong(p, dirIn, s * dt, ASSIST, blocked);
-      p.moving = moved > 1e-4;
-      p.moveDir = dirIn;
-      if (!p.moving) tryKick(w, dirIn);
-    } else if (belt !== null) {
+      if (belt !== null) {
+        const proj = ux * DX[belt]! + uy * DY[belt]!;
+        if (proj > 0.5) s += bs * proj;
+        else if (proj < -0.5) s = Math.max(max * 0.35, max - bs * 0.8);
+      }
+      const d = s * dt;
+      if (ix !== 0 && iy !== 0) {
+        const a = moveAxis(p, 'x', ux * d, ASSIST, blocked, Math.sign(iy));
+        const b = moveAxis(p, 'y', uy * d, ASSIST, blocked, Math.sign(ix));
+        // One axis is walled off: the whole step goes to the other (sliding along a wall at full speed).
+        const left = d - a - b;
+        if (left > 1e-4) {
+          if (a < d * 0.35) moveAxis(p, 'y', Math.sign(iy) * left, ASSIST, blocked, Math.sign(ix));
+          else if (b < d * 0.35) moveAxis(p, 'x', Math.sign(ix) * left, ASSIST, blocked, Math.sign(iy));
+        }
+      } else if (ix !== 0) moveAxis(p, 'x', ix * d, ASSIST, blocked);
+      else moveAxis(p, 'y', iy * d, ASSIST, blocked);
+      const mx = p.x - x0;
+      const my = p.y - y0;
+      p.moving = Math.abs(mx) + Math.abs(my) > 1e-4;
+      if (p.moving) {
+        // Face the way you actually travel (diagonals read as side-on).
+        p.facing = Math.abs(mx) >= Math.abs(my) * 0.8 ? (mx > 0 ? 1 : 3) : (my > 0 ? 2 : 0);
+      }
+      p.moveDir = p.facing;
+      p.mvx = mx / dt;
+      p.mvy = my / dt;
+      if (!p.moving && dirIn !== null) tryKick(w, dirIn);
+    } else {
+      p.mvx = 0;
+      p.mvy = 0;
       // Standing still on a belt carries you (owner).
-      moveAlong(p, belt, w.hazards.belt!.speed * dt, ASSIST, blocked);
+      if (belt !== null) moveAxis(p, belt === 1 || belt === 3 ? 'x' : 'y', (DX[belt]! + DY[belt]!) * bs * dt, ASSIST, blocked);
     }
     p.vel = p.moving ? max : 0;
     return;
@@ -193,7 +232,8 @@ function movement(w: World, input: Input, dt: number): void {
   }
   if (p.moveDir !== null && p.vel > 0) {
     const want = p.vel * dt;
-    const moved = moveAlong(p, p.moveDir, want, ICE_ASSIST, blocked);
+    const horiz = p.moveDir === 1 || p.moveDir === 3;
+    const moved = moveAxis(p, horiz ? 'x' : 'y', (horiz ? DX[p.moveDir]! : DY[p.moveDir]!) * want, ICE_ASSIST, blocked);
     if (moved < want * 0.3) {
       if (dirIn !== null) tryKick(w, p.moveDir);
       p.vel = 0;

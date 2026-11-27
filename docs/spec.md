@@ -16,11 +16,21 @@ building, tunable at any time; change this file when a choice changes.
 - 3/4 view like Atomic Bomberman **(owner)**: floor tiles seen from above, walls with a visible front face, upright
   characters. Futuristic, vibrant, kid-friendly; visibility comes first **(owner)**.
 - Everything is drawn in code (Canvas 2D painters baked into textures at boot, at device resolution).
-- Player: a space cadet in a full suit, default blue **(owner)**. Robots: one distinct colour per type **(owner)**.
-- Regular floor: dark teal hex-panel deck with soft glowing seams. Hard walls: chunky alloy pillars with a lit top.
-  Soft bricks: neon-trimmed cargo crates. Every special level type has its own palette **(owner: distinct art)**.
-- Death animations are complex frame animations (not physics). Robot debris disappears after a short time
-  **(owner)**.
+- Player: a space cadet in blue power armour; most of it is blue **(owner)**, and it must not read as a Bomberman
+  lookalike **(owner)**. Choice: an angular helmet with a chevron visor and swept fins (no antenna, no round white
+  helmet), armoured chest with a glowing core, jetpack, cyan scarf. Robots: one distinct colour per type **(owner)**.
+- Animation **(owner: extremely important)**: fluid, many moving parts, no shared up-and-down bounce. Choice: the
+  cadet has jointed arms and legs, limbs swing toward/away from the camera in the up/down views, weight shift, a
+  lagging head, jetpack sway and thrusters, and a streaming scarf. Each robot type moves its own way (waddle and
+  springy antenna, four-legged gait, spinning wheels and radar, rippling tendrils, jelly wobble with a sloshing
+  core). Melee attacks wind up, strike and follow through.
+- Blocks **(owner)**: exactly one look for hard walls and one for breakable blocks, unmistakable at a glance.
+  Choice: hard walls are bolted grey steel blocks (the level palette only tints them); breakable blocks are lower,
+  cracked bricks in the level's colour. Every special level type has its own palette **(owner: distinct art)**.
+- Bombs **(owner)**: no glowing ring; a fuse that is long at first and burns down to nothing as the timer runs out.
+- Regular floor: dark teal hex-panel deck with soft glowing seams.
+- Death animations: robots break apart and their debris disappears after a short time **(owner)**. The cadet's
+  suit bursts into metal parts that scatter and crumple on the floor **(owner)**.
 
 ## Arena
 
@@ -33,8 +43,10 @@ building, tunable at any time; change this file when a choice changes.
 
 ## Movement and controls
 
-- Atomic feel **(owner)**: free movement along lanes, with corner sliding that nudges you into a lane when
-  you are slightly off it.
+- Atomic feel **(owner)**: free 8-way movement; pressing two directions moves diagonally across the floor, and
+  diagonals are as fast as straight moves **(owner: more fluid and dynamic)**. Pressing into a wall corner glides
+  you round it into the open lane **(owner: glide from a bit further than before)**; choice: from up to 0.8 tiles
+  off the lane. Sliding along a wall while holding a diagonal keeps full speed.
 - Base speed 3 tiles/s **(owner)**, capped by upgrades at 4.6.
 - Touch: floating joystick on the left half of the screen **(owner)**, action buttons on the right.
 - Keyboard **(owner: WASD free, arrows, Space)**: arrows or WASD move, Space/J lays a bomb, Q/K = bomb-type
@@ -51,14 +63,15 @@ building, tunable at any time; change this file when a choice changes.
   path chain-detonate after 0.2 s **(owner)**. Flames pass through robots **(owner)**, gold and pickups.
 - Flames hit each unit once per explosion, with no invulnerability frames for anyone **(owner)**. Your own flames
   hurt you as much as they hurt robots **(owner)**, minus Flame Shield.
-- Knockback **(owner)**: an explosion pushes the player away. The closer the player is to the bomb, the further the
-  push, up to 2.2 tiles. Asteroid impacts knock back too; robot melee does not **(owner)**. Upgrading Magnet Skates
+- Knockback **(owner)**: only the flames push the player, never standing near a blast **(owner)**. The closer the
+  player is to the bomb, the further the push, up to 2.4 tiles. Asteroid impacts knock back too; robot melee does not **(owner)**. Upgrading Magnet Skates
   shortens the push **(owner)**.
 
 ## Win, loss, gold
 
 - Regular level: kill every robot and find the portal hidden in a soft brick. A portal found early stays locked
-  until all robots are dead **(owner)**.
+  until all robots are dead **(owner)**. Killing every robot does not reveal where the portal is **(owner)**; if
+  it is still hidden 15 s after it unlocks, its brick glows faintly **(owner)**.
 - Boss level: the boss is spawned at the far right of the map **(owner)**. Bosses 1-13 drop their special power-up,
   and picking it up wins the level **(owner)**. Bosses 14-15 drop gold, and their level is finished through the
   hidden portal once the boss and all robots are dead.
@@ -96,7 +109,9 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 
 - Robot AI is idle while the robot is off screen (plus a 1-tile margin) **(owner)**.
 - Robots overlap each other and the player **(owner)**. Bombs block them. Melee attacks have a wind-up animation
-  **(owner)**.
+  **(owner)**, kept quick **(owner: faster)**, and reach from a tile's centre into the whole next tile, so a cadet
+  standing on its own bomb can still be hit **(owner)**. Choice: 0.22 s wind-up, starts within 1.1 tiles, lands
+  within 1.3 tiles, never through a wall.
 - HP and damage scale with the level number **(owner)**.
 - Tuning (choice): robot HP grows 7% of base per level, robot damage 3%. Bosses grow 5% of base per level from 220
   base HP. Upgrades give +4 flame damage and +20 max HP per level. Prices are set so a player who spends as they go
@@ -188,6 +203,17 @@ levels, pricier than basic upgrades **(owner)**.
   the track flashing red 3 s before a train passes **(owner)**. Very fast, but not instant **(owner)**. A hit kills
   the player instantly **(owner)**, destroys bombs **(owner)** and pushes robots aside unhurt **(owner)**.
 - **Toxic**: fixed pools **(owner)** that slow and damage the player **(owner)**. Robots are unaffected **(owner)**.
+
+## Menus and onboarding
+
+- Every level opens with a dialog the player must confirm (OK, Space or Enter) **(owner: tips must not be missable)**.
+  Choice: level number, level type, one tip, and a SOLID / BREAKABLE legend with the two block pictures. Level 1
+  shows the mission briefing first; new level types and new robots get their own intro cards.
+- The Workshop is reachable from the main menu, the level map, the result cards and the pause menu **(owner)**.
+- Menu backgrounds run on the game clock, so moving between menus never restarts their animation **(owner)**.
+- Overlays (Controls & Settings) always draw above the screen that opened them **(owner)**.
+- TEMPORARY **(owner)**: every level is open on the map (`LEVEL_JUMP` in `src/game/config.ts`) so the owner can check
+  the art of every level; it is removed for the final build **(owner)**.
 
 ## Audio
 

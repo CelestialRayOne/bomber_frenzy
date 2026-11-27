@@ -44,6 +44,7 @@ export function step(w: World, input: Input = NO_INPUT, dt = STEP): void {
   const portalLevel = !w.info.boss || !w.info.reward;
   if (portalLevel && !w.portal.open && enemiesCleared(w)) {
     w.portal.open = true;
+    w.portal.openedAt = w.time;
     w.events.push({ e: 'portalOpen', x: w.portal.x, y: w.portal.y });
   }
   const p = w.player;

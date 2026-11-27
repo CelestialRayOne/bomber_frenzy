@@ -119,7 +119,7 @@ export class HudScene extends Phaser.Scene {
 
   private closeCard(seenKey: string): void {
     const c = ctx();
-    if (!c.progress.seen.includes(seenKey)) {
+    if (seenKey && !c.progress.seen.includes(seenKey)) {
       c.progress.seen.push(seenKey);
       c.commit();
     }
@@ -129,7 +129,8 @@ export class HudScene extends Phaser.Scene {
     if (n) n();
   }
 
-  private card(title: string, body: string, color: number, art: (cont: Phaser.GameObjects.Container, x: number, y: number) => void, seenKey: string): void {
+  /** A modal card with an OK-style button (Space/Enter also close it). `seenKey` '' = shown every time. */
+  private card(title: string, body: string, color: number, art: (cont: Phaser.GameObjects.Container, x: number, y: number) => void, seenKey: string, okLabel = 'GOT IT'): void {
     const { width, height } = this.scale;
     const cont = this.add.container(0, 0);
     cont.add(dimmer(this, 0.72));
@@ -153,7 +154,7 @@ export class HudScene extends Phaser.Scene {
     art(artC, 0, 0);
     artC.setScale(Phaser.Math.Clamp((artBottom - artTop) / 150, 0.5, 1));
     cont.add(artC);
-    const b = button(this, width / 2, btnY, 200, bh, 'GOT IT', () => this.closeCard(seenKey), { accent: color });
+    const b = button(this, width / 2, btnY, 200, bh, okLabel, () => this.closeCard(seenKey), { accent: color });
     cont.add(b.root);
     this.overlay = cont;
     const once = (e: KeyboardEvent) => {
@@ -169,8 +170,8 @@ export class HudScene extends Phaser.Scene {
   private howToCard(): void {
     const k = ctx().progress.settings.keys;
     const body = this.touch
-      ? 'Drag on the left side to move. Tap the bomb button to lay a bomb. Blast every robot, then find the portal hidden under a crate!'
-      : `Move with ${keyLabel(k.up?.[0] ?? 'ArrowUp')}${keyLabel(k.left?.[0] ?? '')}${keyLabel(k.down?.[0] ?? '')}${keyLabel(k.right?.[0] ?? '')} or WASD. ${keyLabel(k.bomb?.[0] ?? 'Space')} lays a bomb. Blast every robot, then find the portal hidden under a crate!`;
+      ? 'Drag on the left side to move. Tap the bomb button to lay a bomb. Blast every robot, then find the portal hidden under a brick!'
+      : `Move with ${keyLabel(k.up?.[0] ?? 'ArrowUp')}${keyLabel(k.left?.[0] ?? '')}${keyLabel(k.down?.[0] ?? '')}${keyLabel(k.right?.[0] ?? '')} or WASD. ${keyLabel(k.bomb?.[0] ?? 'Space')} lays a bomb. Blast every robot, then find the portal hidden under a brick!`;
     this.card('MISSION BRIEFING', body, UI.cyan, (cont, x, y) => {
       cont.add(this.add.image(x - 60, y, 'icon_bombBtn').setScale(1.5));
       cont.add(this.add.image(x + 60, y, 'icon_portal').setScale(1.5));
@@ -196,27 +197,32 @@ export class HudScene extends Phaser.Scene {
     }, `robot:${kind}`);
   }
 
+  /**
+   * Level start (owner: tips in a dialog the player has to confirm, so nobody misses them): level, type, a tip and
+   * a legend of which blocks break. OK / Space / Enter starts the level.
+   */
   private banner(): void {
-    const { width, height } = this.scale;
     const info = this.play.world.info;
     this.play.hold(true);
-    const cont = this.add.container(0, 0);
     const title = info.boss ? `BOSS LEVEL ${info.level}` : `LEVEL ${info.level}`;
-    const t1 = text(this, width / 2, height * 0.42, title, 54, info.boss ? CSS.red : CSS.ink, { title: true }).setOrigin(0.5);
-    const t2 = text(this, width / 2, height * 0.42 + 50, TYPE_NAMES[info.type], 24, CSS.cyan).setOrigin(0.5);
-    const tip = text(this, width / 2, height * 0.42 + 92, TIPS[info.level % TIPS.length]!, 17, CSS.dim).setOrigin(0.5);
-    cont.add([t1, t2, tip]);
-    cont.setAlpha(0);
-    this.tweens.add({ targets: cont, alpha: 1, duration: 200 });
-    t1.setScale(1.6);
-    this.tweens.add({ targets: t1, scale: 1, duration: 300, ease: 'Back.easeOut' });
-    this.time.delayedCall(1300, () => {
-      const go = text(this, width / 2, height * 0.42, 'GO!', 72, CSS.lime, { title: true }).setOrigin(0.5).setScale(0.4);
-      cont.removeAll(true);
-      cont.add(go);
-      this.tweens.add({ targets: go, scale: 1.3, alpha: 0, duration: 600, ease: 'Cubic.easeOut', onComplete: () => cont.destroy() });
-      this.play.hold(false);
-    });
+    const body = `${TYPE_NAMES[info.type]}
+TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
+    this.pendingNext = () => this.go();
+    this.card(title, body, info.boss ? UI.red : UI.cyan, (cont, x, y) => {
+      const type = info.type;
+      cont.add(this.add.image(x - 95, y + 30, `wall_${type}_0`).setOrigin(0.5, 1).setScale(0.85));
+      cont.add(this.add.image(x + 95, y + 30, `crate_${type}_0`).setOrigin(0.5, 1).setScale(0.85));
+      cont.add(text(this, x - 95, y + 52, 'SOLID', 17, CSS.dim).setOrigin(0.5));
+      cont.add(text(this, x + 95, y + 52, 'BREAKABLE', 17, CSS.gold).setOrigin(0.5));
+    }, '', 'OK');
+  }
+
+  private go(): void {
+    this.pendingNext = null;
+    const { width, height } = this.scale;
+    const go = text(this, width / 2, height * 0.42, 'GO!', 72, CSS.lime, { title: true }).setOrigin(0.5).setScale(0.4);
+    this.tweens.add({ targets: go, scale: 1.3, alpha: 0, duration: 600, ease: 'Cubic.easeOut', onComplete: () => go.destroy() });
+    this.play.hold(false);
   }
 
   // ---- Events ----
@@ -271,24 +277,28 @@ export class HudScene extends Phaser.Scene {
     const cont = this.add.container(0, 0);
     cont.add(dimmer(this, 0.7));
     const pw = 380;
-    const ph = 400;
+    const ph = Math.min(466, height - 16);
     const g = this.add.graphics();
     drawPanel(g, (width - pw) / 2, (height - ph) / 2, pw, ph, UI.cyan, 22);
     cont.add(g);
     cont.add(text(this, width / 2, (height - ph) / 2 + 40, 'PAUSED', 36, CSS.ink, { title: true }).setOrigin(0.5));
-    const y0 = (height - ph) / 2 + 110;
+    const gap = Math.min(66, (ph - 120) / 5);
+    const y0 = (height - ph) / 2 + 80 + gap / 2;
     const items: [string, () => void, number?][] = [
       ['RESUME', () => this.play.togglePause(false), UI.lime],
       ['RESTART', () => this.play.restart()],
       ['CONTROLS', () => this.openControls()],
+      ['WORKSHOP', () => this.leaveTo('Workshop'), UI.gold],
       ['QUIT TO MAP', () => this.quit()],
     ];
-    items.forEach(([label, fn, acc], i) => cont.add(button(this, width / 2, y0 + i * 66, 260, 52, label, fn, { accent: acc ?? UI.cyan }).root));
+    items.forEach(([label, fn, acc], i) => cont.add(button(this, width / 2, y0 + i * gap, 260, Math.min(52, gap - 8), label, fn, { accent: acc ?? UI.cyan }).root));
     this.overlay = cont;
   }
 
   private openControls(): void {
     this.scene.launch('Controls', { returnTo: HudScene.KEY });
+    // The HUD is moved above everything when a level starts: put the overlay above it.
+    this.scene.bringToTop('Controls');
     this.scene.pause();
     this.scene.get('Controls').events.once('shutdown', () => {
       this.scene.resume();
@@ -371,6 +381,14 @@ export class HudScene extends Phaser.Scene {
     this.time.delayedCall(700, () => window.addEventListener('keydown', keyNext));
     cont.once('destroy', () => window.removeEventListener('keydown', keyNext));
     ctx().music('musicMenu');
+  }
+
+  /** Leave the level from the pause menu (same as quitting to the map). */
+  private leaveTo(key: 'Workshop'): void {
+    ctx().music('musicMenu');
+    const level = this.play.world.info.level;
+    this.scene.stop(this.play.scene.key);
+    this.scene.start(key, { next: level });
   }
 
   private goWorkshop(r: LevelResult): void {
@@ -462,6 +480,7 @@ export class HudScene extends Phaser.Scene {
       if (p.id !== this.stickId) return;
       this.stickId = null;
       this.play.input2.touchDir = null;
+      this.play.input2.touchVec = null;
     };
     this.input.on('pointerup', release);
     this.input.on('pointerupoutside', release);
@@ -474,8 +493,17 @@ export class HudScene extends Phaser.Scene {
     const dead = 12;
     if (len < dead) {
       this.play.input2.touchDir = null;
+      this.play.input2.touchVec = null;
       return;
     }
+    // 8-way: diagonals cover the middle 40 degrees between two axes.
+    const ax = Math.abs(dx) / len;
+    const ay = Math.abs(dy) / len;
+    const diag = Math.min(ax, ay) > Math.sin((25 * Math.PI) / 180);
+    this.play.input2.touchVec = {
+      x: diag || ax > ay ? Math.sign(dx) : 0,
+      y: diag || ay >= ax ? Math.sign(dy) : 0,
+    };
     const cur = this.play.input2.touchDir;
     // Hysteresis: keep the current axis unless the other one is clearly stronger.
     const horiz = Math.abs(dx) > Math.abs(dy);
