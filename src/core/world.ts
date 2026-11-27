@@ -340,7 +340,6 @@ export type GameEvent =
   | { e: 'laserFire'; id: number }
   | { e: 'rev'; id: number }
   | { e: 'phase'; id: number }
-  | { e: 'split'; x: number; y: number }
   | { e: 'remote'; count: number }
   | { e: 'ghost'; on: boolean }
   | { e: 'ghostWarn' }

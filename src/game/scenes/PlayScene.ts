@@ -369,11 +369,6 @@ export class PlayScene extends Phaser.Scene {
       case 'upgrade':
         this.grantUpgrade(ev.upgrade ?? null);
         break;
-      case 'split':
-        // One split sound per robot spawned (owner): twice in quick succession.
-        this.sfx('splitterSplit', 1, ev.x);
-        this.time.delayedCall(140, () => this.sfx('splitterSplit', 0.9, ev.x));
-        break;
       case 'remote':
         this.sfx('remoteClick');
         break;

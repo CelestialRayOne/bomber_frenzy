@@ -22,7 +22,7 @@ describe('balance', () => {
       let hidden = 0;
       for (let i = 0; i < w.hidden.length; i++) if (w.hidden[i] === 1) hidden++;
       gold += hidden * brickGold(l) + completionGold(l, true);
-      for (const r of w.robots) gold += robotGold(l, r.kind) * (r.kind === 'splitter' ? 2 : 1);
+      for (const r of w.robots) gold += robotGold(l, r.kind);
       if (w.info.boss) gold += bossGold(l, w.info.bossIndex);
       if (w.info.reward) owned = Math.min(4, owned + 1);
       // The level's hidden upgrade (one per level).

@@ -1,7 +1,6 @@
 // Damage, deaths and drops.
 import { brickGold, robotGold, SPECIAL_NUMBERS } from './progress';
 import { isSoft, isWall } from './physics';
-import { makeRobot } from './robots';
 import type { Dir } from './types';
 import type { Pickup, Robot, World } from './world';
 
@@ -82,17 +81,6 @@ export function killRobot(w: World, r: Robot): void {
       const amt = Math.floor(total / pieces) + (k < total % pieces ? 1 : 0);
       if (amt > 0) spawnPickup(w, 'gold', x, y, amt);
     });
-  }
-  if (r.kind === 'splitter') {
-    w.events.push({ e: 'split', x: r.x, y: r.y });
-    for (let k = 0; k < 2; k++) {
-      const m = makeRobot(w, 'mini', cx, cy, true);
-      m.minion = r.minion;
-      m.dir = (k === 0 ? (r.dir + 1) % 4 : (r.dir + 3) % 4) as Dir;
-      m.wanderDir = m.dir;
-      m.meleeCd = 0.8;
-      w.robots.push(m);
-    }
   }
 }
 

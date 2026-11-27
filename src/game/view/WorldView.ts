@@ -225,11 +225,6 @@ export class WorldView {
         this.shake(ev.golden ? 0.012 : 0.006, ev.golden ? 260 : 150);
         break;
       }
-      case 'split':
-        // A splitter breaking in two: a bright pop so the minis are noticed.
-        this.ring(wx(ev.x), wy(ev.y) - 20, 0xdfe7f5, 110);
-        this.sparks.explode(12, wx(ev.x), wy(ev.y) - 30);
-        break;
       case 'robotDie': {
         const rig = this.robots.get(ev.id);
         if (rig) {
@@ -308,9 +303,6 @@ export class WorldView {
       case 'bossHurt':
         if (this.w.boss) this.floatText(wx(this.w.boss.x), wy(this.w.boss.y) - 180, `${ev.dmg}`, CSS.ink, 26);
         break;
-      case 'split':
-        this.ring(wx(ev.x), wy(ev.y), 0xff5fc0, 60);
-        break;
       case 'summon':
         this.ring(wx(ev.x), wy(ev.y), 0xff3fa4, 60);
         this.sparks.explode(8, wx(ev.x), wy(ev.y));
@@ -327,8 +319,8 @@ export class WorldView {
   }
 
   /**
-   * A brick burning away, the classic bomber way (owner): the block turns white-hot and is eaten by bright fire
-   * that fills its square exactly and never spills past it, cooling from white to yellow to orange, then gone.
+   * A brick burning away (owner): it turns into a very bright yellow gradient block (whitest at the centre) and
+   * then vanishes everywhere at once, dissolving in small pieces in all directions, always inside its own square.
    */
   private shatter(img: Img, x: number, y: number): void {
     const cx = wx(x);
@@ -336,38 +328,35 @@ export class WorldView {
     const inset = 4;
     const w = T - inset * 2;
     const h = T + CRATE_RISE - inset * 2;
-    const my = bottom - inset - h / 2;
-    // The block goes white-hot and burns away evenly from every side toward its centre (owner: not sinking to
-    // the bottom), never spilling past its square.
-    img.setOrigin(0.5, 0.5).setY(bottom - img.height / 2);
-    img.setTint(0xfffbe8);
-    img.setTintMode(Phaser.TintModes.FILL);
-    this.scene.tweens.add({ targets: img, scale: 0.35, alpha: 0, duration: 420, ease: 'Quad.easeIn', onComplete: () => img.destroy() });
+    const ox = cx - w / 2;
+    const oy = bottom - inset - h;
+    img.destroy();
     const g = this.scene.add.graphics().setDepth(row(y) + 1);
-    const lerp = (a: number, b2: number, t: number) => a + (b2 - a) * t;
-    const col = (t: number) => Phaser.Display.Color.GetColor(255, Math.round(t < 0.5 ? lerp(252, 230, t * 2) : lerp(230, 170, (t - 0.5) * 2)),
-      Math.round(t < 0.5 ? lerp(240, 140, t * 2) : lerp(140, 70, (t - 0.5) * 2)));
+    const cols = 8;
+    const rows = 9;
+    const cw = w / cols;
+    const ch = h / rows;
+    // Each little piece burns out at its own moment; together the block vanishes from everywhere at once.
+    const cells = Array.from({ length: cols * rows }, (_, i) => {
+      const c = i % cols;
+      const r = Math.floor(i / cols);
+      const dx = (c + 0.5) / cols - 0.5;
+      const dy = (r + 0.5) / rows - 0.5;
+      const d = Math.min(1, Math.hypot(dx, dy) * 1.6);
+      const color = Phaser.Display.Color.GetColor(255, Math.round(255 - 55 * d), Math.round(215 - 185 * d));
+      return { x: ox + c * cw, y: oy + r * ch, color, end: 0.35 + Math.random() * 0.6 };
+    });
     this.scene.tweens.addCounter({
-      from: 0, to: 1, duration: 560,
+      from: 0, to: 1, duration: 520,
       onUpdate: (tw) => {
         const t = tw.getValue() ?? 0;
-        // Full white-hot square, then it evaporates outwards (owner): a hole opens at the centre and grows to the
-        // edges, the hot rim thinning as it goes. Never past the square.
-        const k = t < 0.25 ? 0 : ((t - 0.25) / 0.75) ** 0.9;
-        const a = (t < 0.85 ? 1 : 1 - (t - 0.85) / 0.15) * (0.92 + Math.random() * 0.08);
-        const hw = (w / 2) * k;
-        const hh = (h / 2) * k;
-        const ox = cx - w / 2;
-        const oy = my - h / 2;
         g.clear();
-        g.fillStyle(col(t), a);
-        g.fillRect(ox, oy, w, h / 2 - hh); // top
-        g.fillRect(ox, my + hh, w, h / 2 - hh); // bottom
-        g.fillRect(ox, my - hh, w / 2 - hw, hh * 2); // left
-        g.fillRect(cx + hw, my - hh, w / 2 - hw, hh * 2); // right
-        // White inner edge of the rim.
-        if (k > 0) g.lineStyle(Math.max(2, 8 * (1 - k)), 0xffffff, a).strokeRect(cx - hw, my - hh, hw * 2, hh * 2);
-        else g.fillStyle(0xffffff, a).fillRect(cx - w * 0.34, my - h * 0.34, w * 0.68, h * 0.68);
+        for (const p of cells) {
+          // Full brightness, then a quick fade at this piece's own moment.
+          const a = t < p.end - 0.12 ? 1 : Math.max(0, (p.end - t) / 0.12);
+          if (a <= 0) continue;
+          g.fillStyle(p.color, a).fillRect(p.x, p.y, cw + 0.5, ch + 0.5);
+        }
       },
       onComplete: () => g.destroy(),
     });

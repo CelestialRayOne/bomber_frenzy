@@ -112,7 +112,8 @@ export function updatePlayer(w: World, input: Input, dt: number): void {
   if (p.moving) {
     p.anim += dt * (w.load.speed / 3);
     p.stepT += dt;
-    if (p.stepT > 0.3) {
+    // One step every 0.3 s at base speed (3 tiles/s), quicker as speed upgrades go up (owner).
+    if (p.stepT > 0.9 / Math.max(1, speedNow(w))) {
       p.stepT = 0;
       w.events.push({ e: 'step' });
     }

@@ -547,7 +547,7 @@ function slimeSlow(w: World): number {
 }
 
 export function robotName(k: RobotKind): string {
-  return { walker: 'walker bot', laser: 'laser bot', hunter: 'hunter bot', charger: 'charger bot', phantom: 'phantom bot', splitter: 'splitter bot', mini: 'mini bot' }[k];
+  return { walker: 'walker bot', laser: 'laser bot', hunter: 'hunter bot', charger: 'charger bot', phantom: 'phantom bot', splitter: 'kicker bot', mini: 'mini bot' }[k];
 }
 
 /** Robots alive (not dying). */

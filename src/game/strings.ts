@@ -25,7 +25,8 @@ export const TYPE_INTRO: Readonly<Record<LevelType, string>> = {
 
 export const ROBOT_NAMES: Readonly<Record<RobotKind, string>> = {
   walker: 'Walker Bot', laser: 'Laser Bot', hunter: 'Hunter Bot', charger: 'Charger Bot', phantom: 'Phantom Bot',
-  splitter: 'Splitter Bot', mini: 'Mini Bot',
+  // Internal id 'splitter'; it no longer splits (owner): the silver bomb-kicker.
+  splitter: 'Kicker Bot', mini: 'Mini Bot',
 };
 
 export const ROBOT_INTRO: Readonly<Record<RobotKind, string>> = {
@@ -34,7 +35,7 @@ export const ROBOT_INTRO: Readonly<Record<RobotKind, string>> = {
   hunter: 'Wanders around until it spots you or gets hit, then rushes in. Tougher than most.',
   charger: 'Revs up when it lines up with you, then charges in a straight line, fast and hard. Dodge sideways!',
   phantom: 'Floats right through bricks and bombs. Hitting it with a blast makes it dash for a moment.',
-  splitter: 'A chrome bot that kicks bombs back at you when you line up with it. Splits into two mini bots when destroyed.',
+  splitter: 'A chrome bot that kicks bombs back at you when you line up with it. Watch where you leave your bombs!',
   mini: 'Small and fast.',
 };
 
