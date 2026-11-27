@@ -98,6 +98,10 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 - Robots overlap each other and the player **(owner)**. Bombs block them. Melee attacks have a wind-up animation
   **(owner)**.
 - HP and damage scale with the level number **(owner)**.
+- Tuning (choice): robot HP grows 7% of base per level, robot damage 3%. Bosses grow 5% of base per level from 220
+  base HP. Upgrades give +4 flame damage and +20 max HP per level. Prices are set so a player who spends as they go
+  keeps meeting walkers that die in one hit and sturdier robots that take two or three, survives 10-30 melee hits,
+  and still has upgrades to buy past level 110. `src/core/balance.test.ts` checks this curve.
 
 ## Bosses
 

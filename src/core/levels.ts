@@ -145,7 +145,9 @@ export function levelInfo(level: number): LevelInfo {
     robots,
     mix: robotMix(lv),
     newRobot: newRobotAt(lv),
-    hpScale: 1 + (lv - 1) * 0.05,
+    // Robot HP grows 7% of base per level so it keeps pace with the damage an upgrading player can afford
+    // (walkers stay one hit, sturdier robots two or three). Bosses use their own gentler curve (boss.ts).
+    hpScale: 1 + (lv - 1) * 0.07,
     dmgScale: 1 + (lv - 1) * 0.03,
     brickDensity: Math.min(0.62, 0.48 + lv * 0.001),
     wallDensity: 0.17 + Math.min(0.05, lv * 0.0004),

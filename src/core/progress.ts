@@ -14,11 +14,11 @@ export interface BasicDef {
 }
 
 export const BASIC: Readonly<Record<BasicUpgrade, BasicDef>> = {
-  damage: { id: 'damage', max: 40, base: 60, growth: 1.155 },
-  hp: { id: 'hp', max: 40, base: 50, growth: 1.15 },
-  range: { id: 'range', max: 5, base: 400, growth: 2.3 },
-  speed: { id: 'speed', max: 8, base: 300, growth: 1.75 },
-  bombs: { id: 'bombs', max: 9, base: 250, growth: 1.72 },
+  damage: { id: 'damage', max: 40, base: 120, growth: 1.135 },
+  hp: { id: 'hp', max: 40, base: 100, growth: 1.13 },
+  range: { id: 'range', max: 5, base: 500, growth: 2.4 },
+  speed: { id: 'speed', max: 8, base: 400, growth: 1.8 },
+  bombs: { id: 'bombs', max: 9, base: 300, growth: 1.8 },
 };
 
 export const CATEGORY_MAX = 5;
@@ -26,7 +26,7 @@ export const CATEGORY_COST: readonly number[] = [1500, 4000, 10000, 22000, 45000
 
 /** Base player numbers (spec). */
 export const PLAYER_BASE = { hp: 100, damage: 20, range: 3, speed: 3, bombs: 1 } as const;
-export const PER_LEVEL = { hp: 25, damage: 6, range: 1, speed: 0.2, bombs: 1 } as const;
+export const PER_LEVEL = { hp: 20, damage: 4, range: 1, speed: 0.2, bombs: 1 } as const;
 
 export function basicCost(id: BasicUpgrade, current: number): number | null {
   const d = BASIC[id];
