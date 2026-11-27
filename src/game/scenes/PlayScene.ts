@@ -1,6 +1,9 @@
 // The level: runs the simulation at a fixed step, draws it, plays sounds, and settles results.
 import Phaser from 'phaser';
-import { BASIC, completionGold, deathPenalty, grantSpecial, loadoutOf, pickHiddenUpgrade } from '../../core/progress';
+import { BASIC, completionGold, deathPenalty, grantSpecial, loadoutOf, pickHiddenUpgrade, pickRareUpgrade } from '../../core/progress';
+
+/** Chance a level's portal is cursed (owner: 10%, rolled at every level start). */
+const CURSE_CHANCE = 0.1;
 import { createLevel, enemiesCleared, step } from '../../core/sim';
 import { type BasicUpgrade, LEVEL_COUNT, STEP } from '../../core/types';
 import type { GameEvent, World } from '../../core/world';
@@ -94,6 +97,13 @@ export class PlayScene extends Phaser.Scene {
     const load = loadoutOf(prog);
     if (TEMP_SPEED !== null) load.speed = TEMP_SPEED;
     this.world = createLevel(this.level, load);
+    // Easter egg (owner): about 1 level in 10, rolled fresh every time the level starts (not tied to the level),
+    // the portal is cursed. Boss levels excluded (choice). ?curse=1 forces it for testing.
+    const forceCurse = c.debug && new URLSearchParams(location.search).get('curse') === '1';
+    if (!this.world.info.boss && (forceCurse || Math.random() < CURSE_CHANCE)) {
+      const hp = Math.round(20 * this.world.info.hpScale) * 10; // 10 regular (walker) robots' worth
+      this.world.curse = { hp, maxHp: hp, warned: false, broken: false, spawnLeft: 0, spawnT: 0, rewarded: false };
+    }
     // A boss whose special you already own drops extra scraps instead (owner).
     if (this.world.info.reward && prog.owned.includes(this.world.info.reward)) this.world.rewardOwned = true;
     // Replaying a level you already cleared pays half (owner).
@@ -313,8 +323,10 @@ export class PlayScene extends Phaser.Scene {
         this.sfx('playerHurt');
         break;
       case 'playerDie':
-        // All three death clips at once (owner), levelled to the same loudness.
-        for (let v = 0; v < 3; v++) ctx().sfx('playerDeath', { vol: 0.85, variant: v });
+        // The two crash clips at once; the metal clink (third clip) repeats a little later as the suit's parts
+        // scatter and bounce (owner).
+        for (let v = 0; v < 2; v++) ctx().sfx('playerDeath', { vol: 0.85, variant: v });
+        [0.5, 0.72, 0.98, 1.3].forEach((t, k) => this.time.delayedCall(t * 1000, () => ctx().sfx('playerDeath', { vol: 0.8 - k * 0.15, variant: 2, rate: 0.95 + Math.random() * 0.15 })));
         ctx().music(null);
         break;
       case 'kick':
@@ -367,8 +379,30 @@ export class PlayScene extends Phaser.Scene {
         break;
       }
       case 'upgrade':
-        this.grantUpgrade(ev.upgrade ?? null);
+        this.grantUpgrade(ev.upgrade ?? null, !!ev.bonus);
         break;
+      case 'curseWarn':
+        // Owner: a warning that something bad will happen, without saying what.
+        this.sfx('bossRoar', 0.55);
+        this.cameras.main.shake(500, 0.006);
+        (this.scene.get(HudScene.KEY) as HudScene | null)?.toastPublic('THE PORTAL IS SHAKING... YOU SHOULD STOP.', CSS.red);
+        break;
+      case 'curseBreak':
+        this.sfx('bossRoar');
+        this.sfx('explodeBig');
+        this.cameras.main.shake(900, 0.012);
+        (this.scene.get(HudScene.KEY) as HudScene | null)?.toastPublic('SOMETHING IS COMING THROUGH!', CSS.red);
+        break;
+      case 'voidSpawn':
+        this.sfx('teleport', 0.8, ev.x);
+        break;
+      case 'curseReward': {
+        const pk = this.world.pickups.find((q) => q.kind === 'upgrade' && q.wins);
+        const id = pickRareUpgrade(ctx().progress, Math.random());
+        if (pk && id) pk.upgrade = id;
+        (this.scene.get(HudScene.KEY) as HudScene | null)?.toastPublic('THE LAST ONE DROPPED SOMETHING...', CSS.gold);
+        break;
+      }
       case 'remote':
         this.sfx('remoteClick');
         break;
@@ -418,6 +452,9 @@ export class PlayScene extends Phaser.Scene {
         break;
       case 'bossEnrage':
         this.sfx('bossRoar');
+        break;
+      case 'bossCharge':
+        this.sfx('laserCharge', 0.9);
         break;
       case 'bossShot':
         this.sfx('bossShot', 0.8);
@@ -500,16 +537,17 @@ export class PlayScene extends Phaser.Scene {
    * The level's hidden upgrade (owner): +1 level of a basic upgrade, permanent as if bought in the Gear Shop, saved
    * at once and applied to this run straight away. Everything maxed: a pile of gold instead.
    */
-  private grantUpgrade(chosen: BasicUpgrade | null): void {
+  private grantUpgrade(chosen: BasicUpgrade | null, bonus = false): void {
     const c = ctx();
     const p = c.progress;
     const w = this.world;
-    if (!p.found.includes(this.level)) p.found.push(this.level);
+    // The void bots' reward is extra: it doesn't use up the level's hidden upgrade.
+    if (!bonus && !p.found.includes(this.level)) p.found.push(this.level);
     const id = chosen && p.basic[chosen] < BASIC[chosen].max ? chosen : pickHiddenUpgrade(p, Math.random());
     const hud = this.scene.get(HudScene.KEY) as HudScene | null;
     if (id) {
       p.basic[id]++;
-      this.foundUpgrade = id;
+      if (!bonus) this.foundUpgrade = id;
       const before = w.load.maxHp;
       w.load = { ...loadoutOf(p), specials: w.load.specials, cat: w.load.cat };
       if (TEMP_SPEED !== null) w.load.speed = TEMP_SPEED;

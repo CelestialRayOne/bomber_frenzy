@@ -7,6 +7,7 @@ import { levelInfo } from './levels';
 import { updatePlayer } from './player';
 import { computeField, robotsAlive, updateRobots } from './robots';
 import { STEP, type Loadout } from './types';
+import { makeRobot } from './robots';
 import { type Input, NO_INPUT, type World } from './world';
 
 export function createLevel(level: number, load: Loadout): World {
@@ -48,15 +49,31 @@ export function step(w: World, input: Input = NO_INPUT, dt = STEP): void {
     w.portal.openedAt = w.time;
     w.events.push({ e: 'portalOpen', x: w.portal.x, y: w.portal.y });
   }
+  // Cursed portal destroyed: void bots come out one a second; the portal is gone (owner).
+  const cu = w.curse;
+  if (cu?.broken && cu.spawnLeft > 0 && !w.player.dead) {
+    cu.spawnT -= dt;
+    if (cu.spawnT <= 0) {
+      cu.spawnT = 1;
+      cu.spawnLeft--;
+      const r = makeRobot(w, 'void', w.portal.x, w.portal.y, true);
+      r.speed = w.load.speed * 0.9;
+      r.ai = 'chaser';
+      r.aggro = Infinity;
+      r.meleeCd = 0.4;
+      w.robots.push(r);
+      w.events.push({ e: 'voidSpawn', x: w.portal.x, y: w.portal.y });
+    }
+  }
   const p = w.player;
-  if (portalLevel && w.portal.open && w.portal.revealed && !p.dead && !p.won &&
+  if (portalLevel && !cu?.broken && w.portal.open && w.portal.revealed && !p.dead && !p.won &&
     Math.abs(p.x - w.portal.x) < 0.35 && Math.abs(p.y - w.portal.y) < 0.35) {
     // Entering the portal sweeps up all gold still lying around (owner).
     // Scraps left lying around stay there (owner: no auto-pickup); a revealed hidden upgrade is still taken.
     for (const pk of w.pickups) {
-      if (pk.kind === 'upgrade') w.events.push({ e: 'upgrade', x: pk.x, y: pk.y, ...(pk.upgrade ? { upgrade: pk.upgrade } : {}) });
+      if (pk.kind === 'upgrade' && !pk.wins) w.events.push({ e: 'upgrade', x: pk.x, y: pk.y, ...(pk.upgrade ? { upgrade: pk.upgrade } : {}) });
     }
-    w.pickups = w.pickups.filter((pk) => pk.kind !== 'upgrade');
+    w.pickups = w.pickups.filter((pk) => pk.kind !== 'upgrade' || pk.wins);
     winLevel(w);
   }
   if (p.dead && p.deadT > 2.2) w.status = 'lost';

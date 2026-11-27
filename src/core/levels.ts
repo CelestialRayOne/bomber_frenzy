@@ -27,7 +27,8 @@ export const TYPE_INTRO: Readonly<Record<LevelType, number>> = {
 
 /** Level at which each robot first appears. */
 export const ROBOT_INTRO: Readonly<Record<RobotKind, number>> = {
-  walker: 1, laser: 3, hunter: 6, charger: 16, phantom: 31, splitter: 51, mini: 51,
+  // void: only ever from a cursed portal (the easter egg), never in the level mix.
+  walker: 1, laser: 3, hunter: 6, charger: 16, phantom: 31, splitter: 51, mini: 51, void: 100000,
 };
 
 export function levelWidth(level: number): number {

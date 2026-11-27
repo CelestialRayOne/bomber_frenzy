@@ -22,8 +22,8 @@ export const enum Tile {
 export type LevelType = 'regular' | 'ice' | 'conveyor' | 'teleport' | 'quantum' | 'laser' | 'water' | 'asteroid' | 'train' | 'toxic';
 export const SPECIAL_TYPES: readonly LevelType[] = ['ice', 'conveyor', 'teleport', 'quantum', 'laser', 'water', 'asteroid', 'train', 'toxic'];
 
-export type RobotKind = 'walker' | 'laser' | 'hunter' | 'charger' | 'phantom' | 'splitter' | 'mini';
-export const ROBOT_KINDS: readonly RobotKind[] = ['walker', 'laser', 'hunter', 'charger', 'phantom', 'splitter', 'mini'];
+export type RobotKind = 'walker' | 'laser' | 'hunter' | 'charger' | 'phantom' | 'splitter' | 'mini' | 'void';
+export const ROBOT_KINDS: readonly RobotKind[] = ['walker', 'laser', 'hunter', 'charger', 'phantom', 'splitter', 'mini', 'void'];
 
 export type Category = 'bomb' | 'move' | 'flame' | 'util';
 export const CATEGORIES: readonly Category[] = ['bomb', 'move', 'flame', 'util'];

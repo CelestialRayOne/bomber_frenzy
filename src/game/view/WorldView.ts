@@ -258,6 +258,20 @@ export class WorldView {
           this.ring(wx(ev.x), wy(ev.y), 0xffffff, 120);
         }
         break;
+      case 'curseBreak': {
+        const x = wx(ev.x);
+        const y = wy(ev.y);
+        this.ring(x, y, 0xff2a3a, 220);
+        this.ring(x, y, 0x1b1622, 160);
+        const flash = this.scene.add.image(x, y, 'puff').setTint(0x200008).setScale(2).setDepth(9300);
+        this.scene.tweens.add({ targets: flash, scale: 7, alpha: 0, duration: 700, onComplete: () => flash.destroy() });
+        this.smoke.explode(18, x, y);
+        break;
+      }
+      case 'voidSpawn':
+        this.ring(wx(ev.x), wy(ev.y), 0xff2a3a, 90);
+        this.smoke.explode(6, wx(ev.x), wy(ev.y));
+        break;
       case 'teleport':
         this.ring(wx(ev.fromX), wy(ev.fromY), toInt(PAD_COLORS[ev.pair % PAD_COLORS.length]!));
         this.ring(wx(ev.toX), wy(ev.toY), toInt(PAD_COLORS[ev.pair % PAD_COLORS.length]!));
@@ -319,46 +333,46 @@ export class WorldView {
   }
 
   /**
-   * A brick burning away (owner): it turns into a very bright yellow gradient block (whitest at the centre) and
-   * then vanishes everywhere at once, dissolving in small pieces in all directions, always inside its own square.
+   * A brick burning away (owner). Like Atomic Bomberman's own "xbrick" animation (FPC Atomic plays it on the brick's
+   * cell only, with no flame drawn there meanwhile): the block becomes a smooth, very bright yellow glow (white at
+   * the heart), flickers, then fades out evenly everywhere at once, never past its own square.
    */
   private shatter(img: Img, x: number, y: number): void {
     const cx = wx(x);
     const bottom = wy(y) + T / 2;
-    const inset = 4;
-    const w = T - inset * 2;
-    const h = T + CRATE_RISE - inset * 2;
-    const ox = cx - w / 2;
-    const oy = bottom - inset - h;
+    if (!this.scene.textures.exists('brick_burn')) {
+      const w = T - 6;
+      const h = T + CRATE_RISE - 6;
+      const tex = this.scene.textures.createCanvas('brick_burn', w, h);
+      const c = tex!.getContext();
+      const g = c.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, Math.max(w, h) * 0.62);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.35, 'rgba(255,250,190,1)');
+      g.addColorStop(0.75, 'rgba(255,222,70,1)');
+      g.addColorStop(1, 'rgba(255,170,20,1)');
+      c.fillStyle = g;
+      const r = 10;
+      c.beginPath();
+      c.moveTo(r, 0);
+      c.arcTo(w, 0, w, h, r);
+      c.arcTo(w, h, 0, h, r);
+      c.arcTo(0, h, 0, 0, r);
+      c.arcTo(0, 0, w, 0, r);
+      c.closePath();
+      c.fill();
+      tex!.refresh();
+    }
+    const burn = this.scene.add.image(cx, bottom - 3, 'brick_burn').setOrigin(0.5, 1).setDepth(row(y) + 1);
     img.destroy();
-    const g = this.scene.add.graphics().setDepth(row(y) + 1);
-    const cols = 8;
-    const rows = 9;
-    const cw = w / cols;
-    const ch = h / rows;
-    // Each little piece burns out at its own moment; together the block vanishes from everywhere at once.
-    const cells = Array.from({ length: cols * rows }, (_, i) => {
-      const c = i % cols;
-      const r = Math.floor(i / cols);
-      const dx = (c + 0.5) / cols - 0.5;
-      const dy = (r + 0.5) / rows - 0.5;
-      const d = Math.min(1, Math.hypot(dx, dy) * 1.6);
-      const color = Phaser.Display.Color.GetColor(255, Math.round(255 - 55 * d), Math.round(215 - 185 * d));
-      return { x: ox + c * cw, y: oy + r * ch, color, end: 0.35 + Math.random() * 0.6 };
-    });
     this.scene.tweens.addCounter({
-      from: 0, to: 1, duration: 520,
+      from: 0, to: 1, duration: 460,
       onUpdate: (tw) => {
         const t = tw.getValue() ?? 0;
-        g.clear();
-        for (const p of cells) {
-          // Full brightness, then a quick fade at this piece's own moment.
-          const a = t < p.end - 0.12 ? 1 : Math.max(0, (p.end - t) / 0.12);
-          if (a <= 0) continue;
-          g.fillStyle(p.color, a).fillRect(p.x, p.y, cw + 0.5, ch + 0.5);
-        }
+        // Full blaze with a flicker, then an even fade to nothing.
+        const a = t < 0.3 ? 1 : 1 - ((t - 0.3) / 0.7) ** 1.3;
+        burn.setAlpha(a * (0.9 + Math.random() * 0.1));
       },
-      onComplete: () => g.destroy(),
+      onComplete: () => burn.destroy(),
     });
   }
 

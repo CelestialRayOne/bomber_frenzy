@@ -325,7 +325,9 @@ export function updatePickups(w: World, dt: number): void {
         continue;
       }
       if (pk.kind === 'upgrade') {
-        w.events.push({ e: 'upgrade', x: pk.x, y: pk.y, ...(pk.upgrade ? { upgrade: pk.upgrade } : {}) });
+        w.events.push({ e: 'upgrade', x: pk.x, y: pk.y, ...(pk.upgrade ? { upgrade: pk.upgrade } : {}), ...(pk.wins ? { bonus: true } : {}) });
+        // The void bots' reward ends the level (owner).
+        if (pk.wins) winLevel(w);
         continue;
       }
       w.roundGold += pk.amount;

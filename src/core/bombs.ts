@@ -9,6 +9,8 @@ import type { Bomb, BombKind, Explosion, FlameCell, World } from './world';
 export const FUSE = 2.2;
 /** Delay before a bomb hit by flames goes off (owner: 0.1 s). */
 export const CHAIN_DELAY = 0.1;
+/** Void bots unleashed by a destroyed cursed portal (owner: 20, one a second). */
+export const CURSE_BOTS = 20;
 /** How long a blast's flames burn (owner: 0.1 s shorter than the first 0.55). */
 export const FLAME_LIFE = 0.45;
 
@@ -381,6 +383,24 @@ function applyFlames(w: World, ex: Explosion): void {
       ex.hit.add(r.id);
       damageRobot(w, r, ex.damage);
       if (r.kind === 'phantom') r.boostT = 0.5;
+    }
+  }
+  // A cursed portal takes damage from your blasts (owner). No flash, no hint, until it is about to give.
+  const cu = w.curse;
+  if (cu && !cu.broken && w.portal.revealed && !ex.hit.has(-2) && onCell(w.portal.x, w.portal.y)) {
+    ex.hit.add(-2);
+    cu.hp -= ex.damage;
+    if (!cu.warned && cu.hp <= cu.maxHp * 0.3 && cu.hp > 0) {
+      cu.warned = true;
+      w.events.push({ e: 'curseWarn', x: w.portal.x, y: w.portal.y });
+    }
+    if (cu.hp <= 0) {
+      cu.broken = true;
+      w.portal.revealed = false;
+      w.portal.open = false;
+      cu.spawnLeft = CURSE_BOTS;
+      cu.spawnT = 1.2;
+      w.events.push({ e: 'curseBreak', x: w.portal.x, y: w.portal.y });
     }
   }
   const boss = w.boss;

@@ -618,3 +618,66 @@ describe('robot rework (round 10)', () => {
     expect(Number.isInteger(b.y)).toBe(true);
   });
 });
+
+describe('cursed portal (easter egg)', () => {
+  it('blast it: warning, then it breaks, 20 void bots come out one a second, the last drops a win', () => {
+    const w = createLevel(3, loadoutOf(defaultProgress()));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.portal = { x: 8, y: 5, revealed: true, open: false };
+    w.curse = { hp: 100, maxHp: 100, warned: false, broken: false, spawnLeft: 0, spawnT: 0, rewarded: false };
+    w.player.x = 2;
+    w.player.y = 9;
+    w.player.hp = w.player.maxHp = 1e9;
+    const blast = (id: number) => {
+      w.bombs.push({ id, x: 8, y: 5, fuse: 0, maxFuse: 2, kind: 'normal', golden: false, range: 2, damage: 40, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+      step(w, NO_INPUT);
+    };
+    const seen: string[] = [];
+    const run = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        step(w, NO_INPUT);
+        for (const e of w.events) seen.push(e.e);
+        w.events.length = 0;
+        w.player.hp = w.player.maxHp;
+      }
+    };
+    blast(1);
+    for (const e of w.events) seen.push(e.e);
+    w.events.length = 0;
+    run(40);
+    blast(2);
+    for (const e of w.events) seen.push(e.e);
+    w.events.length = 0;
+    expect(w.curse.warned).toBe(true);
+    run(40);
+    blast(3);
+    for (const e of w.events) seen.push(e.e);
+    w.events.length = 0;
+    expect(w.curse.broken).toBe(true);
+    expect(w.portal.revealed).toBe(false);
+    run(60 * 2.5);
+    const early = w.robots.filter((r) => r.kind === 'void').length;
+    expect(early).toBeGreaterThanOrEqual(1);
+    expect(early).toBeLessThanOrEqual(3);
+    run(60 * 20);
+    expect(w.robots.filter((r) => r.kind === 'void').length).toBe(20);
+    for (const r of w.robots) if (r.state !== 'dying') damageRobot(w, r, 1e12);
+    const reward = w.pickups.find((p) => p.kind === 'upgrade' && p.wins)!;
+    expect(reward).toBeTruthy();
+    reward.age = 1;
+    w.player.x = reward.x;
+    w.player.y = reward.y;
+    run(120);
+    expect(seen).toContain('curseWarn');
+    expect(w.status).toBe('won');
+  });
+  it('an ordinary portal shrugs off blasts', () => {
+    const w = createLevel(3, loadoutOf(defaultProgress()));
+    w.portal.revealed = true;
+    expect(w.curse).toBe(null);
+    w.bombs.push({ id: 1, x: w.portal.x, y: w.portal.y, fuse: 0, maxFuse: 2, kind: 'normal', golden: false, range: 2, damage: 1e9, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+    step(w, NO_INPUT);
+    expect(w.portal.revealed).toBe(true);
+  });
+});

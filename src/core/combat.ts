@@ -48,6 +48,11 @@ export function damageRobot(w: World, r: Robot, dmg: number): void {
   r.flash = 0.18;
   // Hurt it and it hunts you down from then on (owner).
   r.aggro = Infinity;
+  // Hurt phantoms rush straight at you through everything for a second (owner).
+  if (r.kind === 'phantom') {
+    r.rushT = 1;
+    r.dashHit = false;
+  }
   if (r.kind === 'hunter') r.alert = 8;
   w.events.push({ e: 'robotHurt', id: r.id, x: r.x, y: r.y, dmg: d });
   if (r.hp <= 0) killRobot(w, r);
@@ -63,6 +68,14 @@ export function killRobot(w: World, r: Robot): void {
   const cx = Math.round(r.x);
   const cy = Math.round(r.y);
   w.events.push({ e: 'robotDie', id: r.id, kind: r.kind, x: r.x, y: r.y, dir: r.dir });
+  const cu = w.curse;
+  if (r.kind === 'void' && cu?.broken && !cu.rewarded && cu.spawnLeft === 0 &&
+    !w.robots.some((q) => q !== r && q.kind === 'void' && q.state !== 'dying')) {
+    cu.rewarded = true;
+    const pk = spawnPickup(w, 'upgrade', cx, cy, 1);
+    pk.wins = true;
+    w.events.push({ e: 'curseReward', x: cx, y: cy });
+  }
   if (!r.minion) {
     // Scattered over up to 3 pieces on the robot's cell and the open cells right around it (owner).
     const total = Math.max(1, Math.round(robotGold(w.info.level, r.kind) * goldMult(w)));

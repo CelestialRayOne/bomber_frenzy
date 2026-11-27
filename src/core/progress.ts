@@ -101,6 +101,13 @@ export function loadoutOf(p: Progress): Loadout {
  */
 export const HIDDEN_UPGRADE_WEIGHT: Readonly<Record<BasicUpgrade, number>> = { damage: 4, hp: 4, range: 0.5, speed: 0.7, bombs: 0.7 };
 
+/** The void bots' reward: a rare upgrade (flame range, speed or bomb capacity) if any is left, else any. */
+export function pickRareUpgrade(p: Progress, r: number): BasicUpgrade | null {
+  const rare = (['range', 'speed', 'bombs'] as const).filter((id) => p.basic[id] < BASIC[id].max);
+  if (rare.length) return rare[Math.floor(r * rare.length) % rare.length]!;
+  return pickHiddenUpgrade(p, r);
+}
+
 /** Picks the hidden upgrade for a fresh find (r in [0, 1)); null when every basic upgrade is maxed. */
 export function pickHiddenUpgrade(p: Progress, r: number): BasicUpgrade | null {
   const open = BASIC_UPGRADES.filter((id) => p.basic[id] < BASIC[id].max);

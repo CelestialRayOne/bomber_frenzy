@@ -1,7 +1,7 @@
 // Robot AI. Robots walk cell to cell; bombs block them; they overlap each other and the player (owner).
 // AI is idle off screen (owner). Pathing is deliberately clumsy (owner): a distance field with random detours.
 import { damagePlayer } from './combat';
-import { bombAt, blocksFire, clearLine, isSoft, isWall, lineOfSight, robotBlocked } from './physics';
+import { bombAt, blocksFire, clearLine, dirTo, isSoft, isWall, lineOfSight, nearestCell, robotBlocked } from './physics';
 import { DX, DY, type Dir, type RobotKind } from './types';
 import { kickable } from './bombs';
 import type { Robot, RobotAi, World } from './world';
@@ -24,6 +24,8 @@ export const ROBOT_DEFS: Readonly<Record<RobotKind, RobotDef>> = {
   phantom: { hp: 24, speed: 1.0, clumsy: 0.25, melee: 10 },
   splitter: { hp: 30, speed: 1.2, clumsy: 0.2, melee: 10 },
   mini: { hp: 10, speed: 1.75, clumsy: 0.3, melee: 6 },
+  // Void bots (easter egg): tough, hit hard; speed is set to 90% of the cadet's when they spawn (owner).
+  void: { hp: 60, speed: 1, clumsy: 0, melee: 18 },
 };
 
 /** Owner: robots a bit faster than the original fractions (choice: +15%). */
@@ -61,8 +63,9 @@ export function makeRobot(w: World, kind: RobotKind, x: number, y: number, minio
     wanderT: w.rng.range(1, 3), minion,
     // The green hunter is always the careful one (owner: smarter); everyone else gets a random personality.
     // Green hunters lean careful, but not always (owner: they waited for bombs too much).
-    boostT: 0, kickCd: w.rng.range(1, 3), kickT: 0,
-    ai: kind === 'hunter' && w.rng.chance(0.35) ? 'cautious' : w.rng.pick(AIS), aggro: minion ? Infinity : 0,
+    boostT: 0, kickCd: w.rng.range(1, 3), kickT: 0, rushT: 0,
+    // Phantoms stay evasive (owner): they keep out of blast lines, hiding in bricks.
+    ai: kind === 'phantom' || (kind === 'hunter' && w.rng.chance(0.35)) ? 'cautious' : w.rng.pick(AIS), aggro: minion ? Infinity : 0,
   };
 }
 
@@ -358,7 +361,8 @@ export function updateRobots(w: World, dt: number): void {
       r.timer += dt;
       continue;
     }
-    r.awake = isAwake(w, r);
+    // Void bots never sleep and never let go (owner).
+    r.awake = r.kind === 'void' || isAwake(w, r);
     if (!r.awake) continue;
     r.cooldown -= dt;
     r.meleeCd -= dt;
@@ -369,6 +373,32 @@ export function updateRobots(w: World, dt: number): void {
       else r.alert = Math.max(0, r.alert - dt);
     }
 
+    // Phantom rush (owner): hurt, it flies straight at you through walls, bricks and bombs for 1 s at double speed.
+    if (r.rushT > 0) {
+      r.rushT -= dt;
+      const dx = p.x - r.x;
+      const dy = p.y - r.y;
+      const d = Math.hypot(dx, dy);
+      const sp = r.speed * 2;
+      if (d > 0.05) {
+        const stepLen = Math.min(d, sp * dt);
+        r.x += (dx / d) * stepLen;
+        r.y += (dy / d) * stepLen;
+        r.dir = dirTo(dx, dy);
+      }
+      if (!r.dashHit && !p.dead && d < 0.6) {
+        r.dashHit = true;
+        damagePlayer(w, r.melee, 'a phantom bot');
+      }
+      if (r.rushT <= 0) {
+        // Back onto the grid: the nearest cell it may stand on.
+        const spot = nearestCell(w, Math.round(r.x), Math.round(r.y), (x, y) => !robotBlocked(w, x, y, r.kind)) ?? [Math.round(r.x), Math.round(r.y)];
+        r.x = r.tx = spot[0];
+        r.y = r.ty = spot[1];
+        r.state = 'walk';
+      }
+      continue;
+    }
     // Timed states.
     if (r.state === 'attack') {
       r.timer -= dt;
@@ -378,7 +408,7 @@ export function updateRobots(w: World, dt: number): void {
           damagePlayer(w, r.melee, `a ${robotName(r.kind)}`);
         }
         r.state = 'walk';
-        r.meleeCd = r.meleeCdMax = MELEE_COOLDOWN / pace;
+        r.meleeCd = r.meleeCdMax = MELEE_COOLDOWN / pace / (r.kind === 'void' ? 2 : 1);
       }
       continue;
     }
@@ -464,7 +494,8 @@ export function updateRobots(w: World, dt: number): void {
     // Melee: start a wind-up when touching the player (owner: animated melee).
     if (!p.dead && !p.won && r.meleeCd <= 0 && inReach(w, r, MELEE_START)) {
       r.state = 'attack';
-      r.timer = r.stateTotal = MELEE_WINDUP / pace;
+      // Void bots swing faster (owner: buffed melee speed).
+      r.timer = r.stateTotal = MELEE_WINDUP / pace / (r.kind === 'void' ? 1.6 : 1);
       w.events.push({ e: 'robotAttack', id: r.id });
       continue;
     }
@@ -547,7 +578,7 @@ function slimeSlow(w: World): number {
 }
 
 export function robotName(k: RobotKind): string {
-  return { walker: 'walker bot', laser: 'laser bot', hunter: 'hunter bot', charger: 'charger bot', phantom: 'phantom bot', splitter: 'kicker bot', mini: 'mini bot' }[k];
+  return { walker: 'walker bot', laser: 'laser bot', hunter: 'hunter bot', charger: 'charger bot', phantom: 'phantom bot', splitter: 'kicker bot', mini: 'mini bot', void: 'void bot' }[k];
 }
 
 /** Robots alive (not dying). */

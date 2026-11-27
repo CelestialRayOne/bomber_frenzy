@@ -15,6 +15,8 @@ export const ROBOT_COLORS: Readonly<Record<RobotKind, RGB>> = {
   // Owner: the splitter is silver now (a chrome bomb-kicker); its minis a lighter chrome.
   splitter: hex('#c3cddf'),
   mini: hex('#dfe7f5'),
+  // Easter-egg void bots: near-black with burning red details (owner: very menacing).
+  void: hex('#1b1622'),
 };
 
 const DARK: RGB = hex('#2a2f45');
@@ -57,6 +59,121 @@ export function robotParts(kind: RobotKind): PartSpec[] {
   };
 
   switch (kind) {
+    case 'void': {
+      const RED: RGB = hex('#ff2a3a');
+      const body = (f: 'front' | 'back' | 'side') => (ctx: C2D, w: number, h: number) => {
+        const bw = f === 'side' ? w - 22 : w - 8;
+        const x0 = (w - bw) / 2;
+        // Jagged, armoured silhouette.
+        ctx.beginPath();
+        ctx.moveTo(x0 + 6, 16);
+        ctx.lineTo(x0 + bw * 0.25, 10);
+        ctx.lineTo(w / 2, 18);
+        ctx.lineTo(x0 + bw * 0.75, 10);
+        ctx.lineTo(x0 + bw - 6, 16);
+        ctx.lineTo(x0 + bw, h - 18);
+        ctx.lineTo(x0 + bw - 8, h - 4);
+        ctx.lineTo(x0 + 8, h - 4);
+        ctx.lineTo(x0, h - 18);
+        ctx.closePath();
+        fillLine(ctx, lgrad(ctx, x0, 0, x0 + bw, h, [[0, hex('#4a4058')], [0.4, c], [1, hex('#050308')]]), INK, LW);
+        // Glowing red cracks.
+        ctx.strokeStyle = rgba(RED, 0.95);
+        ctx.lineWidth = 2;
+        ctx.shadowColor = rgba(RED);
+        ctx.shadowBlur = 6;
+        ctx.beginPath();
+        ctx.moveTo(x0 + bw * 0.3, h - 6);
+        ctx.lineTo(x0 + bw * 0.38, h * 0.62);
+        ctx.lineTo(x0 + bw * 0.3, h * 0.48);
+        ctx.moveTo(x0 + bw * 0.72, h - 8);
+        ctx.lineTo(x0 + bw * 0.64, h * 0.66);
+        ctx.lineTo(x0 + bw * 0.74, h * 0.56);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        if (f === 'back') {
+          for (let k = 0; k < 3; k++) {
+            ctx.fillStyle = rgba(RED, 0.8);
+            ctx.fillRect(w / 2 - 10, 30 + k * 8, 20, 2.5);
+          }
+          return;
+        }
+        // Eye socket (the eye itself is a separate glowing part); a jagged grille mouth.
+        const ex = f === 'side' ? x0 + bw * 0.72 : w / 2;
+        ctx.beginPath();
+        ctx.arc(ex, 38, 13, 0, Math.PI * 2);
+        fillLine(ctx, '#050208', INK, 2.5);
+        ctx.fillStyle = rgba(RED, 0.9);
+        for (let k = 0; k < 4; k++) {
+          ctx.beginPath();
+          const mx = (f === 'side' ? ex - 6 : w / 2 - 14) + k * 8;
+          ctx.moveTo(mx, 58);
+          ctx.lineTo(mx + 4, 66);
+          ctx.lineTo(mx + 8, 58);
+          ctx.closePath();
+          ctx.fill();
+        }
+      };
+      add('body_front', 66, 80, 0.5, 1, body('front'));
+      add('body_back', 66, 80, 0.5, 1, body('back'));
+      add('body_side', 66, 80, 0.5, 1, body('side'));
+      const vleg = (dark: boolean) => (ctx: C2D, w: number, h: number) => {
+        const k = dark ? -0.3 : 0;
+        rr(ctx, w / 2 - 5, 0, 10, h - 8, 3);
+        fillLine(ctx, rgba(shade(c, 0.4 + k)), INK, LW);
+        // Clawed foot.
+        ctx.beginPath();
+        ctx.moveTo(0, h - 2);
+        ctx.lineTo(w / 2, h - 12);
+        ctx.lineTo(w, h - 2);
+        ctx.closePath();
+        fillLine(ctx, rgba(shade(c, 0.25 + k)), INK, LW);
+        ctx.fillStyle = rgba(RED, dark ? 0.5 : 0.9);
+        ctx.fillRect(w / 2 - 2, h - 9, 4, 2);
+      };
+      add('leg', 20, 26, 0.5, 0.05, vleg(false));
+      add('leg_dark', 20, 26, 0.5, 0.05, vleg(true));
+      add('arm', 12, 24, 0.5, 0.1, (ctx, w, h) => {
+        rr(ctx, w / 2 - 4, 0, 8, h - 2, 3);
+        fillLine(ctx, rgba(shade(c, 0.45)), INK, 2.5);
+      });
+      add('jaw', 12, 18, 0.2, 0.1, (ctx, w, h) => {
+        ctx.beginPath();
+        ctx.moveTo(2, 1);
+        ctx.quadraticCurveTo(w + 2, h * 0.35, w * 0.5, h);
+        ctx.lineTo(w * 0.28, h - 4);
+        ctx.quadraticCurveTo(w * 0.55, h * 0.4, 1, 6);
+        ctx.closePath();
+        fillLine(ctx, rgba(hex('#2a2330')), INK, 2.2);
+        ctx.strokeStyle = rgba(RED, 0.9);
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      });
+      // Horns instead of an antenna.
+      add('antenna', 40, 22, 0.5, 0.96, (ctx, w, h) => {
+        for (const s of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(w / 2 + s * 8, h);
+          ctx.quadraticCurveTo(w / 2 + s * 18, h * 0.55, w / 2 + s * 17, 1);
+          ctx.quadraticCurveTo(w / 2 + s * 12, h * 0.6, w / 2 + s * 2, h);
+          ctx.closePath();
+          fillLine(ctx, lgrad(ctx, 0, 0, 0, h, [[0, hex('#ff5060')], [0.4, hex('#3a3040')], [1, hex('#120c16')]]), INK, 2.2);
+        }
+      });
+      add('eye', 26, 26, 0.5, 0.5, (ctx, w, h) => {
+        glow(ctx, w / 2, h / 2, w / 2, [255, 40, 60], 0.95);
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffd0d4';
+        ctx.fill();
+        ctx.fillStyle = '#ff1030';
+        ctx.fillRect(w / 2 - 1.5, h / 2 - 6, 3, 12);
+      });
+      add('aura', 90, 90, 0.5, 0.5, (ctx, w, h) => {
+        glow(ctx, w / 2, h / 2, w / 2, [255, 20, 40], 0.45);
+      });
+      break;
+    }
     case 'walker': {
       // Boxy one-eyed bot with antenna and pincer arms.
       const body = (f: 'front' | 'back' | 'side') => (ctx: C2D, w: number, h: number) => {

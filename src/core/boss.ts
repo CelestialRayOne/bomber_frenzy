@@ -247,22 +247,15 @@ function startAttack(w: World, b: BossState, atk: Attack): void {
       b.timer = 0.8;
       break;
     }
-    case 'aimed': {
-      b.step = atk.bursts ?? 1;
-      b.action = 'aimed';
-      b.timer = 0;
+    case 'aimed':
+    case 'ring':
+    case 'spit':
+      // Projectile attacks charge up first so you can see them coming (owner).
+      b.action = 'charge';
+      b.timer = SHOT_CHARGE / (b.enraged ? 1.25 : 1);
       (b as BossState & { atk?: Attack }).atk = atk;
+      w.events.push({ e: 'bossCharge' });
       break;
-    }
-    case 'ring': {
-      const n = Math.round(atk.n * (b.enraged ? 1.3 : 1));
-      const off = w.rng.range(0, Math.PI);
-      for (let k = 0; k < n; k++) shoot(w, b, off + (k / n) * Math.PI * 2, 4.2, atk.style ?? 'bolt');
-      w.events.push({ e: 'bossShot' });
-      b.action = 'cast';
-      b.timer = 0.7;
-      break;
-    }
     case 'beams': {
       const px = Math.round(p.x);
       const py = Math.round(p.y);
@@ -364,16 +357,49 @@ function startAttack(w: World, b: BossState, atk: Attack): void {
       b.timer = 1.6;
       break;
     }
-    case 'spit': {
-      const base = Math.atan2(p.y - b.y, p.x - b.x);
-      const n = atk.n;
-      for (let k = 0; k < n; k++) shoot(w, b, base + (k - (n - 1) / 2) * 0.28, 3.6, 'goo', true);
-      w.events.push({ e: 'bossShot' });
-      b.action = 'cast';
-      b.timer = 0.8;
-      break;
+  }
+}
+
+/** Seconds a boss visibly charges before a volley of projectiles. */
+export const SHOT_CHARGE = 0.65;
+
+/** The volley itself, after the charge-up. */
+function fireVolley(w: World, b: BossState, atk: Attack): void {
+  const p = w.player;
+  if (atk.a === 'aimed') {
+    b.step = atk.bursts ?? 1;
+    b.action = 'aimed';
+    b.timer = 0;
+    return;
+  }
+  if (atk.a === 'ring') {
+    const n = Math.round(atk.n * (b.enraged ? 1.3 : 1));
+    const off = w.rng.range(0, Math.PI);
+    for (let k = 0; k < n; k++) shoot(w, b, off + (k / n) * Math.PI * 2, 4.2, atk.style ?? 'bolt');
+    w.events.push({ e: 'bossShot' });
+    b.action = 'cast';
+    b.timer = 0.7;
+    return;
+  }
+  if (atk.a === 'spit') {
+    const base = Math.atan2(p.y - b.y, p.x - b.x);
+    const n = atk.n;
+    for (let k = 0; k < n; k++) shoot(w, b, base + (k - (n - 1) / 2) * 0.28, 3.6, 'goo', true);
+    w.events.push({ e: 'bossShot' });
+    b.action = 'cast';
+    b.timer = 0.8;
+  }
+}
+
+/** Hard cells under a boss parked at (x, y) (it covers 2x2 cells). */
+function wallsUnder(w: World, x: number, y: number): number {
+  let n = 0;
+  for (let cy = Math.floor(y) - 1; cy <= Math.ceil(y) + 1; cy++) {
+    for (let cx = Math.floor(x) - 1; cx <= Math.ceil(x) + 1; cx++) {
+      if (Math.abs(cx - x) < 1 && Math.abs(cy - y) < 1 && isWall(w, cx, cy)) n++;
     }
   }
+  return n;
 }
 
 function pickAttack(w: World, b: BossState): Attack | null {
@@ -415,6 +441,15 @@ export function updateBoss(w: World, dt: number): void {
       b.timer -= dt;
       if (b.timer <= 0) b.action = 'idle';
       break;
+    case 'charge': {
+      b.timer -= dt;
+      const atk = (b as BossState & { atk?: Attack }).atk;
+      if (b.timer <= 0) {
+        if (atk) fireVolley(w, b, atk);
+        else b.action = 'idle';
+      }
+      break;
+    }
     case 'aimed': {
       b.timer -= dt;
       if (b.timer <= 0) {
@@ -509,7 +544,7 @@ export function updateBoss(w: World, dt: number): void {
   }
 
   // Movement (when not dashing or teleporting).
-  if (b.action === 'idle' || b.action === 'cast' || b.action === 'aimed' || b.action === 'phase' || b.action === 'heal') {
+  if (b.action === 'idle' || b.action === 'cast' || b.action === 'charge' || b.action === 'aimed' || b.action === 'phase' || b.action === 'heal') {
     if (b.action === 'idle') {
       b.think -= dt;
       if (b.think <= 0) {
@@ -518,23 +553,36 @@ export function updateBoss(w: World, dt: number): void {
         if (atk) startAttack(w, b, atk);
       }
     }
-    // Choose a goal.
+    // Choose a goal. Several candidates; the one over the fewest steel walls wins (owner: bosses hovered over
+    // indestructible walls too often).
     if (Math.hypot(b.gx - b.x, b.gy - b.y) < 0.3 || w.rng.chance(dt * 0.6)) {
-      if (def.move === 'chase') {
-        b.gx = p.x + w.rng.range(-1.5, 1.5);
-        b.gy = p.y + w.rng.range(-1.5, 1.5);
-      } else if (def.move === 'hover') {
-        const ang = w.rng.range(0, Math.PI * 2);
-        b.gx = p.x + Math.cos(ang) * 4;
-        b.gy = p.y + Math.sin(ang) * 3;
-      } else {
-        b.gx = w.rng.range(b.minX - 2, b.maxX);
-        b.gy = w.rng.chance(0.5) ? 2.5 : w.H - 3.5;
+      let best: [number, number] | null = null;
+      let bestWalls = Infinity;
+      for (let k = 0; k < 6 && bestWalls > 0; k++) {
+        let gx: number;
+        let gy: number;
+        if (def.move === 'chase') {
+          gx = p.x + w.rng.range(-1.5, 1.5);
+          gy = p.y + w.rng.range(-1.5, 1.5);
+        } else if (def.move === 'hover') {
+          const ang = w.rng.range(0, Math.PI * 2);
+          gx = p.x + Math.cos(ang) * 4;
+          gy = p.y + Math.sin(ang) * 3;
+        } else {
+          gx = w.rng.range(b.minX - 2, b.maxX);
+          gy = w.rng.chance(0.5) ? 2.5 : w.H - 3.5;
+        }
+        gx = Math.max(b.minX - 6, Math.min(b.maxX, gx));
+        gy = Math.max(1.5, Math.min(w.H - 2.5, gy));
+        const n = wallsUnder(w, gx, gy);
+        if (n < bestWalls) {
+          bestWalls = n;
+          best = [gx, gy];
+        }
       }
-      b.gx = Math.max(b.minX - 6, Math.min(b.maxX, b.gx));
-      b.gy = Math.max(1.5, Math.min(w.H - 2.5, b.gy));
+      if (best) [b.gx, b.gy] = best;
     }
-    const sp = def.speed * (b.enraged ? 1.2 : 1) * (b.action === 'cast' ? 0.4 : 1);
+    const sp = def.speed * (b.enraged ? 1.2 : 1) * (b.action === 'cast' || b.action === 'charge' ? 0.4 : 1);
     const dx = b.gx - b.x;
     const dy = b.gy - b.y;
     const len = Math.hypot(dx, dy);

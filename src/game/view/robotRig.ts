@@ -77,7 +77,13 @@ export class RobotRig {
     this.root.add(shadow);
     const body = (name: string) => this.img(name, `${name}_front`);
     switch (kind) {
+      case 'void':
       case 'walker': {
+        if (kind === 'void') {
+          const aura = this.img('aura', 'aura');
+          aura.setBlendMode(Phaser.BlendModes.ADD);
+          this.root.add(aura);
+        }
         this.legs(['legL', 'legR', 'legBack'], ['leg', 'leg', 'leg_dark']);
         this.bodyC.add([this.img('antenna', 'antenna'), body('body'), this.img('eye', 'eye')]);
         for (const side of [-1, 1]) {
@@ -173,6 +179,7 @@ export class RobotRig {
     const p = this.p;
     const B = this.bodyC;
     switch (this.kind) {
+      case 'void':
       case 'walker': {
         this.tex(p.body!, `body_${f}`);
         p.legBack!.setVisible(f === 'side');
@@ -254,6 +261,7 @@ export class RobotRig {
     for (const c of this.chains) c.root.setRotation(0).setScale(1);
 
     switch (this.kind) {
+      case 'void':
       case 'walker': {
         // Waddle: the body tips onto the planted foot instead of bouncing.
         const tilt = side ? 0.06 * mv + Math.sin(ph * 2) * 0.025 * mv : sw * 0.08;
@@ -414,6 +422,12 @@ export class RobotRig {
         this.root.sendToBack(p.legR!);
         break;
       }
+    }
+    if (p.aura) {
+      // Void bot: a throbbing red aura and a restless jitter (owner: menacing).
+      p.aura.setPosition(0, -40).setScale(1 + Math.sin(time * 7 + id) * 0.15).setAlpha(0.7 + Math.sin(time * 11 + id) * 0.2);
+      this.root.sendToBack(p.aura);
+      B.x += (Math.random() - 0.5) * 1.5;
     }
     this.root.sendToBack(p.shadow!);
     if (this.kind !== 'phantom') p.shadow!.setPosition(0, 2).setScale(1);

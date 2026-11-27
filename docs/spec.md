@@ -69,8 +69,9 @@ building, tunable at any time; change this file when a choice changes.
 - The flame is a cross. Each arm stops at a hard wall, and destroys and stops at the first soft brick. Bombs in the
   path chain-detonate after 0.1 s **(owner)**. Flames pass through robots **(owner)**, gold and pickups.
 - A brick swallows the flame that breaks it: no fire and no damage on its cell, for anyone **(owner)**. While it
-  collapses it keeps absorbing the flames of any number of other bombs **(owner)**. It turns into a very bright yellow gradient block
-  (whitest at the centre) and vanishes everywhere at once, dissolving in small pieces, never past its own square
+  collapses it keeps absorbing the flames of any number of other bombs **(owner)**. It turns into a smooth, very bright yellow glow (white
+  at the heart, like Atomic Bomberman's own brick animation, which plays on the brick's cell only) and fades out
+  evenly everywhere at once, never past its own square
   **(owner)** (visual only; the cell still never hurts anyone). It visibly crumbles and blocks
   the way for about 0.3 s before anyone can walk through **(owner)**.
 - Flames hit each unit once per explosion, with no invulnerability frames for anyone **(owner)**. Your own flames
@@ -129,7 +130,7 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 | Laser | red **(owner)** | 3 | 0.85, same as the walker **(owner)** | 20 | Lined up with the player and ready: charges up (visible), then fires a laser. The beam is blocked by walls and bricks, passes bombs, damages nothing but the player **(owner)**. Creeps towards the player during cooldown **(owner)** |
 | Hunter | green **(owner)** | 6 | wander 0.75, chase 1.5 (1/2) **(owner)** | 32 | Wanders until it sees the player (shorter sight than other bots) or takes damage **(owner)**, then rushes in |
 | Charger | orange | 16 | 1.0, dash 10 (faster with the level) **(owner)** | 28 | Lined up with the player with nothing in between, from up to 12 tiles away (owner: from a distance, not just up close): revs up, then dashes in a straight line until it hits something. Dash hit = 2.5x melee (25 base) **(owner)**. No stun after the dash; 2 s before it can charge again **(owner)** |
-| Phantom | purple | 31 | 1.0 | 24 | Floats through bricks and bombs **(owner)**. Fades nearly invisible inside bricks. A blast hit gives it double speed for 0.5 s **(owner)** |
+| Phantom | purple | 31 | 1.0 | 24 | Floats through bricks and bombs **(owner)**. Evasive: keeps out of blast lines, hiding in bricks **(owner)**. Hurt, it rushes straight at you through everything for 1 s at double speed, then drops back onto the grid **(owner)**. A blast hit also gives it double speed for 0.5 s **(owner)** |
 | Kicker (id `splitter`) | silver **(owner)** | 51 | 1.2 | 30 | A new bot replacing the splitter, no splitting **(owner)**: a bomb right next to it with the cadet further along that line (in lane, clear run up to 10 tiles) gets kicked at the cadet at 7 tiles/s (faster with the level); 4.5 s cooldown (choice) |
 
 - Robot AI is idle while the robot is off screen (plus a 1-tile margin) **(owner)**.
@@ -137,6 +138,10 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
   **(owner)**, kept quick **(owner: faster)**. A cadet standing on its bomb is out of reach: the bomb is threat
   enough **(owner)**. Choice: 0.22 s wind-up, starts within 0.72 tiles, lands within 0.9.
 - Robots move faster than the fractions in the table **(owner)**; choice: x1.35.
+- Bosses prefer to fly over open floor rather than steel walls (owner: they hovered on walls too often); choice:
+  of 6 candidate goals, the one over the fewest walls.
+- Bosses that shoot projectiles charge up visibly first **(owner)**; choice: 0.65 s of a swelling, pulsing orb,
+  shorter when enraged.
 - Later levels speed robots up: walking, animations and every ability (wind-ups, laser charge, rev, stun,
   cooldowns) **(owner)**; choice: +0.5% per level number. Melee swings come faster too **(owner)**: 0.65 s between
   swings (was 1.0), also scaled by the level.
@@ -184,6 +189,21 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 
 - The boss warning is a slim strip near the top for about 1.7 s **(owner: it covered too much)**.
 - The floor squares under a boss are outlined, so you can see exactly which squares it is on **(owner)**.
+
+## The cursed portal (easter egg, owner)
+
+- About one level in ten (10%), rolled fresh each time a level starts and not tied to the level, the portal is
+  cursed **(owner)**. Choice: never on boss levels. Otherwise the portal works as normal.
+- A cursed portal has hidden hit points, 10x a regular robot's (a walker's at that level), and your blasts damage
+  it. It doesn't flash or react **(owner)**, until it is close to breaking: then a warning that something bad is
+  about to happen (choice: the screen shakes, a growl, "THE PORTAL IS SHAKING... YOU SHOULD STOP.").
+- Destroying it: the portal is gone **(owner)**, and 20 void bots come out of it, one a second **(owner)**. They move
+  at 90% of the cadet's speed and walk straight at the cadet without ever stopping, no evasion **(owner)**, never
+  sleep, and have buffed HP (60 base), damage (18 base) and melee speed (wind-up /1.6, cooldown /2) **(owner)**.
+  Black and very menacing **(owner)**: burning red eye and cracks, horns, claws, a pulsing red aura.
+- The new win condition is killing all of them **(owner)**: the last one drops a rare permanent upgrade (flame range,
+  speed or bomb capacity, any upgrade if those are maxed) **(owner)**, and picking it up wins the level **(owner)**.
+  It does not use up the level's own hidden upgrade.
 
 ## Gear Shop
 
@@ -302,7 +322,8 @@ levels, pricier than basic upgrades **(owner)**.
   autoplay). Boss levels play level music until the boss comes on screen, then the boss track **(owner)**.
 - Special-level hazard sounds (belts, beams, trains, asteroids, quantum walls...) are positional: silent far
   away, louder as you approach, at most 70% of their earlier loudness **(owner)**. The train rumble loops while a
-  train is moving **(owner)**. Robot sounds fade with distance too (choice). Sounds with several variants pick one
+  train is moving **(owner)**. Robot sounds fade with distance too (choice). The death's metal clink repeats as the suit's parts
+  scatter (0.5-1.3 s in) **(owner)**. Sounds with several variants pick one
   at random, equal odds, no order **(owner)**. The three death clips play together, levelled to the same loudness
   **(owner)**. Conveyor arrows scroll smoothly at the belt's real speed **(owner)**. Credits go in CREDITS.md.
 - Robot melee: a swing sound every time an attack starts and a hit sound only when it lands **(owner)**. The

@@ -104,13 +104,15 @@ export interface Robot {
   /** Wandering bias: preferred direction for a while. */
   wanderDir: Dir;
   wanderT: number;
-  /** Robot spawned by a boss or a split (no gold bonus). */
+  /** Robot spawned by a boss, a split or a cursed portal (no scrap drop). */
   minion: boolean;
   /** Phantom: seconds of double speed left after a blast hit it (owner). */
   boostT: number;
   /** Splitter: time until it can kick a bomb again, and the kick animation timer (owner). */
   kickCd: number;
   kickT: number;
+  /** Phantom: seconds left of its straight-line rush at you after being hurt (owner). */
+  rushT: number;
   /** How it hunts you (owner: varied, randomised personalities). */
   ai: RobotAi;
   /** Seconds it keeps chasing after losing you; Infinity once you have damaged it (owner). */
@@ -129,6 +131,8 @@ export interface Pickup {
   id: number;
   /** upgrade: the level's hidden permanent upgrade (owner). */
   kind: 'gold' | 'special' | 'goldBig' | 'upgrade';
+  /** The void bots' reward: picking it up wins the level (owner). */
+  wins?: boolean;
   /** The hidden upgrade's type, chosen by the game layer when it is revealed (drawn as its icon). */
   upgrade?: BasicUpgrade;
   x: number;
@@ -322,7 +326,12 @@ export type GameEvent =
   | { e: 'brick'; x: number; y: number }
   | { e: 'reveal'; what: 'gold' | 'portal' | 'upgrade'; x: number; y: number }
   /** The cadet picked up the level's hidden upgrade (the game layer applies it to the save). */
-  | { e: 'upgrade'; x: number; y: number; upgrade?: BasicUpgrade }
+  | { e: 'upgrade'; x: number; y: number; upgrade?: BasicUpgrade; bonus?: boolean }
+  /** Cursed portal: about to break (warning), broken (void bots incoming), a void bot steps out, the reward drops. */
+  | { e: 'curseWarn'; x: number; y: number }
+  | { e: 'curseBreak'; x: number; y: number }
+  | { e: 'voidSpawn'; x: number; y: number }
+  | { e: 'curseReward'; x: number; y: number }
   | { e: 'gold'; amount: number; x: number; y: number }
   | { e: 'portalOpen'; x: number; y: number }
   | { e: 'robotHurt'; id: number; x: number; y: number; dmg: number }
@@ -355,6 +364,8 @@ export type GameEvent =
   | { e: 'bossEnrage' }
   | { e: 'bossDie'; x: number; y: number }
   | { e: 'bossShot' }
+  /** A boss starts charging a volley of projectiles. */
+  | { e: 'bossCharge' }
   | { e: 'special'; x: number; y: number }
   /** The cadet picked up the boss's special (the level still ends through the portal). */
   | { e: 'rewardTaken' }
@@ -365,6 +376,19 @@ export type GameEvent =
   | { e: 'knock'; power: number }
   | { e: 'oxygenLow' }
   | { e: 'summon'; x: number; y: number };
+
+export interface Curse {
+  hp: number;
+  maxHp: number;
+  /** Warned that it is about to give (owner: a hint that something bad will happen). */
+  warned: boolean;
+  broken: boolean;
+  /** Void bots still to come out, and the time to the next one. */
+  spawnLeft: number;
+  spawnT: number;
+  /** The reward has dropped. */
+  rewarded: boolean;
+}
 
 export interface World {
   info: LevelInfo;
@@ -416,6 +440,12 @@ export interface World {
   rewardTaken: boolean;
   /** The boss's special is already owned (a replay): it drops extra scraps instead (owner). Set by the game layer. */
   rewardOwned: boolean;
+  /**
+   * Easter egg (owner): about one level in ten (rolled at level start, not tied to the level) the portal has hit
+   * points. Blasting it to pieces unleashes 20 void bots, one a second; killing them all drops a rare permanent
+   * upgrade, and picking it up wins the level. null = an ordinary portal.
+   */
+  curse: Curse | null;
   startX: number;
   startY: number;
 }
