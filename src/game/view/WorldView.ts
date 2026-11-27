@@ -44,7 +44,7 @@ export class WorldView {
   private dyingRobots: RobotRig[] = [];
   private hpBars = new Map<number, Phaser.GameObjects.Graphics>();
   private projectiles = new Map<number, Img>();
-  private telegraphs = new Map<number, { imgs: Img[]; rock: Img | null }>();
+  private telegraphs = new Map<number, { imgs: Img[]; rock: Img | null; lit: boolean }>();
   private trains = new Map<number, Img[]>();
   private slimes = new Map<string, Img>();
   private puddles = new Map<string, Img>();
@@ -681,9 +681,14 @@ export class WorldView {
           v.rock.setVisible(fall > 0).setPosition(wx(c.x) + (1 - fall) * 260, wy(c.y) - (1 - fall) * 520).setScale(0.6 + fall * 0.6).setRotation(time * 4);
         }
       } else {
-        // Beam hold: bright white beam.
-        for (const i of v.imgs) i.setTint(0xffffff).setAlpha(0.85 + Math.random() * 0.15);
         if (v.rock) v.rock.setVisible(false);
+        if (t.style === 'beam') {
+          // Beam hold: the warning strip becomes a laser along the row/column, flickering.
+          if (!v.lit) this.lightBeam(t, v.imgs);
+          for (const i of v.imgs) i.setAlpha(0.8 + Math.random() * 0.2);
+        } else {
+          for (const i of v.imgs) i.setVisible(false);
+        }
       }
     }
     for (const [id, v] of this.telegraphs) {
@@ -694,7 +699,7 @@ export class WorldView {
     }
   }
 
-  private makeTelegraph(t: Telegraph): { imgs: Img[]; rock: Img | null } {
+  private makeTelegraph(t: Telegraph): { imgs: Img[]; rock: Img | null; lit: boolean } {
     const color = t.style === 'beam' ? 0xff3fa4 : t.style === 'crate' ? 0xffd23a : t.style === 'bubble' ? 0x7fffe0 : t.style === 'asteroid' || t.style === 'meteor' ? 0xff9a3c : t.style === 'dash' ? 0xff5050 : 0xff3a4a;
     const imgs: Img[] = [];
     const round = t.style === 'asteroid' || t.style === 'meteor';
@@ -705,9 +710,25 @@ export class WorldView {
       imgs.push(img);
     }
     const rock = round ? this.scene.add.image(0, 0, 'asteroid').setDepth(9200).setVisible(false) : null;
-    const v = { imgs, rock };
+    const v = { imgs, rock, lit: false };
     this.telegraphs.set(t.id, v);
     return v;
+  }
+
+  private lightBeam(t: Telegraph, imgs: Img[]): void {
+    const at = new Set(t.cells.map((c) => c.y * this.w.W + c.x));
+    t.cells.forEach((c, k) => {
+      // Beams can be 2 tiles thick: orient each cell along its longer run of beam cells.
+      const run = (dx: number, dy: number) => {
+        let n = 0;
+        for (let x = c.x + dx, y = c.y + dy; at.has(y * this.w.W + x); x += dx, y += dy) n++;
+        return n;
+      };
+      const horiz = run(-1, 0) + run(1, 0) >= run(0, -1) + run(0, 1);
+      imgs[k]!.setTexture('beam_red').setTint(0xffc0ec).setAngle(horiz ? 0 : 90).setScale(1.05, 1.5).setY(wy(c.y) - 14);
+    });
+    const v = this.telegraphs.get(t.id);
+    if (v) v.lit = true;
   }
 
   private syncTrains(time: number): void {

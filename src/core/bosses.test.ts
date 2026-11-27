@@ -1,0 +1,108 @@
+// Every boss, fought headlessly: it wakes, uses its moveset, hurts the player, stays in its arena, enrages at half
+// HP, dies, and the level can then be won (special pickup for bosses 1-13, portal for 14-15).
+import { describe, expect, it } from 'vitest';
+import { BOSS_DEFS, damageBoss } from './boss';
+import { breakBrick } from './bombs';
+import { damageRobot } from './combat';
+import { BOSSES } from './levels';
+import { defaultProgress, loadoutOf } from './progress';
+import { createLevel, step } from './sim';
+import { STEP, Tile } from './types';
+import type { World } from './world';
+
+function setup(level: number): World {
+  const w = createLevel(level, loadoutOf(defaultProgress()));
+  const b = w.boss!;
+  // Stand in the arena, a few tiles left of the boss, on a floor cell; tough enough to watch the whole moveset.
+  const y = 6;
+  let x = Math.max(b.minX, Math.round(b.x) - 5);
+  while (w.tiles[y * w.W + x] !== Tile.Floor && x > 1) x--;
+  w.player.x = x;
+  w.player.y = y;
+  w.player.maxHp = w.player.hp = 1e9;
+  return w;
+}
+
+function run(w: World, seconds: number, onStep?: () => void): { hurt: number; used: Set<string> } {
+  const used = new Set<string>();
+  let hurt = 0;
+  for (let t = 0; t < seconds; t += STEP) {
+    // Keep the arena "on screen" so AI stays awake.
+    w.viewX0 = Math.max(0, w.boss!.minX - 6);
+    w.viewX1 = w.W;
+    step(w);
+    for (const e of w.events) if (e.e === 'playerHurt') hurt++;
+    // Percent-of-max-HP hazards (asteroids) would still wear down a huge HP pool: keep the test cadet topped up.
+    w.player.hp = w.player.maxHp;
+    w.events.length = 0;
+    for (const [k, v] of Object.entries(w.boss!.cds)) if (v > 0) used.add(k);
+    onStep?.();
+    if (w.status !== 'play') break;
+  }
+  return { hurt, used };
+}
+
+describe('bosses', () => {
+  for (const [i, def] of BOSSES.entries()) {
+    const level = (i + 1) * 10;
+    it(`${level} ${def.name}: fights, enrages, dies, level completes`, () => {
+      const w = setup(level);
+      const b = w.boss!;
+      expect(b.kind).toBe(def.kind);
+      const start = { x: b.x, y: b.y };
+      let moved = 0;
+      let outOfArena = 0;
+      const watch = () => {
+        moved = Math.max(moved, Math.abs(b.x - start.x) + Math.abs(b.y - start.y));
+        if (!Number.isFinite(b.x) || !Number.isFinite(b.y) || !Number.isFinite(b.hp)) throw new Error(`NaN boss state at t=${w.time}`);
+        // Bosses may follow the player up to 6 tiles (8 while dashing) left of the arena; never off the map.
+        if (b.x < Math.max(1.5, b.minX - 8) - 0.01 || b.x > w.W - 2.5 + 0.01 || b.y < 1.5 - 0.01 || b.y > w.H - 2.5 + 0.01) outOfArena++;
+      };
+
+      // Phase 1.
+      const p1 = run(w, 60, watch);
+      expect(b.awake).toBe(true);
+      expect(moved, 'boss never moved').toBeGreaterThan(0.5);
+      expect(p1.hurt, 'boss never hurt the player').toBeGreaterThan(0);
+      const base = BOSS_DEFS[def.kind].attacks.map((a) => a.a);
+      const seen = base.filter((a) => [...p1.used].some((k) => k.startsWith(a)));
+      expect(seen.length, `phase-1 attacks used: ${[...p1.used].join(',')}`).toBeGreaterThanOrEqual(Math.min(2, base.length));
+
+      // Enrage at half HP (wait for a hittable moment: bosses phase / teleport).
+      // Damage through the real path, waiting out moments when the boss can't be hit (phasing, teleporting).
+      const hitTo = (hp: number) => {
+        for (let k = 0; k < 4000 && b.hp > hp; k++) {
+          if (!b.invulnerable && b.visible) damageBoss(w, b.hp - hp);
+          else run(w, STEP);
+        }
+      };
+      hitTo(Math.floor(b.maxHp / 2) - 1);
+      expect(b.enraged).toBe(true);
+      const p2 = run(w, 45, watch);
+      expect(p2.hurt).toBeGreaterThan(0);
+      expect(outOfArena, 'boss left its arena').toBe(0);
+
+      // Kill it.
+      hitTo(-1);
+      expect(b.dead).toBe(true);
+      if (def.reward) {
+        const pk = w.pickups.find((p) => p.kind === 'special');
+        expect(pk, 'special drop').toBeTruthy();
+        // Robots may still be alive: the special wins regardless (spec).
+        w.player.x = pk!.x;
+        w.player.y = pk!.y;
+      } else {
+        expect(w.pickups.some((p) => p.kind === 'goldBig')).toBe(true);
+        for (const r of w.robots) if (r.state !== 'dying') damageRobot(w, r, 1e9);
+        run(w, 2);
+        if (!w.portal.revealed) breakBrick(w, w.portal.x, w.portal.y);
+        run(w, 0.5);
+        expect(w.portal.open).toBe(true);
+        w.player.x = w.portal.x;
+        w.player.y = w.portal.y;
+      }
+      run(w, 4);
+      expect(w.status).toBe('won');
+    });
+  }
+});

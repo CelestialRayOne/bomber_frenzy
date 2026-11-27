@@ -103,7 +103,8 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 
 15 hovering bosses, each 2x2 tiles, each with its own look and moveset, built from a shared set of attacks: stomp
 shockwave, summon, aimed or spread shots, row/column beams, tile strikes, dash, teleport, phasing, boss bombs and
-heal. Each boss enrages at 50% HP. Bosses fly over walls and bricks within the arena on the right.
+heal. Each boss enrages at 50% HP. Bosses fly over walls and bricks within the arena on the right, and may
+follow the player up to 6 tiles into the maze (8 while dashing) so the arena edge is not a safe spot.
 
 | # | Level | Boss | Type | Drops |
 |---|---|---|---|---|
