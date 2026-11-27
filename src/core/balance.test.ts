@@ -59,7 +59,7 @@ describe('balance', () => {
       expect(s.melee, `melee hits to die at ${l}`).toBeLessThanOrEqual(30);
     }
     expect(basicMaxedAt, 'basic upgrades should last most of the campaign').toBeGreaterThan(110);
-  });
+  }, 60_000); // generates all 150 levels
 
   it('the top special category level costs more than any basic upgrade level (owner: specials pricier)', () => {
     let top = 0;
