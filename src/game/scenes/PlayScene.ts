@@ -1,0 +1,378 @@
+// The level: runs the simulation at a fixed step, draws it, plays sounds, and settles results.
+import Phaser from 'phaser';
+import { completionGold, deathPenalty, grantSpecial, loadoutOf } from '../../core/progress';
+import { createLevel, enemiesCleared, step } from '../../core/sim';
+import { LEVEL_COUNT, STEP } from '../../core/types';
+import type { GameEvent, World } from '../../core/world';
+import type { LoopHandle, SfxId } from '../../platform';
+import { registerTheme } from '../art/textures';
+import { T } from '../config';
+import { PlayerInput } from '../input';
+import { ctx } from '../services';
+import { WorldView, wx } from '../view/WorldView';
+import { HudScene } from './HudScene';
+
+export interface PlayData {
+  level: number;
+}
+
+export interface LevelResult {
+  won: boolean;
+  level: number;
+  gold: number;
+  bonus: number;
+  penalty: number;
+  cause: string;
+  reward: string | null;
+  kills: number;
+  time: number;
+  firstClear: boolean;
+}
+
+export class PlayScene extends Phaser.Scene {
+  static readonly KEY = 'Play';
+  world!: World;
+  view!: WorldView;
+  input2!: PlayerInput;
+  level = 1;
+  paused = false;
+  private acc = 0;
+  private camX = 0;
+  private settled = false;
+  private loops: LoopHandle[] = [];
+  private beamLoop: LoopHandle | null = null;
+  private fuseLoopT = 0;
+  hudHeight = 0;
+
+  constructor() {
+    super(PlayScene.KEY);
+  }
+
+  init(data: PlayData): void {
+    this.level = Phaser.Math.Clamp(Math.floor(data.level ?? 1), 1, LEVEL_COUNT);
+    this.paused = false;
+    this.acc = 0;
+    this.settled = false;
+    this.loops = [];
+    this.beamLoop = null;
+  }
+
+  create(): void {
+    const c = ctx();
+    const prog = c.progress;
+    this.world = createLevel(this.level, loadoutOf(prog));
+    registerTheme(this, this.world.info.type);
+    this.cameras.main.setBackgroundColor('#050814');
+    // Backdrop (parallax sky behind the arena).
+    const sky = this.add.tileSprite(0, 0, 4096, 2048, `sky_${this.world.info.type}`).setOrigin(0.5).setScrollFactor(0.15).setDepth(-100);
+    sky.setPosition(this.scale.width / 2, this.scale.height / 2);
+    this.view = new WorldView(this, this.world);
+    this.view.shakeEnabled = prog.settings.shake;
+    this.input2 = new PlayerInput(prog.settings.keys);
+    this.input2.onPause = () => this.togglePause();
+    this.layoutCamera();
+    this.camX = this.targetCamX(true);
+    this.applyCamera();
+    this.scale.on('resize', this.onResize, this);
+    this.events.once('shutdown', () => this.cleanup());
+
+    // Music and ambience.
+    const info = this.world.info;
+    c.music(info.boss ? 'musicBoss' : info.type === 'regular' ? 'musicLevel' : 'musicLevel2');
+    if (info.type === 'conveyor') this.loops.push(c.services.audio.loop('conveyor', 0.6));
+    if (info.type === 'water') this.loops.push(c.services.audio.loop('bubbles', 0.5));
+    if (info.type === 'laser') this.beamLoop = c.services.audio.loop('beamHum', 0);
+    if (this.beamLoop) this.loops.push(this.beamLoop);
+
+    c.inPlay = true;
+    c.services.platform.gameplayStart();
+    this.scene.launch(HudScene.KEY, { play: this });
+    this.scene.bringToTop(HudScene.KEY);
+  }
+
+  private onResize(): void {
+    this.layoutCamera();
+  }
+
+  layoutCamera(): void {
+    const cam = this.cameras.main;
+    const { width, height } = this.scale;
+    this.hudHeight = Math.round(Math.max(44, Math.min(72, height * 0.085)));
+    cam.setViewport(0, this.hudHeight, width, height - this.hudHeight);
+    cam.setZoom((height - this.hudHeight) / this.view.heightPx);
+  }
+
+  private viewWidth(): number {
+    const cam = this.cameras.main;
+    return cam.width / cam.zoom;
+  }
+
+  private targetCamX(snap = false): number {
+    const vw = this.viewWidth();
+    const wpx = this.view.widthPx;
+    if (wpx <= vw) return wpx / 2;
+    const px = this.view.playerPx().x;
+    void snap;
+    return Phaser.Math.Clamp(px, vw / 2, wpx - vw / 2);
+  }
+
+  private applyCamera(): void {
+    const cam = this.cameras.main;
+    cam.centerOn(this.camX, this.view.heightPx / 2);
+    const vw = this.viewWidth();
+    this.world.viewX0 = (this.camX - vw / 2) / T - 0.5;
+    this.world.viewX1 = (this.camX + vw / 2) / T - 0.5;
+  }
+
+  togglePause(force?: boolean): void {
+    if (this.settled) return;
+    const next = force ?? !this.paused;
+    if (next === this.paused) return;
+    this.paused = next;
+    this.input2.enabled = !next;
+    if (next) this.input2.clear();
+    (this.scene.get(HudScene.KEY) as HudScene | null)?.showPause(next);
+  }
+
+  /** Pause without the menu (intro cards). */
+  hold(on: boolean): void {
+    this.paused = on;
+    this.input2.enabled = !on;
+    if (on) this.input2.clear();
+  }
+
+  override update(_time: number, deltaMs: number): void {
+    const dt = Math.min(0.1, deltaMs / 1000);
+    if (!this.paused && !this.settled) {
+      this.acc += dt;
+      let steps = 0;
+      while (this.acc >= STEP && steps < 6) {
+        this.acc -= STEP;
+        steps++;
+        step(this.world, this.input2.consume());
+        for (const ev of this.world.events) this.onEvent(ev);
+        this.world.events.length = 0;
+        if (this.world.status !== 'play') break;
+      }
+      if (this.world.status !== 'play') this.settle();
+    }
+    this.view.update(this.paused ? 0 : dt);
+    this.camX += (this.targetCamX() - this.camX) * Math.min(1, dt * 7);
+    this.applyCamera();
+    this.ambient(dt);
+  }
+
+  private ambient(dt: number): void {
+    const w = this.world;
+    if (this.beamLoop) {
+      // Hum louder near beams.
+      const p = w.player;
+      let near = 0;
+      for (const b of w.hazards.beams) {
+        const d = b.y0 === b.y1 ? Math.abs(p.y - b.y0) + Math.max(0, Math.min(b.x0, b.x1) - p.x, p.x - Math.max(b.x0, b.x1)) : Math.abs(p.x - b.x0) + Math.max(0, Math.min(b.y0, b.y1) - p.y, p.y - Math.max(b.y0, b.y1));
+        near = Math.max(near, 1 - Math.min(1, d / 5));
+      }
+      this.beamLoop.setVolume(this.paused ? 0 : near);
+    }
+    this.fuseLoopT -= dt;
+  }
+
+  private sfx(id: SfxId, vol = 1, x?: number): void {
+    const pan = x === undefined ? undefined : Phaser.Math.Clamp((wx(x) - this.camX) / (this.viewWidth() / 2), -1, 1) * 0.6;
+    ctx().sfx(id, { vol, ...(pan === undefined ? {} : { pan }) });
+  }
+
+  private onEvent(ev: GameEvent): void {
+    this.view.handle(ev);
+    const hud = this.scene.get(HudScene.KEY) as HudScene | null;
+    hud?.onEvent(ev);
+    switch (ev.e) {
+      case 'bomb':
+        this.sfx('bombPlace', 1, ev.x);
+        if (this.fuseLoopT <= 0) {
+          this.sfx('fuse', 0.6, ev.x);
+          this.fuseLoopT = 0.6;
+        }
+        break;
+      case 'explode':
+        this.sfx(ev.golden || ev.size > 14 ? 'explodeBig' : 'explode', 1, ev.x);
+        break;
+      case 'brick':
+        this.sfx('brickBreak', 0.7, ev.x);
+        break;
+      case 'gold':
+        this.sfx('gold', 0.8, ev.x);
+        break;
+      case 'reveal':
+        if (ev.what === 'portal') this.sfx('portalReveal', 1, ev.x);
+        break;
+      case 'portalOpen':
+        this.sfx('portalOpen');
+        break;
+      case 'robotHurt':
+        this.sfx('robotHurt', 0.8, ev.x);
+        break;
+      case 'robotDie':
+        this.sfx('robotDeath', 0.9, ev.x);
+        break;
+      case 'robotAttack':
+        this.sfx('robotAttack', 0.8);
+        break;
+      case 'playerHurt':
+        this.sfx('playerHurt');
+        break;
+      case 'playerDie':
+        this.sfx('playerDeath');
+        ctx().music(null);
+        break;
+      case 'kick':
+        this.sfx('kick', 1, ev.x);
+        break;
+      case 'bump':
+        this.sfx('bombBump', 0.7, ev.x);
+        break;
+      case 'laserCharge':
+        this.sfx('laserCharge', 0.8);
+        break;
+      case 'laserFire':
+        this.sfx('laserFire');
+        break;
+      case 'rev':
+        this.sfx('chargerRev', 0.9);
+        break;
+      case 'phase':
+        this.sfx('phantomPhase', 0.5);
+        break;
+      case 'split':
+        this.sfx('splitterSplit', 1, ev.x);
+        break;
+      case 'remote':
+        this.sfx('remoteClick');
+        break;
+      case 'ghost':
+        this.sfx('wallPass', ev.on ? 1 : 0.6);
+        break;
+      case 'teleport':
+        this.sfx('teleport');
+        break;
+      case 'quantum':
+        if (ev.solid) this.sfx('quantum', 0.7);
+        break;
+      case 'asteroidWarn':
+        this.sfx('asteroidWarn', 0.6, ev.x);
+        break;
+      case 'impact':
+        if (ev.style === 'asteroid' || ev.style === 'meteor') this.sfx('asteroidImpact', 1, ev.x);
+        else if (ev.style === 'stomp') this.sfx('bossStomp');
+        else if (ev.style === 'beam') this.sfx('laserFire', 0.9);
+        else this.sfx('explode', 0.5, ev.x);
+        break;
+      case 'trainWarn':
+        this.sfx('trainWarn', 0.8);
+        break;
+      case 'trainGo':
+        this.sfx('trainPass');
+        break;
+      case 'toxic':
+        this.sfx('toxic', 0.6);
+        break;
+      case 'slime':
+        this.sfx('slime', 0.4);
+        break;
+      case 'oxygenLow':
+        this.sfx('oxygenAlarm', 0.8);
+        break;
+      case 'bossWake':
+      case 'bossEnrage':
+        this.sfx('bossRoar');
+        break;
+      case 'bossShot':
+        this.sfx('bossShot', 0.8);
+        break;
+      case 'bossDie':
+        this.sfx('bossDeath');
+        break;
+      case 'summon':
+        this.sfx('teleport', 0.5, ev.x);
+        break;
+      case 'special':
+        this.sfx('portalReveal');
+        break;
+      case 'win':
+        this.sfx(this.world.rewardTaken ? 'powerup' : 'levelWin');
+        ctx().music(null);
+        break;
+      case 'step':
+        this.sfx('footstep', 0.6);
+        break;
+      default:
+        break;
+    }
+  }
+
+  /** Bank gold, unlock, save; then the HUD shows the result card. */
+  private settle(): void {
+    if (this.settled) return;
+    this.settled = true;
+    const c = ctx();
+    const p = c.progress;
+    const w = this.world;
+    const won = w.status === 'won';
+    const firstClear = won && !p.cleared.includes(this.level);
+    let bonus = 0;
+    let penalty = 0;
+    let reward: string | null = null;
+    if (won) {
+      bonus = completionGold(this.level, firstClear);
+      p.gold += w.roundGold + bonus;
+      if (firstClear) p.cleared.push(this.level);
+      p.unlocked = Math.max(p.unlocked, Math.min(LEVEL_COUNT, this.level + 1));
+      if (w.info.reward && w.rewardTaken) {
+        const had = p.owned.includes(w.info.reward);
+        grantSpecial(p, w.info.reward);
+        if (!had) reward = w.info.reward;
+      }
+      if (this.level === LEVEL_COUNT || (w.info.boss && firstClear)) c.services.platform.happytime();
+    } else {
+      penalty = deathPenalty(p.gold);
+      p.gold -= penalty;
+      p.deaths++;
+    }
+    c.commit();
+    c.inPlay = false;
+    c.services.platform.gameplayStop();
+    const result: LevelResult = {
+      won, level: this.level, gold: w.roundGold, bonus, penalty, cause: w.player.deathCause, reward, kills: w.kills,
+      time: w.time, firstClear,
+    };
+    (this.scene.get(HudScene.KEY) as HudScene | null)?.showResult(result);
+  }
+
+  restart(level = this.level): void {
+    this.scene.stop(HudScene.KEY);
+    this.scene.restart({ level });
+  }
+
+  /** Debug: win now. */
+  debugWin(): void {
+    const w = this.world;
+    for (const r of w.robots) r.state = 'dying';
+    if (w.boss) w.boss.dead = true;
+    w.player.won = true;
+    w.player.wonT = 99;
+    w.rewardTaken = !!w.info.reward;
+    void enemiesCleared;
+  }
+
+  private cleanup(): void {
+    this.input2?.destroy();
+    for (const l of this.loops) l.stop();
+    this.loops = [];
+    this.scale.off('resize', this.onResize, this);
+    const c = ctx();
+    if (c.inPlay) {
+      c.inPlay = false;
+      c.services.platform.gameplayStop();
+    }
+  }
+}

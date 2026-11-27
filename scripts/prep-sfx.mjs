@@ -30,6 +30,10 @@ function block(name) {
 const SFX = block('SFX');
 const MUSIC = block('MUSIC');
 
+/** HTML entities left in titles by older harvests. */
+const unent = (s) => String(s ?? '').replace(/&#x([0-9a-f]+);/gi, (_, x) => String.fromCodePoint(parseInt(x, 16)))
+  .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+
 function wav(samples, rate) {
   const n = samples.length;
   const buf = Buffer.alloc(44 + n * 2);
@@ -134,7 +138,7 @@ for (const [id, cfg] of Object.entries(config)) {
     if (!fs.existsSync(f)) continue;
     const n = meta.length + 1;
     const NN = String(n).padStart(2, '0');
-    const base = { n, title: r.title, author: r.user, page: r.page, freesoundId: Number(r.id), license: 'CC0', tags: r.tags ?? [], origDuration: r.duration };
+    const base = { n, title: unent(r.title), author: r.user, page: r.page, freesoundId: Number(r.id), license: 'CC0', tags: r.tags ?? [], origDuration: r.duration };
     if (isMusic) {
       fs.copyFileSync(f, path.join(dir, `${NN}.mp3`));
       meta.push({ ...base, file: `${NN}.mp3`, duration: r.duration, bytes: fs.statSync(f).size });

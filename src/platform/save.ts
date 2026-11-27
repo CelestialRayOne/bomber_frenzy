@@ -1,0 +1,116 @@
+// Player progress behind the async SaveStore interface (localStorage for now; CrazyGames Data module later).
+// Every load goes through sanitizeProgress, so a corrupt or hand-edited save can never crash the game.
+import { defaultKeys, defaultProgress, SAVE_VERSION } from '../core/progress';
+import { BASIC, CATEGORY_MAX } from '../core/progress';
+import {
+  BASIC_UPGRADES, CATEGORIES, LEVEL_COUNT, type Progress, SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId,
+} from '../core/types';
+import { type KeyValue, safeLocalStorage } from './storage';
+
+export interface SaveStore {
+  load(): Promise<Progress>;
+  save(p: Progress): Promise<void>;
+  reset(): Promise<void>;
+}
+
+export const DEFAULT_SAVE_KEY = 'bomberfrenzy.progress';
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isInt = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+const isNum = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+
+export function sanitizeProgress(raw: unknown): Progress {
+  const out = defaultProgress();
+  if (!isRecord(raw) || raw.version !== SAVE_VERSION) return out;
+  if (isInt(raw.unlocked, 1, LEVEL_COUNT)) out.unlocked = raw.unlocked;
+  if (isInt(raw.gold, 0, 1e10)) out.gold = raw.gold;
+  if (isInt(raw.deaths, 0, 1e9)) out.deaths = raw.deaths;
+  if (isRecord(raw.basic)) for (const id of BASIC_UPGRADES) if (isInt(raw.basic[id], 0, BASIC[id].max)) out.basic[id] = raw.basic[id];
+  if (isRecord(raw.cat)) for (const c of CATEGORIES) if (isInt(raw.cat[c], 0, CATEGORY_MAX)) out.cat[c] = raw.cat[c];
+  if (Array.isArray(raw.owned)) out.owned = [...new Set(raw.owned.filter((s): s is SpecialId => (SPECIAL_IDS as string[]).includes(s as string)))];
+  if (isRecord(raw.equipped)) {
+    for (const c of CATEGORIES) {
+      const s = raw.equipped[c];
+      if (typeof s === 'string' && out.owned.includes(s as SpecialId) && SPECIAL_CATEGORY[s as SpecialId] === c) out.equipped[c] = s as SpecialId;
+    }
+  }
+  if (Array.isArray(raw.seen)) out.seen = [...new Set(raw.seen.filter((s): s is string => typeof s === 'string' && s.length < 40))].slice(0, 200);
+  if (Array.isArray(raw.cleared)) out.cleared = [...new Set(raw.cleared.filter((l): l is number => isInt(l, 1, LEVEL_COUNT)))].sort((a, b) => a - b);
+  if (isRecord(raw.settings)) {
+    const s = raw.settings;
+    if (isNum(s.sfx, 0, 1)) out.settings.sfx = s.sfx;
+    if (isNum(s.music, 0, 1)) out.settings.music = s.music;
+    if (isNum(s.stick, 0.6, 1.6)) out.settings.stick = s.stick;
+    if (typeof s.shake === 'boolean') out.settings.shake = s.shake;
+    if (isRecord(s.keys)) {
+      const keys = defaultKeys();
+      for (const action of Object.keys(keys)) {
+        const v = s.keys[action];
+        if (Array.isArray(v) && v.every((k) => typeof k === 'string' && k.length < 32) && v.length <= 3) keys[action] = v as string[];
+      }
+      out.settings.keys = keys;
+    }
+  }
+  return out;
+}
+
+export function parseProgress(json: string | null): Progress {
+  if (json === null) return defaultProgress();
+  try {
+    return sanitizeProgress(JSON.parse(json));
+  } catch {
+    return defaultProgress();
+  }
+}
+
+const clone = (p: Progress): Progress => sanitizeProgress(JSON.parse(JSON.stringify(p)));
+
+export function memorySaveStore(initial?: Progress): SaveStore {
+  let current = initial ? clone(initial) : defaultProgress();
+  return {
+    load: async () => clone(current),
+    save: async (p) => {
+      current = clone(p);
+    },
+    reset: async () => {
+      current = defaultProgress();
+    },
+  };
+}
+
+export function kvSaveStore(kv: KeyValue | null, key: string): SaveStore {
+  let mirror: Progress | null = null;
+  return {
+    async load() {
+      if (kv) {
+        try {
+          mirror = parseProgress(kv.getItem(key));
+        } catch {
+          // keep the mirror
+        }
+      }
+      return clone(mirror ?? defaultProgress());
+    },
+    async save(p) {
+      mirror = clone(p);
+      if (!kv) return;
+      try {
+        kv.setItem(key, JSON.stringify(mirror));
+      } catch {
+        // storage full or blocked: the mirror keeps the session going
+      }
+    },
+    async reset() {
+      mirror = defaultProgress();
+      try {
+        kv?.removeItem(key);
+      } catch {
+        // ignore
+      }
+    },
+  };
+}
+
+export function localStorageSaveStore(key = DEFAULT_SAVE_KEY, storage: KeyValue | null = safeLocalStorage()): SaveStore {
+  return kvSaveStore(storage, key);
+}

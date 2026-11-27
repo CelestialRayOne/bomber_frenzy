@@ -1,0 +1,417 @@
+// Bombs, flames, pickups, portal, hazards, projectiles and particles.
+import { T } from '../config';
+import { type C2D, type RGB, chamfer, ellipse, fillLine, glow, hex, lgrad, radial, rgba, rng, rr, shade, star } from './paint';
+
+const INK = 'rgba(6,8,22,0.95)';
+
+// ---- Bombs ----
+
+export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'cluster' | 'child' | 'boss'): void {
+  const w = T;
+  const cx = w / 2;
+  const cy = w * 0.56;
+  const r = kind === 'child' ? 22 : 31;
+  const body: RGB = kind === 'golden' ? hex('#ffc93c') : kind === 'remote' ? hex('#2b3a66') : kind === 'boss' ? hex('#5a1050') : hex('#1c2446');
+  const core: RGB = kind === 'golden' ? hex('#fff6c0') : kind === 'boss' ? hex('#ff3fa4') : kind === 'remote' ? hex('#ff4a5a') : hex('#3ee8ff');
+  // Shadow.
+  ctx.fillStyle = 'rgba(0,0,16,0.45)';
+  ellipse(ctx, cx, cy + r * 0.85, r * 0.95, r * 0.32);
+  ctx.fill();
+  if (kind === 'boss') {
+    // Spikes.
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a - 0.2) * r * 0.9, cy + Math.sin(a - 0.2) * r * 0.9);
+      ctx.lineTo(cx + Math.cos(a) * r * 1.35, cy + Math.sin(a) * r * 1.35);
+      ctx.lineTo(cx + Math.cos(a + 0.2) * r * 0.9, cy + Math.sin(a + 0.2) * r * 0.9);
+      ctx.closePath();
+      fillLine(ctx, '#c9a0d8', INK, 2.5);
+    }
+  }
+  // Sphere.
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  fillLine(ctx, radial(ctx, cx - r * 0.35, cy - r * 0.4, 2, r * 1.3, [[0, shade(body, 0.55)], [0.5, body], [1, shade(body, -0.6)]]), INK, 3.5);
+  // Energy band around the equator.
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.strokeStyle = rgba(core, 0.95);
+  ctx.lineWidth = kind === 'child' ? 4 : 6;
+  ctx.shadowColor = rgba(core);
+  ctx.shadowBlur = 10;
+  ellipse(ctx, cx, cy + r * 0.12, r * 1.02, r * 0.32);
+  ctx.stroke();
+  ctx.restore();
+  if (kind === 'cluster') {
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(cx + s * r * 0.7, cy + r * 0.55, r * 0.34, 0, Math.PI * 2);
+      fillLine(ctx, radial(ctx, cx + s * r * 0.7 - 3, cy + r * 0.45, 1, r * 0.4, [[0, hex('#ff9a5a')], [1, hex('#a0301a')]]), INK, 2.5);
+    }
+  }
+  if (kind === 'remote') {
+    // LED display panel (the frozen red timer text is drawn on top by the view).
+    rr(ctx, cx - 20, cy - 12, 40, 20, 4);
+    fillLine(ctx, '#0a0306', INK, 2.5);
+    // Antenna.
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx + r * 0.55, cy - r * 0.75);
+    ctx.lineTo(cx + r * 0.85, cy - r * 1.35);
+    ctx.stroke();
+    glow(ctx, cx + r * 0.85, cy - r * 1.38, 8, hex('#ff4a5a'), 0.9);
+  } else {
+    // Fuse cap with spark slot.
+    rr(ctx, cx - 9, cy - r - 8, 18, 12, 4);
+    fillLine(ctx, '#8f98b5', INK, 2.5);
+  }
+  // Highlight.
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ellipse(ctx, cx - r * 0.38, cy - r * 0.42, r * 0.28, r * 0.16, -0.6);
+  ctx.fill();
+}
+
+export function paintSpark(ctx: C2D): void {
+  const s = 32;
+  glow(ctx, s / 2, s / 2, s / 2, hex('#ffd23a'), 0.95);
+  ctx.fillStyle = '#ffffff';
+  star(ctx, s / 2, s / 2, 3, 10, 4, 0.3);
+  ctx.fill();
+}
+
+// ---- Flames: centre, arm, tip. colour sets: player (orange plasma), golden, boss (magenta) ----
+
+export type FlameColor = 'fire' | 'gold' | 'boss' | 'linger';
+const FLAME: Record<FlameColor, [RGB, RGB, RGB]> = {
+  fire: [hex('#ff4a1a'), hex('#ffb02e'), hex('#fff6d0')],
+  gold: [hex('#ffa31a'), hex('#ffe14a'), hex('#ffffff')],
+  boss: [hex('#a0109a'), hex('#ff3fa4'), hex('#ffd6f0')],
+  linger: [hex('#c0300a'), hex('#ff7a2a'), hex('#ffd08a')],
+};
+
+export function paintFlame(ctx: C2D, part: 'c' | 'arm' | 'tip', col: FlameColor, frame: number): void {
+  const [outer, mid, core] = FLAME[col];
+  const w = T;
+  const r = rng(50 + frame * 13 + part.length);
+  const wob = () => (r() - 0.5) * 6;
+  ctx.save();
+  if (part === 'c') {
+    for (const [c, s, a] of [[outer, 46, 0.9], [mid, 37, 0.95], [core, 22, 1]] as const) {
+      ctx.fillStyle = radial(ctx, w / 2, w / 2, 0, s, [[0, c, a], [0.8, c, a * 0.9], [1, c, 0]]);
+      ctx.beginPath();
+      for (let k = 0; k < 12; k++) {
+        const ang = (k / 12) * Math.PI * 2;
+        const rad = s * (k % 2 ? 0.82 : 1) + wob();
+        ctx.lineTo(w / 2 + Math.cos(ang) * rad, w / 2 + Math.sin(ang) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else {
+    // Horizontal band; tip is rounded on the right.
+    const tip = part === 'tip';
+    for (const [c, hh, a] of [[outer, 30, 0.9], [mid, 22, 0.95], [core, 11, 1]] as const) {
+      ctx.fillStyle = lgrad(ctx, 0, w / 2 - hh, 0, w / 2 + hh, [[0, c, 0], [0.25, c, a], [0.75, c, a], [1, c, 0]]);
+      ctx.beginPath();
+      ctx.moveTo(0, w / 2 - hh + wob());
+      for (let x = 12; x <= (tip ? w * 0.62 : w); x += 12) ctx.lineTo(x, w / 2 - hh + wob());
+      if (tip) ctx.quadraticCurveTo(w * 0.95, w / 2 + wob(), w * 0.62, w / 2 + hh + wob());
+      for (let x = tip ? w * 0.62 : w; x >= 0; x -= 12) ctx.lineTo(x, w / 2 + hh + wob());
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+export function paintPuff(ctx: C2D, c: RGB): void {
+  const s = 64;
+  ctx.fillStyle = radial(ctx, s / 2, s / 2, 0, s / 2, [[0, c, 0.8], [0.6, c, 0.45], [1, c, 0]]);
+  ctx.beginPath();
+  ctx.arc(s / 2, s / 2, s / 2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+export function paintDot(ctx: C2D, c: RGB, s: number): void {
+  glow(ctx, s / 2, s / 2, s / 2, c, 1);
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.beginPath();
+  ctx.arc(s / 2, s / 2, s * 0.18, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// ---- Pickups ----
+
+export function paintCoin(ctx: C2D, big: boolean): void {
+  const w = T;
+  const cx = w / 2;
+  const cy = w / 2;
+  const n = big ? 5 : 3;
+  ctx.fillStyle = 'rgba(0,0,16,0.4)';
+  ellipse(ctx, cx, cy + 24, big ? 30 : 20, 7);
+  ctx.fill();
+  const spots = big ? [[-16, 8], [16, 8], [0, 12], [-8, -4], [8, -6]] : [[-8, 8], [9, 6], [0, -4]];
+  for (let k = 0; k < n; k++) {
+    const [dx, dy] = spots[k] as [number, number];
+    const x = cx + dx;
+    const y = cy + dy;
+    ellipse(ctx, x, y + 3, 15, 9);
+    fillLine(ctx, '#b8700a', INK, 2.5);
+    ellipse(ctx, x, y, 15, 9);
+    fillLine(ctx, radial(ctx, x - 4, y - 3, 1, 16, [[0, hex('#fff6c0')], [0.5, hex('#ffc93c')], [1, hex('#d88a10')]]), INK, 2.5);
+    ctx.strokeStyle = 'rgba(160,90,10,0.8)';
+    ctx.lineWidth = 2;
+    ellipse(ctx, x, y, 9, 5);
+    ctx.stroke();
+  }
+  glow(ctx, cx, cy, 38, hex('#ffd23a'), 0.25);
+}
+
+export function paintSpecialOrb(ctx: C2D): void {
+  const w = T * 1.2;
+  const c = w / 2;
+  glow(ctx, c, c, c, hex('#ff3fa4'), 0.6);
+  glow(ctx, c, c, c * 0.7, hex('#3ee8ff'), 0.6);
+  ctx.beginPath();
+  ctx.arc(c, c, 32, 0, Math.PI * 2);
+  fillLine(ctx, radial(ctx, c - 10, c - 12, 2, 40, [[0, hex('#ffffff')], [0.5, hex('#c0f6ff')], [1, hex('#4a3aa0')]]), INK, 3);
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.lineWidth = 3;
+  ellipse(ctx, c, c, 44, 14, 0.4);
+  ctx.stroke();
+}
+
+// ---- Portal ----
+
+export function paintPortal(ctx: C2D, open: boolean): void {
+  const w = T;
+  const c = w / 2;
+  ellipse(ctx, c, c + 4, 42, 36);
+  fillLine(ctx, '#2a3150', INK, 3);
+  ellipse(ctx, c, c, 40, 34);
+  fillLine(ctx, lgrad(ctx, 0, 0, 0, w, [[0, hex('#8f98b5')], [1, hex('#3d4560')]]), INK, 3);
+  ellipse(ctx, c, c, 31, 26);
+  if (open) {
+    fillLine(ctx, radial(ctx, c, c, 2, 32, [[0, hex('#ffffff')], [0.35, hex('#7ff6ff')], [0.75, hex('#3a5aff')], [1, hex('#160a4a')]]), INK, 3);
+  } else {
+    fillLine(ctx, radial(ctx, c, c, 2, 32, [[0, hex('#5a2030')], [1, hex('#16080e')]]), INK, 3);
+    // Lock bars.
+    ctx.strokeStyle = '#ff4a5a';
+    ctx.lineWidth = 4;
+    for (const dx of [-12, 0, 12]) {
+      ctx.beginPath();
+      ctx.moveTo(c + dx, c - 22);
+      ctx.lineTo(c + dx, c + 22);
+      ctx.stroke();
+    }
+  }
+  // Chevron lights around the rim.
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const x = c + Math.cos(a) * 36;
+    const y = c + Math.sin(a) * 30;
+    ctx.fillStyle = open ? '#7ff6ff' : '#ff4a5a';
+    ctx.beginPath();
+    ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+export function paintSwirl(ctx: C2D): void {
+  const w = T;
+  const c = w / 2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.lineWidth = 3;
+  for (let k = 0; k < 3; k++) {
+    ctx.beginPath();
+    for (let t = 0; t < 1; t += 0.02) {
+      const a = t * Math.PI * 3 + (k * Math.PI * 2) / 3;
+      const r = 4 + t * 26;
+      ctx.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r * 0.85);
+    }
+    ctx.stroke();
+  }
+}
+
+// ---- Hazards ----
+
+/** Telegraph tile: rounded red warning plate (tinted per style in the view). */
+export function paintWarn(ctx: C2D): void {
+  const w = T;
+  rr(ctx, 6, 6, w - 12, w - 12, 14);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.font = 'bold 46px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('!', w / 2, w / 2 + 2);
+}
+
+export function paintTarget(ctx: C2D): void {
+  const w = T;
+  const c = w / 2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = 5;
+  ellipse(ctx, c, c, 40, 34);
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  ellipse(ctx, c, c, 24, 20);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ellipse(ctx, c, c, 40, 34);
+  ctx.fill();
+}
+
+export function paintAsteroid(ctx: C2D): void {
+  const w = T;
+  const c = w / 2;
+  // Fiery trail.
+  ctx.fillStyle = lgrad(ctx, c, c, c + 50, c - 60, [[0, hex('#ff8a3a'), 0.9], [1, hex('#ffd23a'), 0]]);
+  ctx.beginPath();
+  ctx.moveTo(c - 18, c - 6);
+  ctx.lineTo(c + 46, c - 46);
+  ctx.lineTo(c + 10, c + 16);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  const pts = 10;
+  for (let i = 0; i < pts; i++) {
+    const a = (i / pts) * Math.PI * 2;
+    const r = i % 2 ? 19 : 23;
+    ctx.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
+  }
+  ctx.closePath();
+  fillLine(ctx, radial(ctx, c - 6, c - 6, 2, 26, [[0, hex('#ffd2a0')], [0.4, hex('#8a6a8a')], [1, hex('#2a2030')]]), INK, 3);
+}
+
+export function paintBeamSeg(ctx: C2D, c: RGB): void {
+  const w = T;
+  ctx.fillStyle = lgrad(ctx, 0, w / 2 - 16, 0, w / 2 + 16, [[0, c, 0], [0.3, c, 0.55], [0.5, [255, 255, 255], 1], [0.7, c, 0.55], [1, c, 0]]);
+  ctx.fillRect(0, w / 2 - 16, w, 32);
+}
+
+export function paintProjectile(ctx: C2D, style: 'bolt' | 'orb' | 'shard' | 'goo' | 'spark'): void {
+  const s = 48;
+  const c = s / 2;
+  const col = style === 'bolt' ? hex('#ff4a5a') : style === 'orb' ? hex('#c74bff') : style === 'shard' ? hex('#7ff6ff') : style === 'goo' ? hex('#9bff4a') : hex('#ffb02e');
+  glow(ctx, c, c, c, col, 0.8);
+  if (style === 'shard') {
+    ctx.beginPath();
+    ctx.moveTo(c, c - 14);
+    ctx.lineTo(c + 7, c);
+    ctx.lineTo(c, c + 14);
+    ctx.lineTo(c - 7, c);
+    ctx.closePath();
+    fillLine(ctx, '#ffffff', INK, 2);
+  } else {
+    ctx.beginPath();
+    ctx.arc(c, c, style === 'orb' ? 11 : 8, 0, Math.PI * 2);
+    fillLine(ctx, radial(ctx, c - 2, c - 2, 1, 12, [[0, hex('#ffffff')], [1, col]]), INK, 2);
+  }
+}
+
+export function paintSlime(ctx: C2D): void {
+  const w = T;
+  const r = rng(9);
+  ctx.fillStyle = 'rgba(255,225,60,0.75)';
+  for (let k = 0; k < 4; k++) {
+    rr(ctx, 14 + r() * 20, 30 + k * 10, 30 + r() * 30, 7, 3.5);
+    ctx.fill();
+  }
+}
+
+export function paintPuddle(ctx: C2D): void {
+  const s = T;
+  ctx.fillStyle = radial(ctx, s / 2, s / 2, 4, s / 2, [[0, hex('#d2ff8a'), 0.9], [0.7, hex('#6ad21a'), 0.75], [1, hex('#3a8a10'), 0]]);
+  ellipse(ctx, s / 2, s / 2, s * 0.46, s * 0.4);
+  ctx.fill();
+}
+
+export function paintBubble(ctx: C2D): void {
+  const s = 24;
+  ctx.strokeStyle = 'rgba(220,255,255,0.85)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(s / 2, s / 2, s / 2 - 2, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  ctx.beginPath();
+  ctx.arc(s / 2 - 3, s / 2 - 3, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+export function paintCaustics(ctx: C2D, w: number, h: number): void {
+  const r = rng(4);
+  ctx.strokeStyle = 'rgba(160,255,240,0.16)';
+  ctx.lineWidth = 3;
+  for (let k = 0; k < 26; k++) {
+    ctx.beginPath();
+    const x = r() * w;
+    const y = r() * h;
+    ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x + 30, y - 20, x + 50, y + 25, x + 80, y);
+    ctx.stroke();
+  }
+}
+
+export function paintTrainCar(ctx: C2D, head: boolean): void {
+  const w = T;
+  const h = T + 30;
+  const y0 = 10;
+  rr(ctx, 2, y0, w - 4, h - y0 - 6, head ? 20 : 8);
+  fillLine(ctx, lgrad(ctx, 0, y0, 0, h, [[0, hex('#ff6a5a')], [0.5, hex('#d8243a')], [1, hex('#6a0a18')]]), INK, 3.5);
+  // Roof.
+  rr(ctx, 8, y0 + 4, w - 16, 26, 8);
+  fillLine(ctx, lgrad(ctx, 0, y0, 0, y0 + 30, [[0, hex('#eef4ff')], [1, hex('#8f98b5')]]), INK, 2.5);
+  // Windows.
+  for (let k = 0; k < 2; k++) {
+    rr(ctx, 12 + k * 38, y0 + 40, 30, 22, 5);
+    fillLine(ctx, lgrad(ctx, 0, y0 + 40, 0, y0 + 62, [[0, hex('#bff6ff')], [1, hex('#2a6aa0')]]), INK, 2.5);
+  }
+  ctx.fillStyle = '#ffe14a';
+  ctx.fillRect(6, h - 30, w - 12, 6);
+  if (head) {
+    glow(ctx, 10, h - 40, 26, hex('#fff2a0'), 0.9);
+    ctx.fillStyle = '#fff6c0';
+    ctx.beginPath();
+    ctx.arc(10, h - 40, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const x of [20, w - 20]) {
+    ctx.beginPath();
+    ctx.arc(x, h - 8, 7, 0, Math.PI * 2);
+    fillLine(ctx, '#3d4560', INK, 2.5);
+  }
+}
+
+/** Generic debris chip (robot parts use their own textures). */
+export function paintChip(ctx: C2D, c: RGB): void {
+  const s = 18;
+  chamfer(ctx, 2, 2, s - 4, s - 6, 4);
+  fillLine(ctx, lgrad(ctx, 0, 0, s, s, [[0, shade(c, 0.3)], [1, shade(c, -0.4)]]), INK, 2);
+}
+
+export function paintRing(ctx: C2D): void {
+  const s = 128;
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.arc(s / 2, s / 2, s / 2 - 6, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+export function paintShock(ctx: C2D): void {
+  const s = 128;
+  ctx.fillStyle = radial(ctx, s / 2, s / 2, 0, s / 2, [[0, [255, 255, 255], 0], [0.7, [255, 255, 255], 0.1], [0.9, [255, 255, 255], 0.7], [1, [255, 255, 255], 0]]);
+  ctx.beginPath();
+  ctx.arc(s / 2, s / 2, s / 2, 0, Math.PI * 2);
+  ctx.fill();
+}

@@ -1,0 +1,366 @@
+// Robot rig parts. One silhouette and colour per kind (owner: unique distinct colours).
+import type { RobotKind } from '../../core/types';
+import type { PartSpec } from './cadet';
+import { type C2D, type RGB, chamfer, ellipse, fillLine, glow, hex, lgrad, radial, rgba, rr, shade } from './paint';
+
+const INK = 'rgba(8,8,20,0.95)';
+const LW = 3;
+
+export const ROBOT_COLORS: Readonly<Record<RobotKind, RGB>> = {
+  walker: hex('#ffd23a'),
+  laser: hex('#ff3d4f'),
+  hunter: hex('#3dff7a'),
+  charger: hex('#ff8a1f'),
+  phantom: hex('#b46bff'),
+  splitter: hex('#ff5fc0'),
+  mini: hex('#ff8fd4'),
+};
+
+const DARK: RGB = hex('#2a2f45');
+const STEEL: RGB = hex('#b9c3d8');
+
+function plate(ctx: C2D, x: number, y: number, w: number, h: number, c: RGB, r = 8): void {
+  rr(ctx, x, y, w, h, r);
+  fillLine(ctx, lgrad(ctx, 0, y, 0, y + h, [[0, shade(c, 0.35)], [0.5, c], [1, shade(c, -0.35)]]), INK, LW);
+}
+
+function eye(ctx: C2D, x: number, y: number, r: number, iris: RGB): void {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  fillLine(ctx, '#0b0f22', INK, LW);
+  glow(ctx, x, y, r * 1.8, iris, 0.55);
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.62, 0, Math.PI * 2);
+  ctx.fillStyle = radial(ctx, x - r * 0.2, y - r * 0.2, 0, r * 0.7, [[0, shade(iris, 0.7)], [1, iris]]);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.beginPath();
+  ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+const CYAN: RGB = hex('#7ff6ff');
+const REDEYE: RGB = hex('#ff3040');
+
+export function robotParts(kind: RobotKind): PartSpec[] {
+  const c = ROBOT_COLORS[kind];
+  const out: PartSpec[] = [];
+  const add = (key: string, w: number, h: number, ox: number, oy: number, paint: PartSpec['paint']) =>
+    out.push({ key: `r_${kind}_${key}`, w, h, ox, oy, paint });
+  const leg = (dark: boolean) => (ctx: C2D, w: number, h: number) => {
+    const k = dark ? -0.3 : 0;
+    rr(ctx, w / 2 - 5, 0, 10, h - 8, 4);
+    fillLine(ctx, rgba(shade(DARK, 0.3 + k)), INK, LW);
+    rr(ctx, 1, h - 11, w - 2, 10, 4);
+    fillLine(ctx, lgrad(ctx, 0, h - 11, 0, h, [[0, shade(c, 0.2 + k)], [1, shade(c, -0.4 + k)]]), INK, LW);
+  };
+
+  switch (kind) {
+    case 'walker': {
+      // Boxy one-eyed bot with antenna and pincer arms.
+      const body = (f: 'front' | 'back' | 'side') => (ctx: C2D, w: number, h: number) => {
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(w / 2, 14);
+        ctx.lineTo(w / 2 + (f === 'side' ? -6 : 0), 2);
+        ctx.stroke();
+        glow(ctx, w / 2 + (f === 'side' ? -6 : 0), 4, 9, [255, 80, 60], 0.8);
+        ctx.fillStyle = '#ff5a3c';
+        ctx.beginPath();
+        ctx.arc(w / 2 + (f === 'side' ? -6 : 0), 4, 4, 0, Math.PI * 2);
+        fillLine(ctx, '#ff5a3c', INK, 2);
+        const bw = f === 'side' ? w - 22 : w - 8;
+        plate(ctx, (w - bw) / 2, 12, bw, h - 16, c, 12);
+        // Face screen.
+        if (f !== 'back') {
+          const fx = f === 'side' ? w * 0.6 : w / 2;
+          rr(ctx, fx - (f === 'side' ? 12 : 20), 22, f === 'side' ? 20 : 40, 28, 8);
+          fillLine(ctx, '#1a1f38', INK, 2.5);
+          eye(ctx, fx + (f === 'side' ? 2 : 0), 36, 10, CYAN);
+          // Vents.
+          for (let k = 0; k < 3; k++) {
+            ctx.fillStyle = rgba(shade(c, -0.45));
+            rr(ctx, w / 2 - 16 + (f === 'side' ? 6 : 0), 56 + k * 5, f === 'side' ? 20 : 32, 2.5, 1);
+            ctx.fill();
+          }
+        } else {
+          rr(ctx, w / 2 - 14, 26, 28, 22, 5);
+          fillLine(ctx, rgba(shade(c, -0.2)), INK, 2);
+          for (let k = 0; k < 3; k++) {
+            ctx.fillStyle = rgba(shade(c, -0.5));
+            ctx.fillRect(w / 2 - 10, 30 + k * 6, 20, 2.5);
+          }
+        }
+        ctx.fillStyle = 'rgba(255,255,255,0.3)';
+        rr(ctx, (w - bw) / 2 + 5, 16, bw * 0.35, 6, 3);
+        ctx.fill();
+      };
+      add('body_front', 62, 76, 0.5, 1, body('front'));
+      add('body_back', 62, 76, 0.5, 1, body('back'));
+      add('body_side', 62, 76, 0.5, 1, body('side'));
+      add('leg', 18, 24, 0.5, 0.05, leg(false));
+      add('leg_dark', 18, 24, 0.5, 0.05, leg(true));
+      add('arm', 16, 30, 0.5, 0.1, (ctx, w, h) => {
+        rr(ctx, w / 2 - 4, 0, 8, h - 10, 3);
+        fillLine(ctx, rgba(STEEL), INK, 2.5);
+        // Pincer.
+        ctx.beginPath();
+        ctx.moveTo(2, h - 12);
+        ctx.lineTo(w / 2, h - 2);
+        ctx.lineTo(w - 2, h - 12);
+        ctx.lineTo(w - 5, h - 14);
+        ctx.lineTo(w / 2, h - 8);
+        ctx.lineTo(5, h - 14);
+        ctx.closePath();
+        fillLine(ctx, rgba(shade(c, -0.1)), INK, 2.5);
+      });
+      break;
+    }
+    case 'laser': {
+      // Tracked base with a lens turret.
+      const base = (f: 'front' | 'side') => (ctx: C2D, w: number, h: number) => {
+        if (f === 'side') {
+          rr(ctx, 2, 6, w - 4, h - 8, 12);
+          fillLine(ctx, rgba(DARK), INK, LW);
+          for (let k = 0; k < 4; k++) {
+            ctx.beginPath();
+            ctx.arc(12 + k * ((w - 24) / 3), h / 2 + 3, 6, 0, Math.PI * 2);
+            fillLine(ctx, rgba(STEEL), INK, 2);
+          }
+        } else {
+          for (const s of [0, w - 16]) {
+            rr(ctx, s, 4, 16, h - 6, 6);
+            fillLine(ctx, rgba(DARK), INK, LW);
+            for (let k = 0; k < 3; k++) ctx.fillRect(s + 3, 9 + k * 7, 10, 2.5);
+          }
+          plate(ctx, 12, 0, w - 24, h - 8, shade(c, -0.25), 6);
+        }
+      };
+      add('base_front', 66, 26, 0.5, 1, base('front'));
+      add('base_side', 66, 26, 0.5, 1, base('side'));
+      const turret = (f: 'front' | 'back' | 'side') => (ctx: C2D, w: number, h: number) => {
+        ctx.beginPath();
+        ellipse(ctx, w / 2, h * 0.58, w * 0.42, h * 0.36);
+        fillLine(ctx, radial(ctx, w * 0.38, h * 0.4, 2, w * 0.6, [[0, shade(c, 0.45)], [0.6, c], [1, shade(c, -0.4)]]), INK, LW);
+        // Fins.
+        for (const s of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(w / 2 + s * w * 0.34, h * 0.36);
+          ctx.lineTo(w / 2 + s * w * 0.48, h * 0.12);
+          ctx.lineTo(w / 2 + s * w * 0.42, h * 0.48);
+          ctx.closePath();
+          fillLine(ctx, rgba(shade(c, -0.2)), INK, 2.5);
+        }
+        if (f === 'back') {
+          ctx.fillStyle = rgba(shade(c, -0.5));
+          for (let k = 0; k < 3; k++) ctx.fillRect(w / 2 - 12, h * 0.5 + k * 6, 24, 3);
+          return;
+        }
+        const lx = f === 'side' ? w * 0.72 : w / 2;
+        // Barrel + lens.
+        if (f === 'side') {
+          rr(ctx, lx - 6, h * 0.5, 24, 12, 4);
+          fillLine(ctx, rgba(STEEL), INK, 2.5);
+        }
+        ctx.beginPath();
+        ctx.arc(lx, h * 0.6, 13, 0, Math.PI * 2);
+        fillLine(ctx, rgba(STEEL), INK, LW);
+        eye(ctx, lx, h * 0.6, 9, [255, 70, 90]);
+      };
+      add('turret_front', 70, 56, 0.5, 0.95, turret('front'));
+      add('turret_back', 70, 56, 0.5, 0.95, turret('back'));
+      add('turret_side', 70, 56, 0.5, 0.95, turret('side'));
+      add('charge', 48, 48, 0.5, 0.5, (ctx, w, h) => {
+        glow(ctx, w / 2, h / 2, w / 2, [255, 60, 80], 0.9);
+        glow(ctx, w / 2, h / 2, w / 4, [255, 230, 230], 0.9);
+      });
+      break;
+    }
+    case 'hunter': {
+      // Low insectoid with four legs and twin eyes.
+      const body = (f: 'front' | 'back' | 'side') => (ctx: C2D, w: number, h: number) => {
+        const bw = f === 'side' ? w - 6 : w - 10;
+        ellipse(ctx, w / 2, h * 0.55, bw / 2, h * 0.38);
+        fillLine(ctx, radial(ctx, w * 0.4, h * 0.35, 2, w * 0.6, [[0, shade(c, 0.45)], [0.6, c], [1, shade(c, -0.45)]]), INK, LW);
+        // Carapace split.
+        ctx.strokeStyle = rgba(shade(c, -0.5));
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        if (f === 'side') {
+          ctx.moveTo(10, h * 0.45);
+          ctx.quadraticCurveTo(w / 2, h * 0.2, w - 10, h * 0.45);
+        } else {
+          ctx.moveTo(w / 2, h * 0.2);
+          ctx.lineTo(w / 2, h * 0.88);
+        }
+        ctx.stroke();
+        if (f === 'back') return;
+        const ex = f === 'side' ? w * 0.76 : w / 2;
+        rr(ctx, ex - (f === 'side' ? 12 : 22), h * 0.5, f === 'side' ? 20 : 44, 18, 8);
+        fillLine(ctx, '#10182a', INK, 2.5);
+        if (f === 'side') eye(ctx, ex, h * 0.5 + 9, 6, CYAN);
+        else for (const s of [-1, 1]) eye(ctx, ex + s * 11, h * 0.5 + 9, 6, CYAN);
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ellipse(ctx, w * 0.35, h * 0.32, 10, 5, -0.4);
+        ctx.fill();
+      };
+      add('body_front', 72, 54, 0.5, 0.85, body('front'));
+      add('body_back', 72, 54, 0.5, 0.85, body('back'));
+      add('body_side', 72, 54, 0.5, 0.85, body('side'));
+      add('eyes_red', 72, 54, 0.5, 0.85, (ctx, w, h) => {
+        for (const s of [-1, 1]) eye(ctx, w / 2 + s * 11, h * 0.5 + 9, 6, REDEYE);
+      });
+      add('leg', 14, 28, 0.5, 0.1, (ctx, w, h) => {
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(w / 2, 3);
+        ctx.lineTo(w / 2, h - 4);
+        ctx.stroke();
+        ctx.strokeStyle = rgba(shade(c, -0.25));
+        ctx.lineWidth = 4.5;
+        ctx.stroke();
+      });
+      break;
+    }
+    case 'charger': {
+      // Heavy bull on treads with a ram plate and horns.
+      const body = (f: 'front' | 'back' | 'side') => (ctx: C2D, w: number, h: number) => {
+        // Treads.
+        if (f === 'side') {
+          rr(ctx, 4, h - 22, w - 8, 20, 10);
+          fillLine(ctx, rgba(DARK), INK, LW);
+          for (let k = 0; k < 4; k++) {
+            ctx.beginPath();
+            ctx.arc(14 + k * ((w - 28) / 3), h - 12, 5, 0, Math.PI * 2);
+            fillLine(ctx, rgba(STEEL), INK, 2);
+          }
+        } else {
+          for (const s of [2, w - 18]) {
+            rr(ctx, s, h - 26, 16, 24, 6);
+            fillLine(ctx, rgba(DARK), INK, LW);
+          }
+        }
+        chamfer(ctx, f === 'side' ? 8 : 10, 14, f === 'side' ? w - 16 : w - 20, h - 36, 12);
+        fillLine(ctx, lgrad(ctx, 0, 14, 0, h - 22, [[0, shade(c, 0.35)], [0.5, c], [1, shade(c, -0.4)]]), INK, LW);
+        // Horns.
+        for (const s of f === 'side' ? [1] : [-1, 1]) {
+          const hx = f === 'side' ? w - 16 : w / 2 + s * 20;
+          ctx.beginPath();
+          ctx.moveTo(hx - 6 * s, 18);
+          ctx.quadraticCurveTo(hx + 10 * s, 12, hx + 12 * s, 0);
+          ctx.quadraticCurveTo(hx + 4 * s, 12, hx + 6 * s, 24);
+          ctx.closePath();
+          fillLine(ctx, rgba(shade(STEEL, 0.3)), INK, 2.5);
+        }
+        if (f === 'back') {
+          // Exhausts.
+          for (const s of [-1, 1]) {
+            rr(ctx, w / 2 + s * 12 - 5, 18, 10, 16, 3);
+            fillLine(ctx, rgba(STEEL), INK, 2.5);
+          }
+          return;
+        }
+        // Ram plate + visor slit.
+        const fx = f === 'side' ? w - 18 : w / 2;
+        rr(ctx, fx - (f === 'side' ? 8 : 22), 26, f === 'side' ? 14 : 44, 14, 4);
+        fillLine(ctx, '#151a2c', INK, 2.5);
+        ctx.fillStyle = '#ffe14a';
+        glow(ctx, fx, 33, 16, [255, 220, 60], 0.5);
+        rr(ctx, fx - (f === 'side' ? 5 : 16), 31, f === 'side' ? 8 : 32, 4, 2);
+        ctx.fill();
+        ctx.fillStyle = rgba(shade(c, -0.45));
+        for (let k = 0; k < 3; k++) ctx.fillRect(fx - (f === 'side' ? 4 : 14) + k * (f === 'side' ? 4 : 11), 44, 6, 3);
+      };
+      add('body_front', 78, 70, 0.5, 1, body('front'));
+      add('body_back', 78, 70, 0.5, 1, body('back'));
+      add('body_side', 84, 70, 0.5, 1, body('side'));
+      add('flame', 26, 26, 0.5, 0.5, (ctx, w, h) => {
+        glow(ctx, w / 2, h / 2, w / 2, [255, 150, 40], 0.9);
+        glow(ctx, w / 2, h / 2, w / 4, [255, 255, 200], 0.9);
+      });
+      break;
+    }
+    case 'phantom': {
+      // Floating dome drone with tendrils; translucent in the view.
+      const dome = (f: 'front' | 'back' | 'side') => (ctx: C2D, w: number, h: number) => {
+        ctx.beginPath();
+        ctx.moveTo(6, h * 0.7);
+        ctx.quadraticCurveTo(6, 4, w / 2, 4);
+        ctx.quadraticCurveTo(w - 6, 4, w - 6, h * 0.7);
+        ctx.quadraticCurveTo(w * 0.75, h * 0.9, w / 2, h * 0.78);
+        ctx.quadraticCurveTo(w * 0.25, h * 0.9, 6, h * 0.7);
+        ctx.closePath();
+        fillLine(ctx, radial(ctx, w * 0.4, h * 0.3, 2, w * 0.7, [[0, shade(c, 0.55)], [0.6, c], [1, shade(c, -0.45)]]), INK, LW);
+        ctx.fillStyle = 'rgba(255,255,255,0.3)';
+        ellipse(ctx, w * 0.36, h * 0.25, 10, 6, -0.5);
+        ctx.fill();
+        if (f === 'back') return;
+        const ex = f === 'side' ? w * 0.68 : w / 2;
+        eye(ctx, ex, h * 0.42, 11, [230, 200, 255]);
+        // Grin slit.
+        ctx.strokeStyle = '#1a0f33';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(ex, h * 0.52, 12, 0.3, Math.PI - 0.3);
+        ctx.stroke();
+      };
+      add('dome_front', 64, 60, 0.5, 0.8, dome('front'));
+      add('dome_back', 64, 60, 0.5, 0.8, dome('back'));
+      add('dome_side', 64, 60, 0.5, 0.8, dome('side'));
+      add('tendril', 14, 30, 0.5, 0.05, (ctx, w, h) => {
+        ctx.beginPath();
+        ctx.moveTo(2, 0);
+        ctx.quadraticCurveTo(w, h * 0.5, w / 2, h);
+        ctx.quadraticCurveTo(0, h * 0.5, w - 2, 0);
+        ctx.closePath();
+        fillLine(ctx, lgrad(ctx, 0, 0, 0, h, [[0, shade(c, -0.1)], [1, shade(c, 0.3), 0.2]]), 'rgba(8,8,20,0.6)', 2);
+      });
+      break;
+    }
+    case 'splitter':
+    case 'mini': {
+      const big = kind === 'splitter';
+      const s = big ? 1 : 0.62;
+      const body = (f: 'front' | 'back' | 'side') => (ctx: C2D, w: number, h: number) => {
+        // Jelly cube with a glowing seam where it splits.
+        rr(ctx, 5, 6, w - 10, h - 12, 18 * s);
+        fillLine(ctx, radial(ctx, w * 0.35, h * 0.3, 2, w * 0.75, [[0, shade(c, 0.55)], [0.6, c], [1, shade(c, -0.4)]]), INK, LW);
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ellipse(ctx, w * 0.32, h * 0.26, 10 * s, 6 * s, -0.5);
+        ctx.fill();
+        if (big && f !== 'side') {
+          ctx.strokeStyle = 'rgba(255,240,250,0.9)';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(w / 2, 8);
+          ctx.lineTo(w / 2, h - 8);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        if (f === 'back') return;
+        if (f === 'side') eye(ctx, w * 0.66, h * 0.45, 8 * s + 2, CYAN);
+        else for (const k of big ? [-1, 1] : [0]) eye(ctx, w / 2 + k * 13, h * 0.45, 8 * s + 2, CYAN);
+      };
+      const W = Math.round(64 * s + 8);
+      const H = Math.round(60 * s + 8);
+      add('body_front', W, H, 0.5, 0.92, body('front'));
+      add('body_back', W, H, 0.5, 0.92, body('back'));
+      add('body_side', W, H, 0.5, 0.92, body('side'));
+      add('leg', Math.round(16 * s + 4), Math.round(18 * s + 4), 0.5, 0.05, leg(false));
+      break;
+    }
+  }
+  out.push({
+    key: `r_${kind}_shadow`, w: 70, h: 22, ox: 0.5, oy: 0.5,
+    paint: (ctx, w, h) => {
+      ctx.fillStyle = radial(ctx, w / 2, h / 2, 0, w / 2, [[0, [0, 0, 16], 0.5], [1, [0, 0, 16], 0]]);
+      ellipse(ctx, w / 2, h / 2, w / 2, h / 2);
+      ctx.fill();
+    },
+  });
+  return out;
+}

@@ -14,7 +14,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function attr(tag, name) {
   const m = new RegExp(`${name}="([^"]*)"`).exec(tag);
-  return m ? m[1].replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"') : '';
+  return m ? m[1].replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"')
+    .replace(/&#x([0-9a-f]+);/gi, (_, x) => String.fromCodePoint(parseInt(x, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d))) : '';
 }
 
 async function search(q, page, maxDur, minDur = 0) {
@@ -63,24 +64,24 @@ for (const [sound, cfg] of Object.entries(config)) {
         if (picked.length >= want) break;
         if (seen.has(r.id) || (perUser.get(r.user) ?? 0) >= 2) continue;
         seen.add(r.id);
+        // Download right away; a recording that fails to download does not count towards n.
+        const file = path.join(dir, `${r.id}.mp3`);
+        if (!fs.existsSync(file)) {
+          try {
+            const res = await fetch(r.mp3, { headers: UA });
+            if (res.ok) fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+            else console.log(`  ${sound}/${r.id}: download HTTP ${res.status}`);
+          } catch (e) {
+            console.log(`  ${sound}/${r.id}: download failed (${e.message})`);
+          }
+          await sleep(150);
+        }
+        if (!fs.existsSync(file)) continue;
         perUser.set(r.user, (perUser.get(r.user) ?? 0) + 1);
         picked.push({ ...r, query: q, license: 'CC0', page: `https://freesound.org/people/${r.user}/sounds/${r.id}/` });
       }
     }
   }
-  for (const r of picked) {
-    const file = path.join(dir, `${r.id}.mp3`);
-    if (fs.existsSync(file)) continue;
-    try {
-      const res = await fetch(r.mp3, { headers: UA });
-      if (res.ok) fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
-    } catch {
-      // skipped
-    }
-    await sleep(150);
-  }
-  // Keep only what actually downloaded, so meta.json matches the files on disk.
-  const got = picked.filter((r) => fs.existsSync(path.join(dir, `${r.id}.mp3`)));
-  fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(got, null, 1));
-  console.log(`${sound}: ${got.length} (${[...new Set(picked.map((p) => p.query))].join(', ')})`);
+  fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(picked, null, 1));
+  console.log(`${sound}: ${picked.length} (${[...new Set(picked.map((p) => p.query))].join(', ')})`);
 }

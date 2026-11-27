@@ -1,0 +1,281 @@
+// Audio: CC0 recordings (src/assets/sfx/<id>-<n>.wav variants, src/assets/music/<id>.mp3) played through WebAudio.
+// Buffers are fetched and decoded after the first user gesture; music is decoded on first use and crossfaded.
+import { MUSIC_IDS, type MusicId, SFX_IDS, type SfxId } from './soundIds';
+
+export interface PlayOptions {
+  vol?: number;
+  /** Playback rate (pitch). Default: a small random variation. */
+  rate?: number;
+  pan?: number;
+}
+
+export interface LoopHandle {
+  setVolume(v: number): void;
+  stop(): void;
+}
+
+export interface AudioService {
+  unlock(): void;
+  setHostMuted(m: boolean): void;
+  setVolumes(sfx: number, music: number): void;
+  play(id: SfxId, opts?: PlayOptions): void;
+  loop(id: SfxId, vol?: number): LoopHandle;
+  music(id: MusicId | null): void;
+  /** Pause everything (ads, hidden tab); resume restores. */
+  suspend(on: boolean): void;
+}
+
+const SFX_FILES = import.meta.glob('../assets/sfx/*.wav', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const MUSIC_FILES = import.meta.glob('../assets/music/*.mp3', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+
+function filesById<T extends string>(files: Record<string, string>, ids: readonly T[], re: RegExp): Map<T, string[]> {
+  const out = new Map<T, string[]>();
+  for (const [path, url] of Object.entries(files).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))) {
+    const m = re.exec(path);
+    const id = m?.[1] as T | undefined;
+    if (!id || !ids.includes(id)) continue;
+    const list = out.get(id) ?? [];
+    list.push(url);
+    out.set(id, list);
+  }
+  return out;
+}
+
+const SFX_URLS = filesById(SFX_FILES, SFX_IDS, /\/([A-Za-z0-9]+)-\d+\.wav$/);
+const MUSIC_URLS = filesById(MUSIC_FILES, MUSIC_IDS, /\/([A-Za-z0-9]+)\.mp3$/);
+
+/** Base mix levels per sound (recordings are normalised; this balances them). */
+const LEVEL: Partial<Record<SfxId, number>> = {
+  explode: 0.85, explodeBig: 0.95, footstep: 0.22, fuse: 0.35, gold: 0.55, bombPlace: 0.6, beamHum: 0.3, conveyor: 0.3,
+  bubbles: 0.35, robotHurt: 0.5, uiClick: 0.5, slime: 0.4, toxic: 0.45, quantum: 0.55, step: 0.2,
+} as Partial<Record<SfxId, number>>;
+
+export function webAudio(): AudioService {
+  let ctx: AudioContext | null = null;
+  let master: GainNode | null = null;
+  let sfxBus: GainNode | null = null;
+  let musicBus: GainNode | null = null;
+  let sfxVol = 0.8;
+  let musicVol = 0.55;
+  let hostMuted = false;
+  let suspended = false;
+  const buffers = new Map<SfxId, AudioBuffer[]>();
+  const musicBuffers = new Map<MusicId, AudioBuffer>();
+  const lastPlay = new Map<SfxId, number>();
+  const active = new Map<SfxId, number>();
+  let loading = false;
+  let currentMusic: { id: MusicId; src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  let wantedMusic: MusicId | null = null;
+  const variant = new Map<SfxId, number>();
+
+  function applyGains(): void {
+    if (!master || !sfxBus || !musicBus || !ctx) return;
+    const t = ctx.currentTime;
+    master.gain.setTargetAtTime(hostMuted || suspended ? 0 : 1, t, 0.03);
+    sfxBus.gain.setTargetAtTime(sfxVol, t, 0.03);
+    musicBus.gain.setTargetAtTime(musicVol * 0.7, t, 0.05);
+  }
+
+  async function decode(url: string): Promise<AudioBuffer | null> {
+    if (!ctx) return null;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const data = await res.arrayBuffer();
+      return await ctx.decodeAudioData(data);
+    } catch {
+      return null;
+    }
+  }
+
+  async function loadAll(): Promise<void> {
+    if (loading) return;
+    loading = true;
+    // Frequent sounds first.
+    const order = [...SFX_URLS.keys()].sort((a, b) => (PRIORITY.includes(b) ? 1 : 0) - (PRIORITY.includes(a) ? 1 : 0));
+    for (const id of order) {
+      const list: AudioBuffer[] = [];
+      for (const url of SFX_URLS.get(id) ?? []) {
+        const b = await decode(url);
+        if (b) list.push(b);
+      }
+      if (list.length) buffers.set(id, list);
+    }
+  }
+
+  async function ensureMusic(id: MusicId): Promise<AudioBuffer | null> {
+    const have = musicBuffers.get(id);
+    if (have) return have;
+    const url = MUSIC_URLS.get(id)?.[0];
+    if (!url) return null;
+    const b = await decode(url);
+    if (b) musicBuffers.set(id, b);
+    return b;
+  }
+
+  function startMusic(id: MusicId, buf: AudioBuffer): void {
+    if (!ctx || !musicBus) return;
+    const t = ctx.currentTime;
+    if (currentMusic) {
+      const old = currentMusic;
+      old.gain.gain.setTargetAtTime(0, t, 0.4);
+      setTimeout(() => {
+        try {
+          old.src.stop();
+        } catch {
+          // already stopped
+        }
+      }, 2000);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(1, t, 0.5);
+    src.connect(gain).connect(musicBus);
+    src.start();
+    currentMusic = { id, src, gain };
+  }
+
+  return {
+    unlock() {
+      if (!ctx) {
+        try {
+          const AC = (globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext ??
+            (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+          if (!AC) return;
+          ctx = new AC();
+          master = ctx.createGain();
+          sfxBus = ctx.createGain();
+          musicBus = ctx.createGain();
+          sfxBus.connect(master);
+          musicBus.connect(master);
+          master.connect(ctx.destination);
+          applyGains();
+          void loadAll();
+          if (wantedMusic) this.music(wantedMusic);
+        } catch {
+          ctx = null;
+          return;
+        }
+      }
+      if (ctx.state === 'suspended' && !suspended) void ctx.resume().catch(() => {});
+    },
+    setHostMuted(m) {
+      hostMuted = m;
+      applyGains();
+    },
+    setVolumes(s, m) {
+      sfxVol = Math.max(0, Math.min(1, s));
+      musicVol = Math.max(0, Math.min(1, m));
+      applyGains();
+    },
+    play(id, opts = {}) {
+      if (!ctx || !sfxBus || hostMuted || suspended || sfxVol <= 0) return;
+      const list = buffers.get(id);
+      if (!list?.length) return;
+      const now = ctx.currentTime;
+      if (now - (lastPlay.get(id) ?? -1) < 0.035) return;
+      if ((active.get(id) ?? 0) >= 5) return;
+      lastPlay.set(id, now);
+      const v = (variant.get(id) ?? Math.floor(Math.random() * 7)) + 1;
+      variant.set(id, v);
+      const buf = list[v % list.length] as AudioBuffer;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = opts.rate ?? 0.95 + Math.random() * 0.1;
+      const gain = ctx.createGain();
+      gain.gain.value = (opts.vol ?? 1) * (LEVEL[id] ?? 0.7);
+      let node: AudioNode = src.connect(gain);
+      if (opts.pan !== undefined && ctx.createStereoPanner) {
+        const p = ctx.createStereoPanner();
+        p.pan.value = Math.max(-1, Math.min(1, opts.pan));
+        node = node.connect(p);
+      }
+      node.connect(sfxBus);
+      active.set(id, (active.get(id) ?? 0) + 1);
+      src.onended = () => active.set(id, Math.max(0, (active.get(id) ?? 1) - 1));
+      src.start();
+    },
+    loop(id, vol = 1) {
+      let src: AudioBufferSourceNode | null = null;
+      let gain: GainNode | null = null;
+      let stopped = false;
+      const start = () => {
+        if (stopped || !ctx || !sfxBus) return;
+        const buf = buffers.get(id)?.[0];
+        if (!buf) {
+          setTimeout(start, 500);
+          return;
+        }
+        src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        gain = ctx.createGain();
+        gain.gain.value = vol * (LEVEL[id] ?? 0.5);
+        src.connect(gain).connect(sfxBus);
+        src.start();
+      };
+      start();
+      return {
+        setVolume(v) {
+          if (gain && ctx) gain.gain.setTargetAtTime(v * (LEVEL[id] ?? 0.5), ctx.currentTime, 0.1);
+        },
+        stop() {
+          stopped = true;
+          try {
+            src?.stop();
+          } catch {
+            // not started
+          }
+        },
+      };
+    },
+    music(id) {
+      wantedMusic = id;
+      if (!ctx) return;
+      if (id === null) {
+        if (currentMusic && ctx) {
+          const old = currentMusic;
+          old.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.3);
+          setTimeout(() => {
+            try {
+              old.src.stop();
+            } catch {
+              // stopped
+            }
+          }, 1500);
+          currentMusic = null;
+        }
+        return;
+      }
+      if (currentMusic?.id === id) return;
+      void ensureMusic(id).then((buf) => {
+        if (buf && wantedMusic === id && currentMusic?.id !== id) startMusic(id, buf);
+      });
+    },
+    suspend(on) {
+      suspended = on;
+      applyGains();
+      if (ctx) {
+        if (on) void ctx.suspend().catch(() => {});
+        else void ctx.resume().catch(() => {});
+      }
+    },
+  };
+}
+
+const PRIORITY: SfxId[] = ['bombPlace', 'explode', 'brickBreak', 'gold', 'footstep', 'uiClick', 'robotHurt', 'robotDeath', 'playerHurt'];
+
+export function nullAudio(): AudioService {
+  return {
+    unlock() {},
+    setHostMuted() {},
+    setVolumes() {},
+    play() {},
+    loop: () => ({ setVolume() {}, stop() {} }),
+    music() {},
+    suspend() {},
+  };
+}

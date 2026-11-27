@@ -1,0 +1,605 @@
+// HUD over the play scene: status bar, boss/oxygen bars, touch controls, intro cards, pause and result cards.
+import Phaser from 'phaser';
+import { bossName } from '../../core/levels';
+import { CATEGORY_NAMES, SPECIAL_NUMBERS, SPECIALS } from '../../core/progress';
+import { robotsAlive } from '../../core/robots';
+import { LEVEL_COUNT, SPECIAL_CATEGORY, type Dir, type LevelType, type RobotKind, type SpecialId } from '../../core/types';
+import type { GameEvent } from '../../core/world';
+import { CSS, UI } from '../config';
+import { keyLabel } from '../input';
+import { ctx } from '../services';
+import { BOSS_TAUNTS, ROBOT_INTRO, ROBOT_NAMES, TIPS, TYPE_INTRO, TYPE_NAMES } from '../strings';
+import { bar, button, dimmer, drawPanel, formatGold, text } from '../ui';
+import { RobotRig } from '../view/rigs';
+import type { LevelResult, PlayScene } from './PlayScene';
+
+export class HudScene extends Phaser.Scene {
+  static readonly KEY = 'Hud';
+  private play!: PlayScene;
+  private g!: Phaser.GameObjects.Graphics;
+  private hpText!: Phaser.GameObjects.Text;
+  private goldText!: Phaser.GameObjects.Text;
+  private levelText!: Phaser.GameObjects.Text;
+  private robotText!: Phaser.GameObjects.Text;
+  private bossText!: Phaser.GameObjects.Text;
+  private oxyText!: Phaser.GameObjects.Text;
+  private hintText!: Phaser.GameObjects.Text;
+  private portalIcon!: Phaser.GameObjects.Image;
+  private robotIcon!: Phaser.GameObjects.Image;
+  private overlay: Phaser.GameObjects.Container | null = null;
+  private pauseBtn!: ReturnType<typeof button>;
+  // Touch.
+  private touch = false;
+  private stickId: number | null = null;
+  private stickBase = new Phaser.Math.Vector2();
+  private stickPos = new Phaser.Math.Vector2();
+  private stickG!: Phaser.GameObjects.Graphics;
+  private btns: { zone: Phaser.GameObjects.Zone; x: number; y: number; r: number; kind: 'bomb' | 'special' | 'ability'; icon: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text }[] = [];
+  private btnG!: Phaser.GameObjects.Graphics;
+  private bossShownAt = -1;
+  private hpShown = 1;
+
+  constructor() {
+    super(HudScene.KEY);
+  }
+
+  init(data: { play: PlayScene }): void {
+    this.play = data.play;
+    this.overlay = null;
+    this.stickId = null;
+    this.btns = [];
+    this.bossShownAt = -1;
+  }
+
+  create(): void {
+    this.touch = ctx().touch;
+    this.input.addPointer(2);
+    this.g = this.add.graphics();
+    this.stickG = this.add.graphics();
+    this.btnG = this.add.graphics();
+    this.hpText = text(this, 0, 0, '', 18);
+    this.goldText = text(this, 0, 0, '', 20, CSS.gold);
+    this.levelText = text(this, 0, 0, '', 22, CSS.ink, { title: true }).setOrigin(0.5, 0.5);
+    this.robotText = text(this, 0, 0, '', 20);
+    this.bossText = text(this, 0, 0, '', 18, CSS.ink).setOrigin(0.5);
+    this.oxyText = text(this, 0, 0, '', 16, CSS.cyan).setOrigin(0.5);
+    this.hintText = text(this, 0, 0, '', 15, CSS.dim).setOrigin(1, 1);
+    this.portalIcon = this.add.image(0, 0, 'icon_portal');
+    this.robotIcon = this.add.image(0, 0, 'icon_robot');
+    this.pauseBtn = button(this, 0, 0, 52, 44, '', () => this.play.togglePause(), { icon: 'icon_pause', iconScale: 0.7 });
+    if (this.touch) this.buildTouch();
+    this.layout();
+    this.scale.on('resize', this.layout, this);
+    this.events.once('shutdown', () => this.scale.off('resize', this.layout, this));
+    this.setupTouchInput();
+    this.introSequence();
+  }
+
+  private layout(): void {
+    const { width } = this.scale;
+    const h = this.play.hudHeight;
+    const pad = Math.max(10, ctx().services.readSafeArea().left);
+    this.hpText.setPosition(pad + 42, h / 2 - 11);
+    this.goldText.setPosition(pad + 42 + Math.min(260, width * 0.2) + 60, h / 2 - 12);
+    this.portalIcon.setPosition(width * 0.5 + 150, h / 2).setScale(0.55);
+    this.levelText.setPosition(width / 2, h / 2);
+    this.robotIcon.setPosition(width * 0.5 + 200, h / 2).setScale(0.55);
+    this.robotText.setPosition(width * 0.5 + 220, h / 2 - 12);
+    this.pauseBtn.root.setPosition(width - 36 - Math.max(0, ctx().services.readSafeArea().right), h / 2);
+    this.hintText.setPosition(width - 14, this.scale.height - 10);
+    this.layoutTouch();
+  }
+
+  // ---- Intro: level banner, new-type and new-robot cards ----
+
+  private introSequence(): void {
+    const c = ctx();
+    const info = this.play.world.info;
+    const cards: (() => void)[] = [];
+    const seen = c.progress.seen;
+    if (info.introducesType && !seen.includes(`type:${info.type}`)) cards.push(() => this.typeCard(info.type));
+    if (info.newRobot && !seen.includes(`robot:${info.newRobot}`)) cards.push(() => this.robotCard(info.newRobot!));
+    if (info.level === 1 && !seen.includes('howto')) cards.unshift(() => this.howToCard());
+    const next = () => {
+      const card = cards.shift();
+      if (card) {
+        this.play.hold(true);
+        this.pendingNext = next;
+        card();
+      } else {
+        this.pendingNext = null;
+        this.banner();
+      }
+    };
+    next();
+  }
+
+  private pendingNext: (() => void) | null = null;
+
+  private closeCard(seenKey: string): void {
+    const c = ctx();
+    if (!c.progress.seen.includes(seenKey)) {
+      c.progress.seen.push(seenKey);
+      c.commit();
+    }
+    this.overlay?.destroy();
+    this.overlay = null;
+    const n = this.pendingNext;
+    if (n) n();
+  }
+
+  private card(title: string, body: string, color: number, art: (cont: Phaser.GameObjects.Container, x: number, y: number) => void, seenKey: string): void {
+    const { width, height } = this.scale;
+    const cont = this.add.container(0, 0);
+    cont.add(dimmer(this, 0.72));
+    const pw = Math.min(620, width - 40);
+    const ph = Math.min(380, height - 40);
+    const px = (width - pw) / 2;
+    const py = (height - ph) / 2;
+    const g = this.add.graphics();
+    drawPanel(g, px, py, pw, ph, color, 22);
+    cont.add(g);
+    cont.add(text(this, width / 2, py + 34, title, 30, CSS.ink, { title: true }).setOrigin(0.5));
+    art(cont, width / 2, py + ph * 0.43);
+    cont.add(text(this, width / 2, py + ph - 110, body, 19, CSS.dim, { style: { align: 'center', wordWrap: { width: pw - 60 } } }).setOrigin(0.5, 0));
+    const b = button(this, width / 2, py + ph - 36, 200, 50, 'GOT IT', () => this.closeCard(seenKey), { accent: color });
+    cont.add(b.root);
+    this.overlay = cont;
+    const once = (e: KeyboardEvent) => {
+      if (e.code === 'Space' || e.code === 'Enter') {
+        window.removeEventListener('keydown', once);
+        if (this.overlay === cont) this.closeCard(seenKey);
+      }
+    };
+    this.time.delayedCall(350, () => window.addEventListener('keydown', once));
+    cont.once('destroy', () => window.removeEventListener('keydown', once));
+  }
+
+  private howToCard(): void {
+    const k = ctx().progress.settings.keys;
+    const body = this.touch
+      ? 'Drag on the left side to move. Tap the bomb button to lay a bomb. Blast every robot, then find the portal hidden under a crate!'
+      : `Move with ${keyLabel(k.up?.[0] ?? 'ArrowUp')}${keyLabel(k.left?.[0] ?? '')}${keyLabel(k.down?.[0] ?? '')}${keyLabel(k.right?.[0] ?? '')} or WASD. ${keyLabel(k.bomb?.[0] ?? 'Space')} lays a bomb. Blast every robot, then find the portal hidden under a crate!`;
+    this.card('MISSION BRIEFING', body, UI.cyan, (cont, x, y) => {
+      cont.add(this.add.image(x - 60, y, 'icon_bombBtn').setScale(1.5));
+      cont.add(this.add.image(x + 60, y, 'icon_portal').setScale(1.5));
+    }, 'howto');
+  }
+
+  private typeCard(type: LevelType): void {
+    this.card(`NEW: ${TYPE_NAMES[type].toUpperCase()}`, TYPE_INTRO[type], UI.magenta, (cont, x, y) => {
+      cont.add(this.add.image(x, y, `floor_${type}_a1`).setScale(1.2));
+      cont.add(this.add.image(x - 110, y + 20, `wall_${type}_0`).setScale(0.9));
+      cont.add(this.add.image(x + 110, y + 20, `crate_${type}_0`).setScale(0.9));
+    }, `type:${type}`);
+  }
+
+  private robotCard(kind: RobotKind): void {
+    this.card(`NEW ENEMY: ${ROBOT_NAMES[kind].toUpperCase()}`, ROBOT_INTRO[kind], UI.gold, (cont, x, y) => {
+      const rig = new RobotRig(this, kind);
+      rig.root.setPosition(x, y + 50).setScale(1.5);
+      const fake = { kind, x: 0, y: 0, tx: 0, ty: 0, dir: 2 as Dir, state: 'walk', anim: 0, awake: true, alert: 1, flash: 0, slowed: 0, timer: 0, id: 1 } as unknown as Parameters<RobotRig['update']>[0];
+      const ev = this.time.addEvent({ delay: 16, loop: true, callback: () => { fake.anim += 0.016; rig.update(fake, this.time.now / 1000, false, { x: 0, y: 1 }); } });
+      cont.add(rig.root);
+      cont.once('destroy', () => ev.remove());
+    }, `robot:${kind}`);
+  }
+
+  private banner(): void {
+    const { width, height } = this.scale;
+    const info = this.play.world.info;
+    this.play.hold(true);
+    const cont = this.add.container(0, 0);
+    const title = info.boss ? `BOSS LEVEL ${info.level}` : `LEVEL ${info.level}`;
+    const t1 = text(this, width / 2, height * 0.42, title, 54, info.boss ? CSS.red : CSS.ink, { title: true }).setOrigin(0.5);
+    const t2 = text(this, width / 2, height * 0.42 + 50, TYPE_NAMES[info.type], 24, CSS.cyan).setOrigin(0.5);
+    const tip = text(this, width / 2, height * 0.42 + 92, TIPS[info.level % TIPS.length]!, 17, CSS.dim).setOrigin(0.5);
+    cont.add([t1, t2, tip]);
+    cont.setAlpha(0);
+    this.tweens.add({ targets: cont, alpha: 1, duration: 200 });
+    t1.setScale(1.6);
+    this.tweens.add({ targets: t1, scale: 1, duration: 300, ease: 'Back.easeOut' });
+    this.time.delayedCall(1300, () => {
+      const go = text(this, width / 2, height * 0.42, 'GO!', 72, CSS.lime, { title: true }).setOrigin(0.5).setScale(0.4);
+      cont.removeAll(true);
+      cont.add(go);
+      this.tweens.add({ targets: go, scale: 1.3, alpha: 0, duration: 600, ease: 'Cubic.easeOut', onComplete: () => cont.destroy() });
+      this.play.hold(false);
+    });
+  }
+
+  // ---- Events ----
+
+  onEvent(ev: GameEvent): void {
+    if (ev.e === 'bossWake') this.bossBanner(ev.name);
+    if (ev.e === 'portalOpen' && this.play.world.portal.revealed) this.toast('PORTAL OPEN!', CSS.cyan);
+    else if (ev.e === 'portalOpen') this.toast('ALL CLEAR! FIND THE PORTAL', CSS.cyan);
+    if (ev.e === 'reveal' && ev.what === 'portal') this.toast(this.play.world.portal.open ? 'PORTAL FOUND!' : 'PORTAL FOUND (LOCKED)', CSS.cyan);
+    if (ev.e === 'bossEnrage') this.toast(`${this.play.world.boss?.name.toUpperCase() ?? 'BOSS'} IS ENRAGED!`, CSS.red);
+    if (ev.e === 'ghostWarn') this.toast('WALL PASSER ENDING', CSS.orange);
+    if (ev.e === 'oxygenLow') this.toast('OXYGEN LOW!', CSS.red);
+    if (ev.e === 'special') this.toast('POWER-UP DROPPED! GRAB IT!', CSS.gold);
+  }
+
+  private toastY = 0;
+  private toast(s: string, color: string): void {
+    const { width } = this.scale;
+    const y = this.play.hudHeight + 70 + (this.toastY++ % 2) * 36;
+    const t = text(this, width / 2, y, s, 26, color, { title: true }).setOrigin(0.5).setAlpha(0);
+    this.tweens.add({ targets: t, alpha: 1, y: y - 10, duration: 200, yoyo: true, hold: 1200, onComplete: () => t.destroy() });
+  }
+
+  private bossBanner(name: string): void {
+    const { width, height } = this.scale;
+    const kind = this.play.world.boss?.kind;
+    const cont = this.add.container(0, 0);
+    const stripe = this.add.graphics();
+    stripe.fillStyle(0x200008, 0.85);
+    stripe.fillRect(0, height * 0.3, width, 130);
+    stripe.lineStyle(3, UI.red, 1);
+    stripe.lineBetween(0, height * 0.3, width, height * 0.3);
+    stripe.lineBetween(0, height * 0.3 + 130, width, height * 0.3 + 130);
+    cont.add(stripe);
+    cont.add(text(this, width / 2, height * 0.3 + 30, '⚠ WARNING ⚠', 22, CSS.red, { title: true }).setOrigin(0.5));
+    cont.add(text(this, width / 2, height * 0.3 + 70, name.toUpperCase(), 44, CSS.ink, { title: true }).setOrigin(0.5));
+    if (kind) cont.add(text(this, width / 2, height * 0.3 + 108, `"${BOSS_TAUNTS[kind]}"`, 18, CSS.dim).setOrigin(0.5));
+    cont.setAlpha(0);
+    this.tweens.add({ targets: cont, alpha: 1, duration: 250, yoyo: true, hold: 1800, onComplete: () => cont.destroy() });
+    this.bossShownAt = this.time.now;
+  }
+
+  // ---- Pause ----
+
+  showPause(on: boolean): void {
+    if (!on) {
+      this.overlay?.destroy();
+      this.overlay = null;
+      return;
+    }
+    const { width, height } = this.scale;
+    const cont = this.add.container(0, 0);
+    cont.add(dimmer(this, 0.7));
+    const pw = 380;
+    const ph = 400;
+    const g = this.add.graphics();
+    drawPanel(g, (width - pw) / 2, (height - ph) / 2, pw, ph, UI.cyan, 22);
+    cont.add(g);
+    cont.add(text(this, width / 2, (height - ph) / 2 + 40, 'PAUSED', 36, CSS.ink, { title: true }).setOrigin(0.5));
+    const y0 = (height - ph) / 2 + 110;
+    const items: [string, () => void, number?][] = [
+      ['RESUME', () => this.play.togglePause(false), UI.lime],
+      ['RESTART', () => this.play.restart()],
+      ['CONTROLS', () => this.openControls()],
+      ['QUIT TO MAP', () => this.quit()],
+    ];
+    items.forEach(([label, fn, acc], i) => cont.add(button(this, width / 2, y0 + i * 66, 260, 52, label, fn, { accent: acc ?? UI.cyan }).root));
+    this.overlay = cont;
+  }
+
+  private openControls(): void {
+    this.scene.launch('Controls', { returnTo: HudScene.KEY });
+    this.scene.pause();
+    this.scene.get('Controls').events.once('shutdown', () => {
+      this.scene.resume();
+      this.play.input2.setKeys(ctx().progress.settings.keys);
+    });
+  }
+
+  private quit(): void {
+    ctx().music('musicMenu');
+    this.scene.stop(this.play.scene.key);
+    this.scene.start('Map');
+  }
+
+  // ---- Results ----
+
+  showResult(r: LevelResult): void {
+    this.overlay?.destroy();
+    const { width, height } = this.scale;
+    const cont = this.add.container(0, 0);
+    cont.add(dimmer(this, 0.72));
+    const pw = Math.min(560, width - 40);
+    const ph = Math.min(r.reward ? 470 : 400, height - 30);
+    const px = (width - pw) / 2;
+    const py = (height - ph) / 2;
+    const g = this.add.graphics();
+    drawPanel(g, px, py, pw, ph, r.won ? UI.lime : UI.red, 22);
+    cont.add(g);
+    const title = r.won ? (r.level === LEVEL_COUNT ? 'CAMPAIGN COMPLETE!' : 'LEVEL CLEAR!') : 'MISSION FAILED';
+    const t = text(this, width / 2, py + 44, title, 40, r.won ? CSS.lime : CSS.red, { title: true }).setOrigin(0.5).setScale(0.5);
+    this.tweens.add({ targets: t, scale: 1, duration: 350, ease: 'Back.easeOut' });
+    cont.add(t);
+    let y = py + 100;
+    if (r.won) {
+      cont.add(text(this, width / 2, y, `Gold collected: ${formatGold(r.gold)}`, 22, CSS.gold).setOrigin(0.5));
+      y += 34;
+      cont.add(text(this, width / 2, y, `${r.firstClear ? 'First clear bonus' : 'Clear bonus'}: +${formatGold(r.bonus)}`, 20, CSS.gold).setOrigin(0.5));
+      y += 34;
+      cont.add(text(this, width / 2, y, `Robots destroyed: ${r.kills}   Time: ${Math.floor(r.time / 60)}:${String(Math.floor(r.time % 60)).padStart(2, '0')}`, 18, CSS.dim).setOrigin(0.5));
+      y += 30;
+      if (r.reward) {
+        const s = SPECIALS[r.reward as SpecialId];
+        const cg = this.add.graphics();
+        drawPanel(cg, px + 30, y, pw - 60, 108, UI.gold, 14, UI.panel2);
+        cont.add(cg);
+        const icon = this.add.image(px + 80, y + 54, `icon_sp_${s.id}`).setScale(1.2);
+        this.tweens.add({ targets: icon, scale: 1.35, duration: 500, yoyo: true, repeat: -1 });
+        cont.add(icon);
+        cont.add(text(this, px + 130, y + 16, `UNLOCKED: ${s.name.toUpperCase()}`, 20, CSS.gold, { title: true }));
+        cont.add(text(this, px + 130, y + 46, `${CATEGORY_NAMES[SPECIAL_CATEGORY[s.id]]}. ${s.describe(ctx().progress.cat[SPECIAL_CATEGORY[s.id]])}`, 15, CSS.dim, { style: { wordWrap: { width: pw - 180 } } }));
+        y += 120;
+      }
+    } else {
+      cont.add(text(this, width / 2, y, r.cause ? `Destroyed by ${r.cause}` : 'Destroyed', 22, CSS.ink).setOrigin(0.5));
+      y += 38;
+      cont.add(text(this, width / 2, y, `Gold lost: ${formatGold(r.gold)} collected + ${formatGold(r.penalty)} (5% of savings)`, 18, CSS.red).setOrigin(0.5));
+      y += 34;
+      cont.add(text(this, width / 2, y, 'Upgrades in the Workshop can help.', 18, CSS.dim).setOrigin(0.5));
+      y += 30;
+    }
+    cont.add(text(this, width / 2, py + ph - 108, `Gold: ${formatGold(ctx().progress.gold)}`, 20, CSS.gold).setOrigin(0.5));
+    const by = py + ph - 50;
+    const bw = Math.min(160, (pw - 60) / 3);
+    const primary = r.won
+      ? (r.level < LEVEL_COUNT ? button(this, width / 2 + bw + 10, by, bw, 54, 'NEXT', () => this.play.restart(r.level + 1), { accent: UI.lime }) : null)
+      : button(this, width / 2 + bw + 10, by, bw, 54, 'RETRY', () => this.play.restart(), { accent: UI.lime });
+    const shop = button(this, width / 2, by, bw, 54, 'WORKSHOP', () => this.goWorkshop(r), { accent: UI.gold });
+    const map = button(this, width / 2 - bw - 10, by, bw, 54, 'MAP', () => this.quit());
+    for (const b of [primary, shop, map]) if (b) cont.add(b.root);
+    this.overlay = cont;
+    const keyNext = (e: KeyboardEvent) => {
+      if ((e.code === 'Space' || e.code === 'Enter') && this.overlay === cont) {
+        window.removeEventListener('keydown', keyNext);
+        if (r.won && r.level < LEVEL_COUNT) this.play.restart(r.level + 1);
+        else if (!r.won) this.play.restart();
+      }
+    };
+    this.time.delayedCall(700, () => window.addEventListener('keydown', keyNext));
+    cont.once('destroy', () => window.removeEventListener('keydown', keyNext));
+    ctx().music('musicMenu');
+  }
+
+  private goWorkshop(r: LevelResult): void {
+    this.scene.stop(this.play.scene.key);
+    this.scene.start('Workshop', { next: r.won ? Math.min(LEVEL_COUNT, r.level + 1) : r.level });
+  }
+
+  // ---- Touch controls ----
+
+  private buildTouch(): void {
+    const mk = (kind: 'bomb' | 'special' | 'ability', icon: string) => {
+      const zone = this.add.zone(0, 0, 10, 10).setInteractive();
+      const img = this.add.image(0, 0, icon);
+      const label = text(this, 0, 0, '', 16, CSS.ink).setOrigin(0.5);
+      const b = { zone, x: 0, y: 0, r: 40, kind, icon: img, label };
+      zone.on('pointerdown', () => {
+        if (kind === 'bomb') this.play.input2.pressBomb();
+        else if (kind === 'special') {
+          this.play.input2.pressSpecial();
+          this.play.input2.specialHeldTouch = true;
+        } else this.play.input2.pressAbility();
+        this.tweens.add({ targets: img, scale: img.scale * 0.85, duration: 60, yoyo: true });
+      });
+      const up = () => {
+        if (kind === 'special') this.play.input2.specialHeldTouch = false;
+      };
+      zone.on('pointerup', up);
+      zone.on('pointerout', up);
+      this.btns.push(b);
+    };
+    mk('bomb', 'icon_bombBtn');
+    const load = this.play.world.load;
+    if (load.specials.bomb === 'remote' || load.specials.bomb === 'cluster') mk('special', `icon_sp_${load.specials.bomb}`);
+    if (load.specials.move === 'wallpass') mk('ability', 'icon_sp_wallpass');
+  }
+
+  private layoutTouch(): void {
+    if (!this.touch) return;
+    const { width, height } = this.scale;
+    const s = Math.min(height, width * 0.6) * ctx().progress.settings.stick;
+    const safeR = ctx().services.readSafeArea().right;
+    const big = s * 0.13;
+    for (const b of this.btns) {
+      if (b.kind === 'bomb') {
+        b.x = width - big - 30 - safeR;
+        b.y = height - big - 30;
+        b.r = big;
+      } else if (b.kind === 'special') {
+        b.x = width - big * 2 - 30 - safeR - big * 0.95;
+        b.y = height - big * 0.75 - 26;
+        b.r = big * 0.72;
+      } else {
+        b.x = width - big - 30 - safeR - big * 0.2;
+        b.y = height - big * 2.75 - 34;
+        b.r = big * 0.72;
+      }
+      b.zone.setPosition(b.x, b.y).setSize(b.r * 2.3, b.r * 2.3);
+      b.zone.input?.hitArea.setTo(0, 0, b.r * 2.3, b.r * 2.3);
+      b.icon.setPosition(b.x, b.y).setScale((b.r * 1.25) / 64);
+      b.label.setPosition(b.x, b.y + b.r * 0.72);
+    }
+  }
+
+  private setupTouchInput(): void {
+    if (!this.touch) return;
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (this.overlay || this.stickId !== null) return;
+      const { width } = this.scale;
+      if (p.x > width * 0.5 || p.y < this.play.hudHeight) return;
+      this.stickId = p.id;
+      this.stickBase.set(p.x, p.y);
+      this.stickPos.set(p.x, p.y);
+    });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (p.id !== this.stickId) return;
+      this.stickPos.set(p.x, p.y);
+      const max = 70 * ctx().progress.settings.stick;
+      const dx = p.x - this.stickBase.x;
+      const dy = p.y - this.stickBase.y;
+      const len = Math.hypot(dx, dy);
+      // The base follows the finger when dragged far, so direction changes stay quick.
+      if (len > max) {
+        this.stickBase.x = p.x - (dx / len) * max;
+        this.stickBase.y = p.y - (dy / len) * max;
+      }
+      this.updateStick();
+    });
+    const release = (p: Phaser.Input.Pointer) => {
+      if (p.id !== this.stickId) return;
+      this.stickId = null;
+      this.play.input2.touchDir = null;
+    };
+    this.input.on('pointerup', release);
+    this.input.on('pointerupoutside', release);
+  }
+
+  private updateStick(): void {
+    const dx = this.stickPos.x - this.stickBase.x;
+    const dy = this.stickPos.y - this.stickBase.y;
+    const len = Math.hypot(dx, dy);
+    const dead = 12;
+    if (len < dead) {
+      this.play.input2.touchDir = null;
+      return;
+    }
+    const cur = this.play.input2.touchDir;
+    // Hysteresis: keep the current axis unless the other one is clearly stronger.
+    const horiz = Math.abs(dx) > Math.abs(dy);
+    let d: Dir = horiz ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+    if (cur !== null) {
+      const curH = cur === 1 || cur === 3;
+      if (curH !== horiz && Math.abs(Math.abs(dx) - Math.abs(dy)) < len * 0.2) d = curH ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+    }
+    this.play.input2.touchDir = d;
+  }
+
+  // ---- Per-frame drawing ----
+
+  override update(): void {
+    const w = this.play.world;
+    const { width, height } = this.scale;
+    const h = this.play.hudHeight;
+    const g = this.g;
+    g.clear();
+    // Top bar.
+    g.fillGradientStyle(0x0b1230, 0x0b1230, 0x060a1c, 0x060a1c, 0.96, 0.96, 0.96, 0.96);
+    g.fillRect(0, 0, width, h);
+    g.lineStyle(2, UI.cyan, 0.7);
+    g.lineBetween(0, h, width, h);
+    const pad = Math.max(10, ctx().services.readSafeArea().left);
+    // HP.
+    const p = w.player;
+    const frac = Math.max(0, p.hp / p.maxHp);
+    this.hpShown += (frac - this.hpShown) * 0.15;
+    const bw = Math.min(260, width * 0.2);
+    g.fillStyle(0xff3a5a, 1);
+    bar(g, pad + 40, h / 2 + 8, bw, 12, this.hpShown, frac < 0.3 ? 0xff3a5a : frac < 0.6 ? 0xffb02e : 0x5cff7a);
+    this.drawIcon(g, 'hp', pad + 20, h / 2);
+    this.hpText.setText(`${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`).setPosition(pad + 42, h / 2 - 16);
+    // Gold.
+    const gx = pad + 40 + bw + 34;
+    this.goldIcon(gx, h / 2);
+    this.goldText.setText(`+${formatGold(w.roundGold)}`).setPosition(gx + 22, h / 2 - 13);
+    // Level / robots / portal.
+    this.levelText.setText(w.info.boss ? `BOSS ${w.info.level}` : `LEVEL ${w.info.level}`);
+    const alive = robotsAlive(w);
+    this.robotText.setText(`${alive}`);
+    this.robotIcon.setPosition(width / 2 + 110, h / 2);
+    this.robotText.setPosition(width / 2 + 130, h / 2 - 13);
+    const portalLevel = !w.info.boss || !w.info.reward;
+    this.portalIcon.setVisible(portalLevel).setPosition(width / 2 + 185, h / 2).setAlpha(w.portal.revealed ? 1 : 0.3).setTint(w.portal.open ? 0xffffff : 0xff6070);
+    // Boss bar.
+    const b = w.boss;
+    if (b && b.awake && !b.dead) {
+      const bbw = Math.min(520, width * 0.5);
+      const bx = (width - bbw) / 2;
+      const by = h + 14;
+      g.fillStyle(0x000000, 0.5);
+      g.fillRoundedRect(bx - 8, by - 6, bbw + 16, 40, 8);
+      bar(g, bx, by + 14, bbw, 14, b.hp / b.maxHp, b.enraged ? 0xff3a4a : 0xff8a2a);
+      this.bossText.setVisible(true).setText(bossName(b.kind).toUpperCase()).setPosition(width / 2, by + 3);
+    } else this.bossText.setVisible(false);
+    // Oxygen.
+    const water = w.hazards.water;
+    if (water) {
+      const ow = Math.min(360, width * 0.34);
+      const ox = (width - ow) / 2;
+      const oy = h + (b && b.awake && !b.dead ? 62 : 14);
+      const f = water.left / water.total;
+      bar(g, ox, oy + 12, ow, 12, f, f < 0.25 ? (Math.floor(this.time.now / 250) % 2 ? 0xff3a5a : 0x7ff6ff) : 0x3ee8ff);
+      this.oxyText.setVisible(true).setText(`OXYGEN ${Math.ceil(water.left)}s`).setPosition(width / 2, oy + 2);
+    } else this.oxyText.setVisible(false);
+    // Special/ability status.
+    const load = w.load;
+    const k = ctx().progress.settings.keys;
+    const hints: string[] = [];
+    if (load.specials.bomb === 'remote' || load.specials.bomb === 'cluster') {
+      const s = SPECIALS[load.specials.bomb];
+      hints.push(`[${keyLabel(k.special?.[0] ?? 'KeyQ')}] ${s.name} ×${p.quota}${load.specials.bomb === 'remote' ? ' (hold: detonate)' : ''}`);
+    }
+    if (load.specials.move === 'wallpass') {
+      hints.push(`[${keyLabel(k.ability?.[0] ?? 'KeyE')}] Wall Passer ${p.ghostT > 0 ? `ACTIVE ${p.ghostT.toFixed(1)}s` : p.ghostCd > 0 ? `${Math.ceil(p.ghostCd)}s` : 'READY'}`);
+    }
+    if (load.specials.bomb === 'line') hints.push(`Line bombs: press ${keyLabel(k.bomb?.[0] ?? 'Space')} twice`);
+    this.hintText.setVisible(!this.touch && hints.length > 0).setText(hints.join('\n'));
+    // Touch.
+    this.drawTouch();
+    void SPECIAL_NUMBERS;
+  }
+
+  private drawIcon(_g: Phaser.GameObjects.Graphics, _id: string, x: number, y: number): void {
+    if (!this.hpIcon) this.hpIcon = this.add.image(x, y, 'icon_hp').setScale(0.55);
+    this.hpIcon.setPosition(x, y);
+  }
+  private hpIcon: Phaser.GameObjects.Image | null = null;
+  private goldImg: Phaser.GameObjects.Image | null = null;
+  private goldIcon(x: number, y: number): void {
+    if (!this.goldImg) this.goldImg = this.add.image(x, y, 'icon_gold').setScale(0.55);
+    this.goldImg.setPosition(x, y);
+  }
+
+  private drawTouch(): void {
+    if (!this.touch) return;
+    const sg = this.stickG;
+    sg.clear();
+    if (this.stickId !== null) {
+      const r = 70 * ctx().progress.settings.stick;
+      sg.fillStyle(0x0b1230, 0.35);
+      sg.fillCircle(this.stickBase.x, this.stickBase.y, r);
+      sg.lineStyle(3, UI.cyan, 0.6);
+      sg.strokeCircle(this.stickBase.x, this.stickBase.y, r);
+      const dx = this.stickPos.x - this.stickBase.x;
+      const dy = this.stickPos.y - this.stickBase.y;
+      const len = Math.min(r, Math.hypot(dx, dy));
+      const a = Math.atan2(dy, dx);
+      sg.fillStyle(UI.cyan, 0.55);
+      sg.fillCircle(this.stickBase.x + Math.cos(a) * len, this.stickBase.y + Math.sin(a) * len, r * 0.42);
+    }
+    const bg = this.btnG;
+    bg.clear();
+    const p = this.play.world.player;
+    for (const b of this.btns) {
+      bg.fillStyle(0x0b1230, 0.45);
+      bg.fillCircle(b.x, b.y, b.r);
+      bg.lineStyle(3, b.kind === 'bomb' ? UI.magenta : UI.cyan, 0.8);
+      bg.strokeCircle(b.x, b.y, b.r);
+      if (b.kind === 'special') {
+        b.label.setText(`×${p.quota}`);
+        if (p.holdT > 0) {
+          bg.lineStyle(5, UI.red, 1);
+          bg.beginPath();
+          bg.arc(b.x, b.y, b.r + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, p.holdT / 0.35));
+          bg.strokePath();
+        }
+      } else if (b.kind === 'ability') {
+        const cd = SPECIAL_NUMBERS.wallpassCooldown(this.play.world.load.cat.move);
+        if (p.ghostCd > 0 && p.ghostT <= 0) {
+          bg.fillStyle(0x000000, 0.55);
+          bg.slice(b.x, b.y, b.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (p.ghostCd / cd), false);
+          bg.fillPath();
+          b.label.setText(`${Math.ceil(p.ghostCd)}`);
+        } else b.label.setText(p.ghostT > 0 ? `${p.ghostT.toFixed(0)}` : '');
+      }
+    }
+  }
+}

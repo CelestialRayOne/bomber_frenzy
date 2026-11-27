@@ -1,0 +1,126 @@
+// Paints textures into Phaser. Shared art at boot; a level type's tiles on first use.
+import type Phaser from 'phaser';
+import { BOSSES } from '../../core/levels';
+import { ROBOT_KINDS, type LevelType } from '../../core/types';
+import { T, WALL_RISE } from '../config';
+import { bossParts } from './bosses';
+import { CADET_BLUE, cadetParts, type PartSpec } from './cadet';
+import * as FX from './fx';
+import { ICON, ICONS, type IconId } from './icons';
+import { type C2D, glow, hex, makeCanvas, rgba, rng } from './paint';
+import { robotParts } from './robots';
+import { THEMES } from './themes';
+import * as TL from './tiles';
+
+/** Pivot (origin) per part texture key, used by the rigs. */
+export const ORIGINS = new Map<string, { ox: number; oy: number }>();
+
+function add(scene: Phaser.Scene, key: string, w: number, h: number, paint: (ctx: C2D, w: number, h: number) => void): void {
+  if (scene.textures.exists(key)) return;
+  const { canvas, ctx } = makeCanvas(w, h);
+  paint(ctx, w, h);
+  scene.textures.addCanvas(key, canvas);
+}
+
+function addParts(scene: Phaser.Scene, parts: PartSpec[]): void {
+  for (const p of parts) {
+    ORIGINS.set(p.key, { ox: p.ox, oy: p.oy });
+    add(scene, p.key, p.w, p.h, p.paint);
+  }
+}
+
+export const FLAME_FRAMES = 3;
+export const BELT_FRAMES = 4;
+export const WALL_VARIANTS = 3;
+export const FLOOR_VARIANTS = 3;
+export const CRATE_VARIANTS = 3;
+
+export function registerShared(scene: Phaser.Scene): void {
+  addParts(scene, cadetParts('cadet', CADET_BLUE));
+  for (const k of ROBOT_KINDS) addParts(scene, robotParts(k));
+  for (const b of BOSSES) addParts(scene, bossParts(b.kind));
+
+  for (const kind of ['normal', 'golden', 'remote', 'cluster', 'child', 'boss'] as const) add(scene, `bomb_${kind}`, T, T, (c) => FX.paintBomb(c, kind));
+  add(scene, 'spark', 32, 32, (c) => FX.paintSpark(c));
+  for (const col of ['fire', 'gold', 'boss', 'linger'] as const) {
+    for (let f = 0; f < FLAME_FRAMES; f++) {
+      for (const part of ['c', 'arm', 'tip'] as const) add(scene, `flame_${col}_${part}_${f}`, T, T, (c) => FX.paintFlame(c, part, col, f));
+    }
+  }
+  add(scene, 'puff', 64, 64, (c) => FX.paintPuff(c, [255, 255, 255]));
+  add(scene, 'smoke', 64, 64, (c) => FX.paintPuff(c, [70, 74, 96]));
+  add(scene, 'dot', 24, 24, (c) => FX.paintDot(c, [255, 220, 120], 24));
+  add(scene, 'dot_cyan', 24, 24, (c) => FX.paintDot(c, [80, 230, 255], 24));
+  add(scene, 'dot_pink', 24, 24, (c) => FX.paintDot(c, [255, 80, 180], 24));
+  add(scene, 'dot_lime', 24, 24, (c) => FX.paintDot(c, [160, 255, 80], 24));
+  add(scene, 'coin', T, T, (c) => FX.paintCoin(c, false));
+  add(scene, 'coin_big', T, T, (c) => FX.paintCoin(c, true));
+  add(scene, 'orb', Math.round(T * 1.2), Math.round(T * 1.2), (c) => FX.paintSpecialOrb(c));
+  add(scene, 'portal_open', T, T, (c) => FX.paintPortal(c, true));
+  add(scene, 'portal_locked', T, T, (c) => FX.paintPortal(c, false));
+  add(scene, 'swirl', T, T, (c) => FX.paintSwirl(c));
+  add(scene, 'warn', T, T, (c) => FX.paintWarn(c));
+  add(scene, 'target', T, T, (c) => FX.paintTarget(c));
+  add(scene, 'asteroid', T, T, (c) => FX.paintAsteroid(c));
+  add(scene, 'beam_red', T, T, (c) => FX.paintBeamSeg(c, [255, 50, 70]));
+  add(scene, 'beam_white', T, T, (c) => FX.paintBeamSeg(c, [255, 255, 255]));
+  for (const s of ['bolt', 'orb', 'shard', 'goo', 'spark'] as const) add(scene, `proj_${s}`, 48, 48, (c) => FX.paintProjectile(c, s));
+  add(scene, 'slime', T, T, (c) => FX.paintSlime(c));
+  add(scene, 'puddle', T, T, (c) => FX.paintPuddle(c));
+  add(scene, 'bubble', 24, 24, (c) => FX.paintBubble(c));
+  add(scene, 'train_head', T, T + 30, (c) => FX.paintTrainCar(c, true));
+  add(scene, 'train_car', T, T + 30, (c) => FX.paintTrainCar(c, false));
+  add(scene, 'ring', 128, 128, (c) => FX.paintRing(c));
+  add(scene, 'shock', 128, 128, (c) => FX.paintShock(c));
+  add(scene, 'pad', T, T, (c) => TL.paintPad(c));
+  for (let v = 0; v < 3; v++) add(scene, `toxic_${v}`, Math.round(T * 1.3), Math.round(T * 1.3), (c) => TL.paintToxic(c, v));
+  add(scene, 'shadow_blob', 80, 26, (c, w, h) => TL.paintShadowBlob(c, w, h));
+  add(scene, 'track_warn', T, T, (c) => TL.paintTrackWarn(c));
+  add(scene, 'white', 4, 4, (c) => {
+    c.fillStyle = '#fff';
+    c.fillRect(0, 0, 4, 4);
+  });
+  for (const [k, col] of [['chip_steel', [180, 190, 210]], ['chip_dark', [60, 64, 90]], ['chip_gold', [255, 200, 60]]] as const) {
+    add(scene, k, 18, 18, (c) => FX.paintChip(c, col));
+  }
+  for (const id of Object.keys(ICONS) as IconId[]) add(scene, `icon_${id}`, ICON, ICON, (c) => ICONS[id](c, ICON));
+}
+
+/** Tiles and backdrop for one level type (painted once, the first time it is needed). */
+export function registerTheme(scene: Phaser.Scene, type: LevelType): void {
+  const th = THEMES[type];
+  for (let v = 0; v < FLOOR_VARIANTS; v++) {
+    add(scene, `floor_${type}_a${v}`, T, T, (c) => TL.paintFloor(c, th, false, v));
+    add(scene, `floor_${type}_b${v}`, T, T, (c) => TL.paintFloor(c, th, true, v));
+  }
+  for (let v = 0; v < WALL_VARIANTS; v++) add(scene, `wall_${type}_${v}`, T, T + WALL_RISE, (c) => TL.paintWall(c, th, v));
+  for (let v = 0; v < 2; v++) add(scene, `border_${type}_${v}`, T, T + WALL_RISE, (c) => TL.paintBorder(c, th, v));
+  for (let v = 0; v < CRATE_VARIANTS; v++) add(scene, `crate_${type}_${v}`, T, T + TL.CRATE_RISE, (c) => TL.paintCrate(c, th, v));
+  for (let k = 0; k < 4; k++) add(scene, `shard_${type}_${k}`, 30, 30, (c) => TL.paintCrateShard(c, th, k));
+  if (type === 'quantum') {
+    add(scene, 'quantum', T, T + WALL_RISE, (c) => TL.paintQuantum(c, th));
+    add(scene, 'quantum_ghost', T, T, (c) => TL.paintQuantumGhost(c, th));
+  }
+  if (type === 'laser') add(scene, 'emitter', T, T + WALL_RISE, (c) => TL.paintEmitter(c, th));
+  if (type === 'conveyor') for (let f = 0; f < BELT_FRAMES; f++) add(scene, `belt_${f}`, T, T, (c) => TL.paintBelt(c, th, f, BELT_FRAMES));
+  if (type === 'train') {
+    add(scene, 'track', T, T, (c) => TL.paintTrack(c, th));
+    add(scene, 'tunnel', T, T + WALL_RISE, (c) => TL.paintTunnel(c, th));
+  }
+  if (type === 'water') add(scene, 'caustics', 512, 512, (c, w, h) => FX.paintCaustics(c, w, h));
+  add(scene, `sky_${type}`, 512, 512, (ctx, w, h) => {
+    const r = rng(type.length * 977);
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, rgba(th.sky0));
+    g.addColorStop(1, rgba(th.sky1));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    for (let k = 0; k < 5; k++) glow(ctx, r() * w, r() * h, 80 + r() * 120, th.nebula, 0.12 + r() * 0.1);
+    for (let k = 0; k < 140; k++) {
+      ctx.fillStyle = `rgba(255,255,255,${0.2 + r() * 0.8})`;
+      const s = r() < 0.08 ? 2.5 : 1.3;
+      ctx.fillRect(r() * w, r() * h, s, s);
+    }
+    for (let k = 0; k < 6; k++) glow(ctx, r() * w, r() * h, 5, hex('#ffffff'), 0.7);
+  });
+}

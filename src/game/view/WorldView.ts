@@ -1,0 +1,770 @@
+// Draws a World: static arena sprites built once, dynamic entities synced every frame, plus effects.
+import Phaser from 'phaser';
+import { DX, DY, Tile } from '../../core/types';
+import type { Bomb, Explosion, GameEvent, Pickup, Projectile, Robot, Telegraph, World } from '../../core/world';
+import { BELT_FRAMES, CRATE_VARIANTS, FLAME_FRAMES, FLOOR_VARIANTS, WALL_VARIANTS } from '../art/textures';
+import { PAD_COLORS } from '../art/themes';
+import { CRATE_RISE } from '../art/tiles';
+import { toInt } from '../art/paint';
+import { CSS, FONT_UI, T, WALL_RISE } from '../config';
+import { BossRig, CadetRig, RobotRig } from './rigs';
+
+type Img = Phaser.GameObjects.Image;
+
+export const TOP = WALL_RISE + 8;
+export const wx = (x: number): number => x * T + T / 2;
+export const wy = (y: number): number => y * T + T / 2 + TOP;
+const FEET = T * 0.26;
+
+/** Depth bands. */
+const D_FLOOR = 0;
+const D_OVER = 1;
+const row = (y: number) => 10 + wy(y) + T / 2;
+
+interface FlameView {
+  imgs: { img: Img; glow: Img; dist: number; part: 'c' | 'arm' | 'tip' }[];
+  col: 'fire' | 'gold' | 'boss';
+}
+
+export class WorldView {
+  readonly scene: Phaser.Scene;
+  readonly w: World;
+  readonly widthPx: number;
+  readonly heightPx: number;
+  private walls = new Map<number, Img>();
+  private crates = new Map<number, Img>();
+  private quantum = new Map<number, { wall: Img; ghost: Img }>();
+  private belts: Img[] = [];
+  private beamImgs: Img[] = [];
+  private padImgs: { pad: Img; swirl: Img }[] = [];
+  private trackWarn = new Map<number, Img[]>();
+  private bombs = new Map<number, { img: Img; label: Phaser.GameObjects.Text | null; spark: Img | null }>();
+  private flames = new Map<number, FlameView>();
+  private pickups = new Map<number, Img>();
+  private robots = new Map<number, RobotRig>();
+  private dyingRobots: RobotRig[] = [];
+  private hpBars = new Map<number, Phaser.GameObjects.Graphics>();
+  private projectiles = new Map<number, Img>();
+  private telegraphs = new Map<number, { imgs: Img[]; rock: Img | null }>();
+  private trains = new Map<number, Img[]>();
+  private slimes = new Map<string, Img>();
+  private puddles = new Map<string, Img>();
+  private lingers = new Map<string, Img>();
+  private laserBeams = new Map<number, Img[]>();
+  private portalImg: Img;
+  private portalSwirl: Img;
+  readonly cadet: CadetRig;
+  private boss: BossRig | null = null;
+  private bossGone = false;
+  private sparks: Phaser.GameObjects.Particles.ParticleEmitter;
+  private smoke: Phaser.GameObjects.Particles.ParticleEmitter;
+  private embers: Phaser.GameObjects.Particles.ParticleEmitter;
+  private bubbles: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
+  private caustics: Phaser.GameObjects.TileSprite | null = null;
+  private time = 0;
+  private beltT = 0;
+  shakeEnabled = true;
+
+  constructor(scene: Phaser.Scene, w: World) {
+    this.scene = scene;
+    this.w = w;
+    this.widthPx = w.W * T;
+    this.heightPx = w.H * T + TOP;
+    const type = w.info.type;
+
+    // Floor.
+    for (let y = 0; y < w.H; y++) {
+      for (let x = 0; x < w.W; x++) {
+        const t = w.tiles[y * w.W + x] as Tile;
+        if (t === Tile.Border) continue;
+        const v = (x * 7 + y * 13 + ((x * y) % 5)) % 7 === 0 ? 1 : (x * 3 + y) % 11 === 0 ? 2 : 0;
+        const key = `floor_${type}_${(x + y) % 2 ? 'b' : 'a'}${v % FLOOR_VARIANTS}`;
+        scene.add.image(wx(x), wy(y), key).setDepth(D_FLOOR);
+      }
+    }
+    // Special floors.
+    const hz = w.hazards;
+    if (hz.belt) {
+      for (let i = 0; i < hz.belt.dirs.length; i++) {
+        const d = hz.belt.dirs[i]!;
+        if (d < 0) continue;
+        const x = i % w.W;
+        const y = (i - x) / w.W;
+        const img = scene.add.image(wx(x), wy(y), 'belt_0').setDepth(D_OVER).setAngle([-90, 0, 90, 180][d]!);
+        this.belts.push(img);
+      }
+    }
+    if (hz.trains) {
+      for (const tr of hz.trains.tracks) {
+        for (let x = 1; x < w.W - 1; x++) scene.add.image(wx(x), wy(tr.row), 'track').setDepth(D_OVER);
+        this.trackWarn.set(tr.row, Array.from({ length: w.W - 2 }, (_, k) => scene.add.image(wx(k + 1), wy(tr.row), 'track_warn').setDepth(D_OVER + 0.5).setVisible(false)));
+      }
+    }
+    if (hz.toxic) {
+      for (let i = 0; i < hz.toxic.length; i++) {
+        if (!hz.toxic[i]) continue;
+        const x = i % w.W;
+        const y = (i - x) / w.W;
+        scene.add.image(wx(x), wy(y), `toxic_${(x + y) % 3}`).setDepth(D_OVER);
+      }
+    }
+    for (const pd of hz.pads) {
+      const col = toInt(PAD_COLORS[pd.pair % PAD_COLORS.length]!);
+      const pad = scene.add.image(wx(pd.x), wy(pd.y), 'pad').setTint(col).setDepth(D_OVER);
+      const swirl = scene.add.image(wx(pd.x), wy(pd.y), 'swirl').setTint(col).setDepth(D_OVER + 0.2).setBlendMode(Phaser.BlendModes.ADD);
+      this.padImgs.push({ pad, swirl });
+    }
+    for (const b of hz.beams) {
+      const horiz = b.y0 === b.y1;
+      const n = horiz ? Math.abs(b.x1 - b.x0) - 1 : Math.abs(b.y1 - b.y0) - 1;
+      for (let k = 1; k <= n; k++) {
+        const x = horiz ? Math.min(b.x0, b.x1) + k : b.x0;
+        const y = horiz ? b.y0 : Math.min(b.y0, b.y1) + k;
+        this.beamImgs.push(scene.add.image(wx(x), wy(y) - 18, 'beam_red').setAngle(horiz ? 0 : 90).setDepth(row(y) + 5).setBlendMode(Phaser.BlendModes.ADD));
+      }
+    }
+    // Portal (under its brick; shown when revealed).
+    this.portalImg = scene.add.image(wx(w.portal.x), wy(w.portal.y), 'portal_locked').setDepth(D_OVER + 0.3).setVisible(false);
+    this.portalSwirl = scene.add.image(wx(w.portal.x), wy(w.portal.y), 'swirl').setDepth(D_OVER + 0.4).setVisible(false).setBlendMode(Phaser.BlendModes.ADD);
+
+    // Walls, crates, quantum.
+    for (let y = 0; y < w.H; y++) {
+      for (let x = 0; x < w.W; x++) {
+        const i = y * w.W + x;
+        const t = w.tiles[i] as Tile;
+        const bx = wx(x);
+        const by = wy(y) + T / 2;
+        if (t === Tile.Border) {
+          const tunnel = hz.trains?.tracks.some((tr) => tr.row === y) && (x === 0 || x === w.W - 1);
+          this.walls.set(i, scene.add.image(bx, by, tunnel ? 'tunnel' : `border_${type}_${(x + y) % 5 === 0 ? 1 : 0}`).setOrigin(0.5, 1).setDepth(row(y)));
+        } else if (t === Tile.Hard) {
+          this.walls.set(i, scene.add.image(bx, by, `wall_${type}_${(x * 5 + y * 3) % WALL_VARIANTS}`).setOrigin(0.5, 1).setDepth(row(y)));
+        } else if (t === Tile.Emitter) {
+          this.walls.set(i, scene.add.image(bx, by, 'emitter').setOrigin(0.5, 1).setDepth(row(y)));
+        } else if (t === Tile.Quantum) {
+          const ghost = scene.add.image(wx(x), wy(y), 'quantum_ghost').setDepth(D_OVER);
+          const wall = scene.add.image(bx, by, 'quantum').setOrigin(0.5, 1).setDepth(row(y));
+          this.quantum.set(i, { wall, ghost });
+        } else if (t === Tile.Soft) {
+          this.addCrate(x, y);
+        }
+      }
+    }
+
+    if (type === 'water') {
+      this.caustics = scene.add.tileSprite(0, 0, this.widthPx, this.heightPx, 'caustics').setOrigin(0).setDepth(9000).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.6);
+      this.bubbles = scene.add.particles(0, 0, 'bubble', {
+        x: { min: 0, max: this.widthPx }, y: this.heightPx, lifespan: 6000, speedY: { min: -60, max: -110 }, speedX: { min: -10, max: 10 },
+        scale: { min: 0.5, max: 1.4 }, alpha: { start: 0.8, end: 0 }, frequency: 220, quantity: 1,
+      }).setDepth(9001);
+    }
+
+    this.cadet = new CadetRig(scene);
+    if (w.boss) this.boss = new BossRig(scene, w.boss);
+
+    this.sparks = scene.add.particles(0, 0, 'dot', {
+      lifespan: { min: 250, max: 600 }, speed: { min: 120, max: 420 }, angle: { min: 0, max: 360 }, scale: { start: 0.9, end: 0 },
+      blendMode: 'ADD', gravityY: 500, emitting: false,
+    }).setDepth(9500);
+    this.smoke = scene.add.particles(0, 0, 'smoke', {
+      lifespan: { min: 500, max: 1000 }, speed: { min: 20, max: 80 }, angle: { min: 0, max: 360 }, scale: { start: 0.6, end: 1.6 },
+      alpha: { start: 0.55, end: 0 }, emitting: false,
+    }).setDepth(9400);
+    this.embers = scene.add.particles(0, 0, 'puff', {
+      lifespan: { min: 200, max: 420 }, speed: { min: 10, max: 60 }, scale: { start: 1.3, end: 0.2 }, alpha: { start: 0.7, end: 0 },
+      tint: [0xffb02e, 0xff6a1a, 0xffe08a], blendMode: 'ADD', emitting: false,
+    }).setDepth(9450);
+  }
+
+  private addCrate(x: number, y: number): void {
+    const i = y * this.w.W + x;
+    if (this.crates.has(i)) return;
+    const v = (x * 11 + y * 7) % CRATE_VARIANTS;
+    this.crates.set(i, this.scene.add.image(wx(x), wy(y) + T / 2, `crate_${this.w.info.type}_${v}`).setOrigin(0.5, 1).setDepth(row(y) - 1));
+  }
+
+  /** Feet position of the player in world px. */
+  playerPx(): { x: number; y: number } {
+    return { x: wx(this.w.player.x), y: wy(this.w.player.y) + FEET };
+  }
+
+  handle(ev: GameEvent): void {
+    switch (ev.e) {
+      case 'brick': {
+        const i = ev.y * this.w.W + ev.x;
+        const img = this.crates.get(i);
+        if (img) {
+          this.crates.delete(i);
+          this.shatter(img, ev.x, ev.y);
+        }
+        break;
+      }
+      case 'explode': {
+        const x = wx(ev.x);
+        const y = wy(ev.y);
+        this.sparks.explode(ev.golden ? 26 : 14, x, y);
+        this.smoke.explode(6, x, y);
+        const flash = this.scene.add.image(x, y, 'puff').setBlendMode(Phaser.BlendModes.ADD).setDepth(9300)
+          .setTint(ev.owner === 'boss' ? 0xff3fa4 : ev.golden ? 0xffe14a : 0xffb02e).setScale(2.2);
+        this.scene.tweens.add({ targets: flash, scale: 4.5, alpha: 0, duration: 260, onComplete: () => flash.destroy() });
+        const ring = this.scene.add.image(x, y, 'shock').setDepth(9300).setScale(0.3).setAlpha(0.8);
+        this.scene.tweens.add({ targets: ring, scale: 2.2, alpha: 0, duration: 340, onComplete: () => ring.destroy() });
+        this.shake(ev.golden ? 0.012 : 0.006, ev.golden ? 260 : 150);
+        break;
+      }
+      case 'robotDie': {
+        const rig = this.robots.get(ev.id);
+        if (rig) {
+          this.robots.delete(ev.id);
+          rig.startDeath();
+          this.dyingRobots.push(rig);
+          this.sparks.explode(10, wx(ev.x), wy(ev.y) - 30);
+        }
+        this.hpBars.get(ev.id)?.destroy();
+        this.hpBars.delete(ev.id);
+        break;
+      }
+      case 'robotHurt':
+        this.floatText(wx(ev.x), wy(ev.y) - 70, `${ev.dmg}`, CSS.ink, 20);
+        break;
+      case 'playerHurt':
+        this.floatText(wx(ev.x), wy(ev.y) - 110, `-${ev.dmg}`, CSS.red, 26);
+        this.shake(0.008, 160);
+        break;
+      case 'gold':
+        this.floatText(wx(ev.x), wy(ev.y) - 40, `+${ev.amount}`, CSS.gold, 24);
+        this.sparks.explode(6, wx(ev.x), wy(ev.y));
+        break;
+      case 'reveal':
+        if (ev.what === 'portal') this.ring(wx(ev.x), wy(ev.y), 0x7ff6ff);
+        break;
+      case 'portalOpen':
+        this.ring(wx(ev.x), wy(ev.y), 0x7ff6ff);
+        this.ring(wx(ev.x), wy(ev.y), 0xffffff, 120);
+        break;
+      case 'teleport':
+        this.ring(wx(ev.fromX), wy(ev.fromY), toInt(PAD_COLORS[ev.pair % PAD_COLORS.length]!));
+        this.ring(wx(ev.toX), wy(ev.toY), toInt(PAD_COLORS[ev.pair % PAD_COLORS.length]!));
+        break;
+      case 'impact': {
+        const x = wx(ev.x);
+        const y = wy(ev.y);
+        if (ev.style === 'asteroid' || ev.style === 'meteor' || ev.style === 'stomp') {
+          this.smoke.explode(10, x, y);
+          this.embers.explode(8, x, y);
+          this.sparks.explode(12, x, y);
+          this.shake(ev.style === 'stomp' ? 0.012 : 0.01, 220);
+          const ring = this.scene.add.image(x, y, 'shock').setDepth(9300).setScale(0.4);
+          this.scene.tweens.add({ targets: ring, scale: ev.style === 'stomp' ? 4 : 2, alpha: 0, duration: 400, onComplete: () => ring.destroy() });
+        } else if (ev.style === 'crate') {
+          this.smoke.explode(6, x, y);
+        } else if (ev.style === 'strike' || ev.style === 'bubble') {
+          this.sparks.explode(10, x, y);
+        }
+        break;
+      }
+      case 'bossDie': {
+        const x = wx(ev.x);
+        const y = wy(ev.y);
+        for (let k = 0; k < 10; k++) {
+          this.scene.time.delayedCall(k * 110, () => {
+            const ox = x + (Math.random() - 0.5) * 180;
+            const oy = y - 60 + (Math.random() - 0.5) * 160;
+            this.sparks.explode(16, ox, oy);
+            this.embers.explode(10, ox, oy);
+            this.smoke.explode(5, ox, oy);
+            this.shake(0.012, 120);
+          });
+        }
+        this.scene.time.delayedCall(1150, () => {
+          this.boss?.destroy();
+          this.boss = null;
+          this.bossGone = true;
+          this.ring(x, y, 0xffffff, 300);
+        });
+        break;
+      }
+      case 'bossHurt':
+        if (this.w.boss) this.floatText(wx(this.w.boss.x), wy(this.w.boss.y) - 180, `${ev.dmg}`, CSS.ink, 26);
+        break;
+      case 'split':
+        this.ring(wx(ev.x), wy(ev.y), 0xff5fc0, 60);
+        break;
+      case 'summon':
+        this.ring(wx(ev.x), wy(ev.y), 0xff3fa4, 60);
+        this.sparks.explode(8, wx(ev.x), wy(ev.y));
+        break;
+      case 'ghost':
+        this.ring(wx(this.w.player.x), wy(this.w.player.y), 0x9ff4ff, 70);
+        break;
+      case 'kick':
+        this.sparks.explode(5, wx(ev.x), wy(ev.y));
+        break;
+      default:
+        break;
+    }
+  }
+
+  private shatter(img: Img, x: number, y: number): void {
+    const type = this.w.info.type;
+    const cx = wx(x);
+    const cy = wy(y);
+    img.destroy();
+    this.smoke.explode(5, cx, cy);
+    for (let k = 0; k < 5; k++) {
+      const s = this.scene.add.image(cx + (Math.random() - 0.5) * 30, cy - 10, `shard_${type}_${k % 4}`).setDepth(row(y) + 2);
+      const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
+      const sp = 140 + Math.random() * 200;
+      const vx = Math.cos(ang) * sp;
+      const vy0 = Math.sin(ang) * sp;
+      const ground = cy + 10 + Math.random() * 30;
+      const state = { vy: vy0, t: 0 };
+      this.scene.tweens.addCounter({
+        from: 0, to: 1, duration: 900,
+        onUpdate: (_tw, target) => {
+          const dt = 1 / 60;
+          state.t += dt;
+          state.vy += 900 * dt;
+          s.x += vx * dt * (s.y >= ground ? 0.3 : 1);
+          s.y = Math.min(ground, s.y + state.vy * dt);
+          s.rotation += 0.2;
+          s.alpha = 1 - Math.max(0, (target.value - 0.5) * 2);
+        },
+        onComplete: () => s.destroy(),
+      });
+    }
+  }
+
+  ring(x: number, y: number, color: number, size = 90): void {
+    const r = this.scene.add.image(x, y, 'ring').setTint(color).setDepth(9350).setScale(0.2).setBlendMode(Phaser.BlendModes.ADD);
+    this.scene.tweens.add({ targets: r, scale: size / 64, alpha: 0, duration: 450, onComplete: () => r.destroy() });
+  }
+
+  floatText(x: number, y: number, s: string, color: string, size: number): void {
+    const t = this.scene.add.text(x, y, s, {
+      fontFamily: FONT_UI, fontSize: `${size}px`, fontStyle: 'bold', color, stroke: '#060a1c', strokeThickness: 5,
+    }).setOrigin(0.5).setDepth(9800);
+    this.scene.tweens.add({ targets: t, y: y - 50, alpha: 0, duration: 800, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+  }
+
+  shake(intensity: number, duration: number): void {
+    if (!this.shakeEnabled) return;
+    this.scene.cameras.main.shake(duration, intensity);
+  }
+
+  update(dt: number): void {
+    this.time += dt;
+    const w = this.w;
+    const time = this.time;
+
+    // Belts.
+    if (this.belts.length) {
+      this.beltT += dt * (w.hazards.belt?.speed ?? 1) * 4;
+      const f = Math.floor(this.beltT) % BELT_FRAMES;
+      for (const b of this.belts) b.setTexture(`belt_${f}`);
+    }
+    for (const b of this.beamImgs) b.setAlpha(0.75 + Math.sin(time * 30 + b.x) * 0.25);
+    for (const p of this.padImgs) p.swirl.rotation = time * 2.5;
+    if (this.caustics) {
+      this.caustics.tilePositionX = time * 14;
+      this.caustics.tilePositionY = Math.sin(time * 0.5) * 20;
+    }
+
+    // Quantum walls.
+    const q = w.hazards.quantum;
+    if (q) {
+      for (const [i, v] of this.quantum) {
+        const g = q.groups[q.group[i]!]!;
+        if (g.solid) {
+          v.wall.setVisible(true).setAlpha(0.95);
+          v.ghost.setVisible(false);
+        } else if (g.warning) {
+          v.wall.setVisible(true).setAlpha(0.15 + Math.abs(Math.sin(time * 14)) * 0.4);
+          v.ghost.setVisible(true).setAlpha(1);
+        } else {
+          v.wall.setVisible(false);
+          v.ghost.setVisible(true).setAlpha(0.4 + Math.sin(time * 3) * 0.15);
+        }
+      }
+    }
+
+    // Crates placed by bosses.
+    if (w.info.boss) {
+      for (let i = 0; i < w.tiles.length; i++) {
+        if (w.tiles[i] === Tile.Soft && !this.crates.has(i)) this.addCrate(i % w.W, Math.floor(i / w.W));
+      }
+    }
+
+    // Portal.
+    if (w.portal.revealed && (!w.info.boss || !w.info.reward)) {
+      this.portalImg.setVisible(true).setTexture(w.portal.open ? 'portal_open' : 'portal_locked');
+      this.portalSwirl.setVisible(w.portal.open).setRotation(-time * 3).setScale(1 + Math.sin(time * 4) * 0.08);
+    }
+
+    this.syncBombs(time);
+    this.syncFlames(dt);
+    this.syncPickups(time);
+    this.syncRobots(dt, time);
+    this.syncPlayer(time);
+    this.syncBoss(time);
+    this.syncProjectiles(time);
+    this.syncTelegraphs(time);
+    this.syncTrains(time);
+    this.syncGround(time);
+  }
+
+  private syncBombs(time: number): void {
+    const seen = new Set<number>();
+    for (const b of this.w.bombs) {
+      seen.add(b.id);
+      let v = this.bombs.get(b.id);
+      if (!v) {
+        const key = b.kind === 'boss' ? 'bomb_boss' : b.kind === 'remote' ? 'bomb_remote' : b.kind === 'cluster' ? 'bomb_cluster' : b.kind === 'child' ? 'bomb_child' : b.golden ? 'bomb_golden' : 'bomb_normal';
+        const img = this.scene.add.image(0, 0, key);
+        const label = b.kind === 'remote' ? this.scene.add.text(0, 0, '2.2', { fontFamily: FONT_UI, fontSize: '20px', fontStyle: 'bold', color: '#ff2a3a', stroke: '#120004', strokeThickness: 3 }).setOrigin(0.5) : null;
+        const spark = b.kind !== 'remote' ? this.scene.add.image(0, 0, 'spark').setBlendMode(Phaser.BlendModes.ADD) : null;
+        v = { img, label, spark };
+        this.bombs.set(b.id, v);
+        img.setScale(0.4);
+        this.scene.tweens.add({ targets: img, scale: 1, duration: 140, ease: 'Back.easeOut' });
+      }
+      const x = wx(b.x);
+      const y = wy(b.y) - 4;
+      const left = b.fuse === Infinity ? 1 : Math.max(0, b.fuse / b.maxFuse);
+      const rate = b.fuse === Infinity ? 3 : 6 + (1 - left) * 22;
+      const pulse = 1 + Math.sin(b.age * rate) * (b.fuse === Infinity ? 0.03 : 0.06 + (1 - left) * 0.06);
+      v.img.setPosition(x, y).setDepth(row(b.y) - 30);
+      if (v.img.scale >= 0.99 || !this.scene.tweens.isTweening(v.img)) v.img.setScale(pulse);
+      if (b.fuse !== Infinity && left < 0.3 && Math.floor(time * 16) % 2 === 0) {
+        v.img.setTint(0xff6060);
+        v.img.setTintMode(Phaser.TintModes.MULTIPLY);
+      } else v.img.clearTint();
+      if (v.label) v.label.setPosition(x, y + 4).setDepth(row(b.y) - 29).setText(b.fuse === Infinity ? '2.2' : (Math.max(0, b.fuse)).toFixed(1));
+      if (v.spark) {
+        const r = b.kind === 'child' ? 22 : 31;
+        v.spark.setPosition(x + Math.sin(time * 40) * 2, y + T * 0.06 - r - 12).setDepth(row(b.y) - 28).setScale(0.6 + Math.random() * 0.5);
+      }
+    }
+    for (const [id, v] of this.bombs) {
+      if (seen.has(id)) continue;
+      v.img.destroy();
+      v.label?.destroy();
+      v.spark?.destroy();
+      this.bombs.delete(id);
+    }
+  }
+
+  private syncFlames(dt: number): void {
+    void dt;
+    const seen = new Set<number>();
+    for (const ex of this.w.explosions) {
+      seen.add(ex.id);
+      let v = this.flames.get(ex.id);
+      if (!v) v = this.makeFlame(ex);
+      const age = ex.life - ex.t;
+      const frame = Math.floor(age * 22) % FLAME_FRAMES;
+      for (const f of v.imgs) {
+        const appear = Phaser.Math.Clamp((age - f.dist * 0.025) / 0.06, 0, 1);
+        const vanish = Phaser.Math.Clamp(ex.t / 0.15, 0, 1);
+        const s = appear * (0.55 + vanish * 0.45);
+        f.img.setTexture(`flame_${v.col}_${f.part}_${frame}`);
+        if (f.part === 'c') f.img.setScale(s * (1 + Math.sin(age * 40) * 0.05));
+        else f.img.setScale(1, s);
+        f.img.setAlpha(appear);
+        f.glow.setAlpha(appear * vanish * 0.55).setScale(1.6 * s);
+      }
+    }
+    for (const [id, v] of this.flames) {
+      if (seen.has(id)) continue;
+      for (const f of v.imgs) {
+        f.img.destroy();
+        f.glow.destroy();
+      }
+      this.flames.delete(id);
+    }
+  }
+
+  private makeFlame(ex: Explosion): FlameView {
+    const col = ex.owner === 'boss' ? 'boss' : ex.golden ? 'gold' : 'fire';
+    const v: FlameView = { imgs: [], col };
+    for (const c of ex.cells) {
+      const part = c.part === 'c' ? 'c' : c.end ? 'tip' : 'arm';
+      const ang = c.dir === -1 ? 0 : [-90, 0, 90, 180][c.dir]!;
+      const x = wx(c.x);
+      const y = wy(c.y) - 6;
+      const img = this.scene.add.image(x, y, `flame_${col}_${part}_0`).setAngle(ang).setDepth(row(c.y) - 20);
+      const glow = this.scene.add.image(x, y, 'puff').setBlendMode(Phaser.BlendModes.ADD).setDepth(row(c.y) - 19)
+        .setTint(col === 'boss' ? 0xff3fa4 : col === 'gold' ? 0xffe14a : 0xff8a2a);
+      v.imgs.push({ img, glow, dist: c.dist, part });
+    }
+    this.flames.set(ex.id, v);
+    return v;
+  }
+
+  private syncPickups(time: number): void {
+    const seen = new Set<number>();
+    for (const pk of this.w.pickups) {
+      seen.add(pk.id);
+      let img = this.pickups.get(pk.id);
+      if (!img) {
+        img = this.scene.add.image(0, 0, pk.kind === 'special' ? 'orb' : pk.kind === 'goldBig' ? 'coin_big' : 'coin');
+        this.pickups.set(pk.id, img);
+      }
+      const pop = Math.min(1, pk.age / 0.25);
+      const hop = pk.age < 0.4 ? -Math.sin((pk.age / 0.4) * Math.PI) * 30 : 0;
+      const bob = Math.sin(time * 4 + pk.id) * (pk.kind === 'special' ? 8 : 3);
+      img.setPosition(wx(pk.x), wy(pk.y) + hop + bob - (pk.kind === 'special' ? 20 : 0)).setDepth(row(pk.y) - 25).setScale(pop * (pk.kind === 'special' ? 1 + Math.sin(time * 5) * 0.06 : 0.85));
+      if (pk.kind === 'special') img.rotation = Math.sin(time * 2) * 0.15;
+    }
+    for (const [id, img] of this.pickups) {
+      if (seen.has(id)) continue;
+      img.destroy();
+      this.pickups.delete(id);
+    }
+    void (null as unknown as Pickup);
+  }
+
+  private syncRobots(dt: number, time: number): void {
+    const w = this.w;
+    for (const r of w.robots) {
+      if (r.state === 'dying') continue;
+      let rig = this.robots.get(r.id);
+      if (!rig) {
+        rig = new RobotRig(this.scene, r.kind);
+        this.robots.set(r.id, rig);
+        if (r.minion) {
+          rig.root.setScale(0.2);
+          this.scene.tweens.add({ targets: rig.root, scale: 1, duration: 300, ease: 'Back.easeOut' });
+        }
+      }
+      const x = wx(r.x);
+      const y = wy(r.y) + FEET;
+      rig.root.setPosition(x, y).setDepth(row(r.y) - 12 + (r.y % 1) * 0);
+      const pdx = w.player.x - r.x;
+      const pdy = w.player.y - r.y;
+      const len = Math.hypot(pdx, pdy) || 1;
+      const inBrick = w.tiles[Math.round(r.y) * w.W + Math.round(r.x)] === Tile.Soft;
+      rig.update(r, time, inBrick, { x: pdx / len, y: pdy / len });
+      this.updateLaser(r);
+      this.updateHpBar(r, x, y);
+    }
+    for (const [id, rig] of this.robots) {
+      if (w.robots.some((r) => r.id === id && r.state !== 'dying')) continue;
+      // Removed without a death event (e.g. boss minions cleared): break apart anyway.
+      this.robots.delete(id);
+      rig.startDeath();
+      this.dyingRobots.push(rig);
+    }
+    this.dyingRobots = this.dyingRobots.filter((rig) => {
+      const alive = rig.updateDeath(dt, () => {
+        this.sparks.explode(14, rig.root.x, rig.root.y - 30);
+        this.embers.explode(6, rig.root.x, rig.root.y - 30);
+        this.smoke.explode(4, rig.root.x, rig.root.y - 20);
+        const flash = this.scene.add.image(rig.root.x, rig.root.y - 30, 'puff').setBlendMode(Phaser.BlendModes.ADD).setDepth(9300).setTint(0xffd08a).setScale(1.2);
+        this.scene.tweens.add({ targets: flash, scale: 2.6, alpha: 0, duration: 220, onComplete: () => flash.destroy() });
+      });
+      if (!alive) rig.destroy();
+      return alive;
+    });
+    for (const [id, imgs] of this.laserBeams) {
+      if (w.robots.some((r) => r.id === id && (r.state === 'fire' || r.state === 'charge'))) continue;
+      for (const i of imgs) i.destroy();
+      this.laserBeams.delete(id);
+    }
+  }
+
+  private updateLaser(r: Robot): void {
+    const old = this.laserBeams.get(r.id);
+    if (r.state !== 'fire' && r.state !== 'charge') {
+      if (old) {
+        for (const i of old) i.destroy();
+        this.laserBeams.delete(r.id);
+      }
+      return;
+    }
+    if (old) for (const i of old) i.destroy();
+    const imgs: Img[] = [];
+    const horiz = r.dir === 1 || r.dir === 3;
+    if (r.state === 'fire' && r.beam) {
+      for (const c of r.beam) {
+        imgs.push(this.scene.add.image(wx(c.x), wy(c.y) - 30, 'beam_red').setAngle(horiz ? 0 : 90).setBlendMode(Phaser.BlendModes.ADD).setDepth(row(c.y) + 6).setScale(1, 1.3));
+      }
+    } else {
+      // Aim line while charging.
+      let x = Math.round(r.x);
+      let y = Math.round(r.y);
+      for (let k = 0; k < 10; k++) {
+        x += DX[r.dir]!;
+        y += DY[r.dir]!;
+        const t = this.w.tiles[y * this.w.W + x];
+        if (t === undefined || t === Tile.Hard || t === Tile.Border || t === Tile.Soft || t === Tile.Emitter || (t === Tile.Quantum && this.w.qSolid[y * this.w.W + x])) break;
+        imgs.push(this.scene.add.image(wx(x), wy(y) - 30, 'beam_red').setAngle(horiz ? 0 : 90).setBlendMode(Phaser.BlendModes.ADD).setDepth(row(y) + 6).setScale(1, 0.18).setAlpha(0.6));
+      }
+    }
+    this.laserBeams.set(r.id, imgs);
+  }
+
+  private updateHpBar(r: Robot, x: number, y: number): void {
+    let g = this.hpBars.get(r.id);
+    if (r.hp >= r.maxHp) {
+      g?.setVisible(false);
+      return;
+    }
+    if (!g) {
+      g = this.scene.add.graphics();
+      this.hpBars.set(r.id, g);
+    }
+    g.setVisible(true).setDepth(9700);
+    g.clear();
+    const bw = 54;
+    g.fillStyle(0x060a1c, 0.85);
+    g.fillRoundedRect(x - bw / 2 - 2, y - 104, bw + 4, 10, 4);
+    g.fillStyle(0xff4a5a, 1);
+    g.fillRoundedRect(x - bw / 2, y - 102, bw * (r.hp / r.maxHp), 6, 3);
+  }
+
+  private syncPlayer(time: number): void {
+    const p = this.w.player;
+    const { x, y } = this.playerPx();
+    this.cadet.root.setPosition(x, y).setDepth(row(p.y) - 11);
+    this.cadet.update({
+      dir: p.facing, moving: p.moving, anim: p.anim, kick: p.kickT, flash: p.flash, ghost: p.ghostT > 0, dead: p.dead, deadT: p.deadT,
+      won: p.won, wonT: p.wonT, time,
+    });
+    if (p.won && p.wonT < 0.05) this.ring(x, y - 40, 0x7ff6ff, 120);
+  }
+
+  private syncBoss(time: number): void {
+    const b = this.w.boss;
+    if (!b || !this.boss || this.bossGone) return;
+    this.boss.root.setPosition(wx(b.x), wy(b.y) + T * 0.55).setDepth(row(b.y + 0.5) - 5);
+    this.boss.update(b, time);
+    if (b.dead) {
+      this.boss.root.x += (Math.random() - 0.5) * 10;
+      this.boss.root.alpha = 1 - Math.min(1, b.timer / 1.2) * 0.5;
+    }
+  }
+
+  private syncProjectiles(time: number): void {
+    const seen = new Set<number>();
+    for (const pr of this.w.projectiles) {
+      seen.add(pr.id);
+      let img = this.projectiles.get(pr.id);
+      if (!img) {
+        img = this.scene.add.image(0, 0, `proj_${pr.style}`).setBlendMode(Phaser.BlendModes.NORMAL);
+        this.projectiles.set(pr.id, img);
+      }
+      img.setPosition(wx(pr.x), wy(pr.y) - 30).setDepth(row(pr.y) + 4).setRotation(pr.style === 'shard' ? Math.atan2(pr.vy, pr.vx) + Math.PI / 2 : time * 6);
+    }
+    for (const [id, img] of this.projectiles) {
+      if (seen.has(id)) continue;
+      img.destroy();
+      this.projectiles.delete(id);
+    }
+    void (null as unknown as Projectile);
+  }
+
+  private syncTelegraphs(time: number): void {
+    const seen = new Set<number>();
+    for (const t of this.w.telegraphs) {
+      seen.add(t.id);
+      let v = this.telegraphs.get(t.id);
+      if (!v) v = this.makeTelegraph(t);
+      const k = 1 - Math.max(0, t.t) / t.total;
+      const blink = 0.35 + Math.abs(Math.sin(time * (6 + k * 18))) * 0.55;
+      if (!t.fired) {
+        for (const i of v.imgs) i.setAlpha(blink);
+        if (v.rock) {
+          const fall = Phaser.Math.Clamp((k - 0.55) / 0.45, 0, 1);
+          const c = t.cells[0]!;
+          v.rock.setVisible(fall > 0).setPosition(wx(c.x) + (1 - fall) * 260, wy(c.y) - (1 - fall) * 520).setScale(0.6 + fall * 0.6).setRotation(time * 4);
+        }
+      } else {
+        // Beam hold: bright white beam.
+        for (const i of v.imgs) i.setTint(0xffffff).setAlpha(0.85 + Math.random() * 0.15);
+        if (v.rock) v.rock.setVisible(false);
+      }
+    }
+    for (const [id, v] of this.telegraphs) {
+      if (seen.has(id)) continue;
+      for (const i of v.imgs) i.destroy();
+      v.rock?.destroy();
+      this.telegraphs.delete(id);
+    }
+  }
+
+  private makeTelegraph(t: Telegraph): { imgs: Img[]; rock: Img | null } {
+    const color = t.style === 'beam' ? 0xff3fa4 : t.style === 'crate' ? 0xffd23a : t.style === 'bubble' ? 0x7fffe0 : t.style === 'asteroid' || t.style === 'meteor' ? 0xff9a3c : t.style === 'dash' ? 0xff5050 : 0xff3a4a;
+    const imgs: Img[] = [];
+    const round = t.style === 'asteroid' || t.style === 'meteor';
+    for (const c of t.cells) {
+      const key = round ? 'target' : 'warn';
+      const img = this.scene.add.image(wx(c.x), wy(c.y), key).setTint(color).setDepth(D_OVER + 0.8).setBlendMode(Phaser.BlendModes.ADD);
+      if (t.style === 'beam' || t.style === 'dash') img.setTexture('white').setDisplaySize(T * 0.96, T * 0.7).setDepth(row(c.y) + 6);
+      imgs.push(img);
+    }
+    const rock = round ? this.scene.add.image(0, 0, 'asteroid').setDepth(9200).setVisible(false) : null;
+    const v = { imgs, rock };
+    this.telegraphs.set(t.id, v);
+    return v;
+  }
+
+  private syncTrains(time: number): void {
+    const tr = this.w.hazards.trains;
+    if (!tr) return;
+    const warnRows = new Set<number>();
+    const seen = new Set<number>();
+    for (const t of tr.list) {
+      if (t.warn > 0) {
+        warnRows.add(t.row);
+        continue;
+      }
+      seen.add(t.id);
+      let cars = this.trains.get(t.id);
+      if (!cars) {
+        cars = Array.from({ length: t.length }, (_, k) => this.scene.add.image(0, 0, k === 0 ? 'train_head' : 'train_car').setOrigin(0.5, 1));
+        this.trains.set(t.id, cars);
+        this.shake(0.004, 300);
+      }
+      cars.forEach((c, k) => c.setPosition(wx(t.x + k), wy(t.row) + T / 2 + 4).setDepth(row(t.row) - 2));
+    }
+    for (const [id, cars] of this.trains) {
+      if (seen.has(id)) continue;
+      for (const c of cars) c.destroy();
+      this.trains.delete(id);
+    }
+    for (const [r, imgs] of this.trackWarn) {
+      const on = warnRows.has(r) && Math.floor(time * 6) % 2 === 0;
+      for (const i of imgs) i.setVisible(on);
+    }
+  }
+
+  private syncGround(time: number): void {
+    const sync = (map: Map<string, Img>, list: { x: number; y: number; t: number }[], key: string, life: number, depth: number, extra?: (img: Img) => void) => {
+      const seen = new Set<string>();
+      for (const s of list) {
+        const k = `${s.x},${s.y}`;
+        seen.add(k);
+        let img = map.get(k);
+        if (!img) {
+          img = this.scene.add.image(wx(s.x), wy(s.y), key).setDepth(depth);
+          map.set(k, img);
+        }
+        img.setAlpha(Math.min(1, s.t / (life * 0.4)));
+        extra?.(img);
+      }
+      for (const [k, img] of map) {
+        if (seen.has(k)) continue;
+        img.destroy();
+        map.delete(k);
+      }
+    };
+    sync(this.slimes, this.w.hazards.slime, 'slime', 1.5, D_OVER + 0.6);
+    sync(this.puddles, this.w.hazards.puddles, 'puddle', 6, D_OVER + 0.6);
+    sync(this.lingers, this.w.lingers, 'flame_linger_c_0', 1.5, D_OVER + 0.7, (img) => {
+      img.setTexture(`flame_linger_c_${Math.floor(time * 12) % FLAME_FRAMES}`).setScale(0.55 + Math.sin(time * 20) * 0.04).setBlendMode(Phaser.BlendModes.ADD);
+    });
+  }
+}
+
+export type { Bomb };
