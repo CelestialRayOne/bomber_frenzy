@@ -286,9 +286,9 @@ export class RobotRig {
             arm.rotation = -sw * 0.5 - wind * 0.6 - strike * 1.7;
           } else {
             arm.setPosition(s * 33, -34);
-            const reach = f === 'front' ? -1 : 1;
-            arm.rotation = -s * (0.25 + sw * s * 0.3) + s * reach * (wind * -0.4 + strike * 0.9);
-            arm.scaleY = 1 - strike * 0.25;
+            // Wind out, then pinch in toward the target (foreshortened: the claws come at the camera or go away).
+            arm.rotation = -s * (0.25 + sw * s * 0.3) - s * wind * 0.45 + s * strike * 1.0;
+            arm.scaleY = 1 - strike * 0.3;
           }
           const j1 = p[i === 0 ? 'jawL1' : 'jawR1']!;
           const j2 = p[i === 0 ? 'jawL2' : 'jawR2']!;

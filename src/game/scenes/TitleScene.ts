@@ -28,7 +28,7 @@ export class TitleScene extends Phaser.Scene {
     const { width, height } = this.scale;
     menuBackdrop(this);
     // Parade along the horizon.
-    const groundY = height * 0.68 + 40;
+    const groundY = height * 0.9; // on the grid floor, clear of the menu buttons
     const cadet = new CadetRig(this);
     cadet.root.setScale(1.1);
     const kinds: RobotKind[] = ['walker', 'hunter', 'laser', 'charger', 'phantom', 'splitter'];
@@ -43,11 +43,11 @@ export class TitleScene extends Phaser.Scene {
       const t = this.game.loop.time / 1000;
       const span = width + 900;
       const cx = ((t * speed) % span) - 150;
-      cadet.root.setPosition(cx, groundY).setDepth(groundY);
+      cadet.root.setPosition(cx, groundY);
       cadet.update({ dir: 1 as Dir, moving: true, anim: t * 1.4, kick: 0, flash: 0, ghost: false, dead: false, deadT: 0, won: false, wonT: 0, time: t });
       bots.forEach((b, i) => {
         const bx = cx - 150 - i * 115;
-        b.root.setPosition(bx, groundY + (i % 2) * 8).setDepth(groundY);
+        b.root.setPosition(bx, groundY + (i % 2) * 8);
         const fake = { kind: b.kind, x: 0, y: 0, tx: 1, ty: 0, dir: 1, state: 'walk', anim: t + i, awake: true, alert: 1, flash: 0, slowed: 0, timer: 0, id: i } as unknown as Robot;
         b.update(fake, t, false, { x: 1, y: 0 });
       });
