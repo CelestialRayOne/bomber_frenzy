@@ -32,13 +32,13 @@ export type SpecialId =
   | 'remote' | 'cluster' | 'line'
   | 'magnet' | 'wallpass' | 'slime'
   | 'golden' | 'pierce' | 'linger'
-  | 'kick' | 'shield' | 'goldArmor' | 'regen';
+  | 'kick' | 'shield' | 'regen';
 
 export const SPECIAL_CATEGORY: Readonly<Record<SpecialId, Category>> = {
   remote: 'bomb', cluster: 'bomb', line: 'bomb',
   magnet: 'move', wallpass: 'move', slime: 'move',
   golden: 'flame', pierce: 'flame', linger: 'flame',
-  kick: 'util', shield: 'util', goldArmor: 'util', regen: 'util',
+  kick: 'util', shield: 'util', regen: 'util',
 };
 export const SPECIAL_IDS = Object.keys(SPECIAL_CATEGORY) as SpecialId[];
 

@@ -50,7 +50,7 @@ building, tunable at any time; change this file when a choice changes.
   diagonals are as fast as straight moves **(owner: more fluid and dynamic)**. Pressing into a wall corner glides
   you round it into the open lane **(owner: glide from a bit further than before)**; choice: from up to 0.8 tiles
   off the lane. Sliding along a wall while holding a diagonal keeps full speed.
-- Base speed 3 tiles/s **(owner)**. Speed upgrades give +0.5 tiles/s per level, 8 levels, up to 7.0 **(owner)**;
+- Base speed 3 tiles/s **(owner)**. Speed upgrades give +0.3 tiles/s per level, 10 levels, up to 6.0 **(owner: cap 6)**;
   robots get faster with the level number to compensate **(owner)** (choice: +0.5% per level, x1.75 at level 150).
 - Touch: floating joystick on the left half of the screen **(owner)**, action buttons on the right.
 - Keyboard **(owner: WASD free, arrows, Space)**: arrows or WASD move, Space/J lays a bomb, Q/K = bomb-type
@@ -63,12 +63,13 @@ building, tunable at any time; change this file when a choice changes.
 ## Bombs and flames
 
 - Flames burn for 0.45 s **(owner: 0.1 s shorter than before)**.
-- Fuse 2.2 s. Start with 1 bomb, max 10 **(owner)**. Flame range starts at 3 (centre + 2) **(owner)** and is a basic
-  upgrade **(owner)**, max 8.
+- Fuse 2.2 s. Start with 1 bomb; bomb capacity has 10 upgrade levels, so up to 11 **(owner)**. Flame range starts at
+  3 (centre + 2) **(owner)** and is a basic upgrade, +1 per level, 10 levels **(owner)**.
 - The flame is a cross. Each arm stops at a hard wall, and destroys and stops at the first soft brick. Bombs in the
   path chain-detonate after 0.1 s **(owner)**. Flames pass through robots **(owner)**, gold and pickups.
 - A brick swallows the flame that breaks it: no fire and no damage on its cell, for anyone **(owner)**. While it
-  collapses it keeps absorbing the flames of any number of other bombs **(owner)**. It visibly crumbles and blocks
+  collapses it keeps absorbing the flames of any number of other bombs **(owner)**. It bursts into flames as it
+  breaks, like Atomic Bomberman (owner; visual only, the cell still never hurts anyone). It visibly crumbles and blocks
   the way for about 0.3 s before anyone can walk through **(owner)**.
 - Flames hit each unit once per explosion, with no invulnerability frames for anyone **(owner)**. Your own flames
   hurt you as much as they hurt robots **(owner)**, minus Flame Shield.
@@ -81,12 +82,13 @@ building, tunable at any time; change this file when a choice changes.
 - Regular level: kill every robot and find the portal hidden in a soft brick. A portal found early stays locked
   until all robots are dead **(owner)**. Killing every robot does not reveal where the portal is **(owner)**; if
   it is still hidden 15 s after it unlocks, its brick glows and blinks cyan **(owner: obvious)**.
-- Boss level: the boss is spawned at the far right of the map **(owner)**. Bosses 1-13 drop their special power-up,
-  and picking it up wins the level **(owner)**. Bosses 14-15 drop gold, and their level is finished through the
+- Boss level: the boss is spawned at the far right of the map **(owner)**. Bosses 1-12 (levels 10-120) drop their special
+  power-up, and picking it up wins the level **(owner)**. Bosses 13-15 drop scraps, and their level is finished through the
   hidden portal once the boss and all robots are dead.
-- Gold: about 25% of bricks hide gold **(owner)**. Robots drop more than bricks **(owner)**. Flames don't destroy
-  gold **(owner)**. Each level also pays a completion bonus.
-- Death costs the gold collected this round plus 5% of your saved gold. Upgrades are never lost **(owner)**.
+- The currency is **Scraps**: metal scraps (nuts, gears, bent plates), not gold **(owner)**. About 25% of bricks hide
+  scraps **(owner)**. Robots drop more than bricks **(owner)**. Flames don't destroy them **(owner)**. Each level also
+  pays a completion bonus. Replaying a level you already cleared pays half, drops and bonus alike **(owner)**.
+- Death costs the scraps collected this round plus 5% of your saved scraps. Upgrades are never lost **(owner)**.
 - The level counts as won (and is saved) the instant the cadet enters the portal or grabs the special **(owner)**,
   even if the player quits during the victory animation. Entering the portal also collects all gold still lying
   on the floor **(owner)**.
@@ -94,8 +96,8 @@ building, tunable at any time; change this file when a choice changes.
 
 ## Campaign
 
-- 150 levels, 15 bosses (every 10th level) **(owner)**. Bosses 1-13 each unlock one special **(owner)**, bosses
-  14-15 give gold only **(owner)**. Kick is the first unlock, at level 10 **(owner)**.
+- 150 levels, 15 bosses (every 10th level) **(owner)**. Bosses 1-12 (levels 10-120) each unlock one special
+  **(owner)**, bosses 13-15 give scraps only **(owner)**. 12 specials (Gold Armor was cut: owner). Kick is the first unlock, at level 10 **(owner)**.
 - Level types: levels 1-9 are regular **(owner)**. Every boss level is a special type, level 10 included: level 10
   is ice **(owner)**. After level 10 every other level is special **(owner: one in two)**, and now and then three
   specials come in a row **(owner)**; choice: about one decade in four gets such a run, never two runs back to back.
@@ -131,6 +133,9 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
   **(owner)**, kept quick **(owner: faster)**. A cadet standing on its bomb is out of reach: the bomb is threat
   enough **(owner)**. Choice: 0.22 s wind-up, starts within 0.72 tiles, lands within 0.9.
 - Robots move faster than the fractions in the table **(owner)**; choice: x1.35.
+- Later levels speed robots up: walking, animations and every ability (wind-ups, laser charge, rev, stun,
+  cooldowns) **(owner)**; choice: +0.5% per level number. Melee swings come faster too **(owner)**: 0.65 s between
+  swings (was 1.0), also scaled by the level.
 - Robots only lock on when the player comes close **(owner)**; choice: within 5 steps, and they keep chasing for 3 s
   after losing you. Damaging a robot in any way makes it chase you for good **(owner)**.
 - AI personalities, given at random **(owner)**: chaser (shortest path, no hesitation), flanker (comes at you
@@ -161,15 +166,15 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 | 4 | 40 | Flicker | quantum | Flame Shield |
 | 5 | 50 | Prism | laser | Piercing Flame |
 | 6 | 60 | Leviathan | water | Wall Passer |
-| 7 | 70 | Meteor Caller | asteroid | Gold Armor |
+| 7 | 70 | Meteor Caller | asteroid | Golden Flame |
 | 8 | 80 | Locomotor | train | Cluster Bomb |
 | 9 | 90 | Sludge Titan | toxic | Slime Skates |
 | 10 | 100 | Inferno Core | ice | Lingering Flame |
 | 11 | 110 | Hydra Array | laser | Line Bombs |
 | 12 | 120 | Nano Hive | conveyor | Regeneration |
-| 13 | 130 | Solar Tyrant | asteroid | Golden Flame |
-| 14 | 140 | Void Reaper | teleport | gold |
-| 15 | 150 | Omega Prime | quantum | gold |
+| 13 | 130 | Solar Tyrant | asteroid | scraps |
+| 14 | 140 | Void Reaper | teleport | scraps |
+| 15 | 150 | Omega Prime | quantum | scraps |
 
 - Gearhead, the first boss, has no ranged attacks: only its stomp and its robot summons **(owner)**.
 
@@ -185,13 +190,16 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
   bought, saved immediately. Flame range, speed and bomb capacity are rarer **(owner)**; choice: weights damage 4,
   HP 4, range 0.5, speed 0.7, bombs 0.7, maxed upgrades skipped, everything maxed = a gold pile. Found once per
   level, ever; on a replay that brick holds gold. Entering the portal also collects a revealed upgrade.
+- The level map marks levels whose hidden upgrade has been found with a small gold badge **(owner)**.
+- A life bar floats over the cadet's head when hurt **(owner)**: see-through normally, solid and flashing for a
+  moment after each hit, hidden at full health.
 - The top bar shows the level's hidden upgrade: a faint "?" until it is found, then its icon (a check mark on a
   replay where it was found before) **(owner)**.
 - Pickups show what they are (owner: no vague orbs): the hidden upgrade shows its upgrade's icon (decided when
   the brick breaks), a boss's special drop shows that special's icon.
 
-Basic upgrades (gold): flame damage, max HP, flame range, speed (capped, pricier), bombs (capped at 10, pricier)
-**(owner)**.
+Basic upgrades (scraps): flame damage, max HP, flame range, speed, bomb capacity **(owner)**. Range, speed and
+bombs have 10 levels each **(owner)**; speed goes 3 -> 6 tiles/s (+0.3 per level, owner: cap 6).
 
 Specials: one equipped per category **(owner)**. Each category has one upgrade track shared by its items, 5
 levels, pricier than basic upgrades **(owner)**.
@@ -222,11 +230,12 @@ levels, pricier than basic upgrades **(owner)**.
   - Kick: walk into a bomb to kick it. A kicked bomb stops when it reaches a robot (owner: nerf; it used to
     explode). A bomb with a wall, brick, bomb or robot right behind it can't be kicked: no kick, no sound **(owner)**.
     Pressing into a kickable bomb from anywhere along its side kicks it; there is no corner glide round it
-    **(owner)**. Bombs riding a conveyor can be kicked, and a kicked bomb ignores the belts while it slides
-    **(owner)**. A bomb sliding into live flames goes off like any bomb caught in a blast **(owner)**. Upgrades make
+    **(owner)**. Bombs riding a conveyor can be kicked, and the belt still acts on a kicked bomb
+    **(owner)**: it follows the belt's direction, and the belt's speed adds to the kick's (with the belt) or eats it
+    (against it; if the belt wins, the bomb just rides along). Across a belt, it turns with it keeping 60% of the
+    kick (choice). A bomb sliding into live flames goes off like any bomb caught in a blast **(owner)**. Upgrades make
     kicks faster **(owner)**. Kicking has its own animation **(owner)**.
   - Flame shield: less damage from your own flames, 25% plus 10% per level **(owner)**.
-  - Gold armor: more gold found, 25% plus 15% per level **(owner)**.
   - Regeneration: very slow healing over time **(owner)**, 0.4% of max HP per second plus 0.2% per level.
 
 ## Special level types (owner, with tuning choices)
@@ -286,7 +295,8 @@ levels, pricier than basic upgrades **(owner)**.
 - Special-level hazard sounds (belts, beams, trains, asteroids, quantum walls...) are positional: silent far
   away, louder as you approach, at most 70% of their earlier loudness **(owner)**. The train rumble loops while a
   train is moving **(owner)**. Robot sounds fade with distance too (choice). Sounds with several variants pick one
-  at random, equal odds, no order **(owner)**. Credits go in CREDITS.md.
+  at random, equal odds, no order **(owner)**. The three death clips play together, levelled to the same loudness
+  **(owner)**. Conveyor arrows scroll smoothly at the belt's real speed **(owner)**. Credits go in CREDITS.md.
 - Robot melee: a swing sound every time an attack starts and a hit sound only when it lands **(owner)**. The
   charger's rev is cut the instant the dash starts, then a dash sound **(owner)**. A splitter plays its split sound
   once per robot spawned, in quick succession **(owner)**. Each boss fight plays one of three boss tracks at random

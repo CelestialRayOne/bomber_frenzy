@@ -173,7 +173,7 @@ function killBoss(w: World): void {
     w.events.push({ e: 'special', x: spot[0], y: spot[1] });
   }
   // Gold shower around the wreck.
-  const total = bossGold(w.info.level, w.info.bossIndex);
+  const total = bossGold(w.info.level, w.info.bossIndex) * w.goldScale;
   const n = w.info.reward ? 6 : 14;
   for (let k = 0; k < n; k++) {
     const c = nearestCell(w, cx + w.rng.int(-2, 2), cy + w.rng.int(-2, 2), (x, y) => !isWall(w, x, y) && !isSoft(w, x, y) && !(x === spot[0] && y === spot[1])) ?? spot;

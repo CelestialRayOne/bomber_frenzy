@@ -1,5 +1,6 @@
 // Bombs, flames, pickups, portal, hazards, projectiles and particles.
 import { T } from '../config';
+import { scrapGear, scrapNut, scrapPile } from './icons';
 import { type C2D, type RGB, chamfer, ellipse, fillLine, glow, hex, lgrad, radial, rng, rr, shade, star } from './paint';
 
 const INK = 'rgba(6,8,22,0.95)';
@@ -136,29 +137,19 @@ export function paintDot(ctx: C2D, c: RGB, s: number): void {
 
 // ---- Pickups ----
 
+/** Scraps on the floor (owner: metal scraps, not coins): a nut, or a heap for the big drops. */
 export function paintCoin(ctx: C2D, big: boolean): void {
-  const w = T;
-  const cx = w / 2;
-  const cy = w / 2;
-  const n = big ? 5 : 3;
-  ctx.fillStyle = 'rgba(0,0,16,0.4)';
-  ellipse(ctx, cx, cy + 24, big ? 30 : 20, 7);
+  const cx = T / 2;
+  const cy = T / 2;
+  ctx.fillStyle = 'rgba(0,0,16,0.35)';
+  ellipse(ctx, cx, cy + (big ? 26 : 18), big ? 30 : 18, big ? 9 : 6);
   ctx.fill();
-  const spots = big ? [[-16, 8], [16, 8], [0, 12], [-8, -4], [8, -6]] : [[-8, 8], [9, 6], [0, -4]];
-  for (let k = 0; k < n; k++) {
-    const [dx, dy] = spots[k] as [number, number];
-    const x = cx + dx;
-    const y = cy + dy;
-    ellipse(ctx, x, y + 3, 15, 9);
-    fillLine(ctx, '#b8700a', INK, 2.5);
-    ellipse(ctx, x, y, 15, 9);
-    fillLine(ctx, radial(ctx, x - 4, y - 3, 1, 16, [[0, hex('#fff6c0')], [0.5, hex('#ffc93c')], [1, hex('#d88a10')]]), INK, 2.5);
-    ctx.strokeStyle = 'rgba(160,90,10,0.8)';
-    ctx.lineWidth = 2;
-    ellipse(ctx, x, y, 9, 5);
-    ctx.stroke();
+  glow(ctx, cx, cy, big ? 34 : 22, [200, 220, 255], 0.35);
+  if (big) scrapPile(ctx, cx, cy + 4, 34);
+  else {
+    scrapNut(ctx, cx - 4, cy + 2, 12);
+    scrapGear(ctx, cx + 9, cy - 7, 8);
   }
-  glow(ctx, cx, cy, 38, hex('#ffd23a'), 0.25);
 }
 
 export function paintSpecialOrb(ctx: C2D): void {

@@ -13,7 +13,7 @@ export const TYPE_NAMES: Readonly<Record<LevelType, string>> = {
 export const TYPE_INTRO: Readonly<Record<LevelType, string>> = {
   regular: 'Blast every robot, then find the portal hidden under a brick.',
   ice: 'Frozen floor! You slide and keep your speed, diagonals too. Let go early to slow down: you cannot stop on a dime.',
-  conveyor: 'Belts carry you, your bombs and your gold along the arrows. With the belt you are faster, against it slower. Stand still and it carries you.',
+  conveyor: 'Belts carry you, your bombs and your scraps along the arrows. With the belt you are faster, against it slower. Stand still and it carries you.',
   teleport: 'Step on a glowing pad to warp to the pad of the same colour. Step off before you can warp again. Some pads lead into sealed rooms.',
   quantum: 'Crystal walls flicker in and out of existence. They flash before they come back: get out of the way, or you are crushed!',
   laser: 'Red emitters link laser beams. Crossing a beam hurts, so cross quickly. Bricks and walls are safe, beams never move.',
@@ -62,11 +62,11 @@ export const TIPS: readonly string[] = [
   'Flames chain-react: one bomb can set off a whole line.',
   'Your own flames hurt you as much as they hurt robots. Keep your distance!',
   'Getting caught in a blast knocks you back. The closer to the bomb, the further you fly.',
-  'Robots drop more gold than bricks. Spend it in the Gear Shop.',
+  'Robots drop more scraps than bricks. Spend them in the Gear Shop.',
   'Robots can hit you from the next tile, even while you stand on your bomb.',
   'Bigger blast radius means more bricks per bomb.',
   "Robots switch off when they're off screen.",
   'A portal you find early stays locked until every robot is gone.',
   "Can't find the portal? After a while, its brick starts to glow.",
-  'Upgrade your HP before tough levels: dying costs 5% of your gold.',
+  'Upgrade your HP before tough levels: dying costs 5% of your scraps.',
 ];

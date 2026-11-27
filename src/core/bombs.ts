@@ -171,14 +171,40 @@ function slideBomb(w: World, b: Bomb, dt: number): void {
     const atCentre = Math.abs(b.x - cx) < 1e-6 && Math.abs(b.y - cy) < 1e-6;
     if (atCentre) {
       // Re-evaluate at each cell centre.
+      const belt = w.hazards.belt;
+      const bd = belt ? (belt.dirs[cy * w.W + cx] ?? -1) : -1;
       if (!b.kicked) {
-        const belt = w.hazards.belt;
-        const bd = belt ? (belt.dirs[cy * w.W + cx] ?? -1) : -1;
         if (bd < 0) {
           b.slideDir = null;
           break;
         }
         b.slideDir = bd as Dir;
+      } else if (b.kickDir !== undefined) {
+        // A kicked bomb on a belt (owner): the belt's direction wins, its speed adds to the kick's (or eats it).
+        const k = b.kickSpeed ?? b.slideSpeed;
+        if (bd < 0 || !belt) {
+          b.slideDir = b.kickDir;
+          b.slideSpeed = k;
+        } else if (bd === b.kickDir) {
+          b.slideSpeed = k + belt.speed;
+        } else if (bd === (b.kickDir + 2) % 4) {
+          const net = k - belt.speed;
+          if (net > 0.5) {
+            b.slideDir = b.kickDir;
+            b.slideSpeed = net;
+          } else {
+            // The belt wins: it just rides along from here.
+            b.kicked = false;
+            b.slideDir = bd as Dir;
+            b.slideSpeed = belt.speed;
+          }
+        } else {
+          // Across a belt: turned with it, keeping part of the kick.
+          b.slideDir = bd as Dir;
+          b.kickDir = bd as Dir;
+          b.kickSpeed = k * 0.6;
+          b.slideSpeed = belt.speed + k * 0.6;
+        }
       }
       const sd = b.slideDir as Dir;
       const nx = cx + DX[sd]!;

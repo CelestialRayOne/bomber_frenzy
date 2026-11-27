@@ -91,6 +91,8 @@ export class PlayScene extends Phaser.Scene {
     const load = loadoutOf(prog);
     if (TEMP_SPEED !== null) load.speed = TEMP_SPEED;
     this.world = createLevel(this.level, load);
+    // Replaying a level you already cleared pays half (owner).
+    if (prog.cleared.includes(this.level)) this.world.goldScale = 0.5;
     // The hidden upgrade is found once per level, ever (owner): on a replay its brick holds gold instead.
     if (prog.found.includes(this.level)) for (let i = 0; i < this.world.hidden.length; i++) if (this.world.hidden[i] === 3) this.world.hidden[i] = 1;
     registerTheme(this, this.world.info.type);
@@ -306,7 +308,8 @@ export class PlayScene extends Phaser.Scene {
         this.sfx('playerHurt');
         break;
       case 'playerDie':
-        this.sfx('playerDeath');
+        // All three death clips at once (owner), levelled to the same loudness.
+        for (let v = 0; v < 3; v++) ctx().sfx('playerDeath', { vol: 0.85, variant: v });
         ctx().music(null);
         break;
       case 'kick':
@@ -448,6 +451,7 @@ export class PlayScene extends Phaser.Scene {
     let reward: string | null = null;
     if (won) {
       bonus = completionGold(this.level, firstClear);
+      if (!firstClear) bonus = Math.round(bonus * 0.5);
       p.gold += w.roundGold + bonus;
       if (firstClear) p.cleared.push(this.level);
       p.unlocked = Math.max(p.unlocked, Math.min(LEVEL_COUNT, this.level + 1));
@@ -501,7 +505,7 @@ export class PlayScene extends Phaser.Scene {
     } else {
       const gold = 100 + this.level * 12;
       p.gold += gold;
-      hud?.upgradeToast(`+${gold} GOLD!`, null);
+      hud?.upgradeToast(`+${gold} SCRAPS!`, null);
     }
     c.commit();
     this.sfx('powerup');

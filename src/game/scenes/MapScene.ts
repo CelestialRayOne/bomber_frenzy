@@ -88,6 +88,8 @@ export class MapScene extends Phaser.Scene {
       text(this, cx, numY, `${lv}`, small ? 20 : 28, open ? CSS.ink : CSS.mute, { title: true }).setOrigin(0.5);
       if (sub) text(this, cx, cy + (small ? 11 : 20), sub, small ? 10 : 13, open ? CSS.dim : CSS.mute).setOrigin(0.5);
       if (done) this.add.image(cx + nw / 2 - 14, cy - nh / 2 + 14, 'icon_check').setScale(0.42);
+      // Hidden upgrade already found on this level (owner).
+      if (p.found.includes(lv)) this.add.image(cx + nw / 2 - 14, cy + nh / 2 - 14, 'icon_upgradeGot').setScale(0.36);
       if (!open) this.add.image(cx + nw / 2 - 14, cy - nh / 2 + 14, 'icon_lock').setScale(0.38);
       if (boss) this.add.image(cx - nw / 2 + 16, cy - nh / 2 + 14, 'icon_boss').setScale(0.4);
       if (open) {

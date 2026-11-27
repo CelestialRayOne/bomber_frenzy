@@ -5,7 +5,8 @@ import type { Dir } from './types';
 import type { Pickup, Robot, World } from './world';
 
 export function goldMult(w: World): number {
-  return w.load.specials.util === 'goldArmor' ? 1 + SPECIAL_NUMBERS.goldBonus(w.load.cat.util) : 1;
+  // Replays of a level already cleared pay half (owner); set by the game layer.
+  return w.goldScale;
 }
 
 export function damagePlayer(w: World, dmg: number, cause: string): void {

@@ -100,7 +100,7 @@ export class TitleScene extends Phaser.Scene {
 
     // Progress strip.
     const owned = p.owned.length;
-    const stats = `${formatGold(p.gold)} gold   ·   ${p.cleared.length}/150 levels   ·   ${owned}/13 specials`;
+    const stats = `${formatGold(p.gold)} scraps   ·   ${p.cleared.length}/150 levels   ·   ${owned}/12 specials`;
     text(this, 20, height - 34, stats, 18, CSS.gold);
     text(this, width - 20, height - 34, 'v0.1', 14, CSS.mute).setOrigin(1, 0);
     const go = (e: KeyboardEvent) => {

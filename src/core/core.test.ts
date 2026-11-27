@@ -243,10 +243,10 @@ describe('fuzz: every level runs with a random player', () => {
     it(`level ${l}`, () => {
       const prog = defaultProgress();
       prog.basic.bombs = 3;
-      const specials = ['remote', 'cluster', 'line', 'magnet', 'wallpass', 'slime', 'golden', 'pierce', 'linger', 'kick', 'shield', 'goldArmor', 'regen'] as const;
+      const specials = ['remote', 'cluster', 'line', 'magnet', 'wallpass', 'slime', 'golden', 'pierce', 'linger', 'kick', 'shield', 'regen'] as const;
       prog.owned = [...specials];
       const r = new Rng(l * 7);
-      prog.equipped = { bomb: r.pick(['remote', 'cluster', 'line'] as const), move: r.pick(['magnet', 'wallpass', 'slime'] as const), flame: r.pick(['golden', 'pierce', 'linger'] as const), util: r.pick(['kick', 'shield', 'goldArmor', 'regen'] as const) };
+      prog.equipped = { bomb: r.pick(['remote', 'cluster', 'line'] as const), move: r.pick(['magnet', 'wallpass', 'slime'] as const), flame: r.pick(['golden', 'pierce', 'linger'] as const), util: r.pick(['kick', 'shield', 'regen'] as const) };
       prog.basic.hp = 40;
       const w = createLevel(l, loadoutOf(prog));
       let dir: Dir | null = 1;
@@ -448,6 +448,21 @@ describe('kick and leaving your bomb', () => {
     for (let i = 0; i < 30 && w.bombs.length; i++) step(w, NO_INPUT);
     expect(w.bombs.length).toBe(0);
   });
+  it('a kicked bomb on a belt follows the belt: faster with it, turned across it', () => {
+    const w = setup();
+    const dirs = new Int8Array(w.W * w.H).fill(-1);
+    for (let x = 2; x <= 3; x++) dirs[5 * w.W + x] = 3; // belt running left under the bomb's path
+    dirs[5 * w.W + 1] = 2; // then turning down
+    w.hazards.belt = { dirs, speed: 2 };
+    w.bombs.push({ id: 9, x: 4, y: 5, fuse: 9, maxFuse: 9, kind: 'normal', golden: false, range: 2, damage: 1, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+    for (let i = 0; i < 6 && w.bombs[0]!.slideDir !== 3; i++) step(w, press(-1));
+    const b = w.bombs[0]!;
+    const k = b.kickSpeed!;
+    for (let i = 0; i < 30 && Math.round(b.x) > 2; i++) step(w, NO_INPUT);
+    expect(b.slideSpeed).toBeCloseTo(k + 2);
+    for (let i = 0; i < 60 && b.slideDir !== 2; i++) step(w, NO_INPUT);
+    expect(b.slideDir).toBe(2);
+  });
   it('a kicked bomb stops at a robot instead of exploding', () => {
     const w = setup();
     const r = makeRobot(w, 'walker', 9, 5, false);
@@ -457,6 +472,7 @@ describe('kick and leaving your bomb', () => {
     for (let i = 0; i < 10; i++) step(w, press(-1));
     expect(w.bombs[0]!.slideDir).toBe(3);
     w.bombs[0]!.slideDir = 1;
+    w.bombs[0]!.kickDir = 1;
     w.bombs[0]!.x = 6;
     for (let i = 0; i < 60; i++) step(w, NO_INPUT);
     expect(w.bombs.length).toBe(1);

@@ -20,6 +20,9 @@ export interface Bomb {
   slideDir: Dir | null;
   slideSpeed: number;
   kicked: boolean;
+  /** The kick's own direction and speed (belts add to it, or turn it: owner). */
+  kickDir?: Dir;
+  kickSpeed?: number;
   /** Set when a flame reached it (chain reaction scheduled). */
   chained: boolean;
   /** Animation clock. */
@@ -80,6 +83,9 @@ export interface Robot {
   cooldown: number;
   /** Melee attack cooldown. */
   meleeCd: number;
+  /** Length of the current timed state (wind-up, charge...) and of the melee cooldown, for the animation. */
+  stateTotal: number;
+  meleeCdMax: number;
   awake: boolean;
   /** Hunter: chasing the player; time left before it calms down. */
   alert: number;
@@ -391,6 +397,8 @@ export interface World {
   /** Robots killed (stats). */
   kills: number;
   bricksBroken: number;
+  /** Multiplier on every scrap drop (0.5 on a replay of a cleared level: owner). */
+  goldScale: number;
   /** Cells of bricks that are collapsing (seconds left): they still absorb flames completely (owner). */
   collapse: Map<number, number>;
   /** Length of that collapse window (seconds). */

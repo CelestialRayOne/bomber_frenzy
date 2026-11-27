@@ -50,7 +50,7 @@ export function makeRobot(w: World, kind: RobotKind, x: number, y: number, minio
   const dir = w.rng.int(0, 3) as Dir;
   return {
     id: w.nextId++, kind, x, y, hp, maxHp: hp, speed: def.speed * ROBOT_SPEED * w.info.speedScale, dir, tx: x, ty: y, state: 'walk', timer: 0,
-    cooldown: w.rng.range(0.5, 2), meleeCd: 0.5, awake: false, alert: 0, flash: 0, beam: null, dashHit: false,
+    cooldown: w.rng.range(0.5, 2), meleeCd: 0.5, stateTotal: 1, meleeCdMax: MELEE_COOLDOWN, awake: false, alert: 0, flash: 0, beam: null, dashHit: false,
     anim: w.rng.range(0, 10), slowed: 0, melee: Math.round(def.melee * w.info.dmgScale), wanderDir: dir,
     wanderT: w.rng.range(1, 3), minion,
     // The green hunter is always the careful one (owner: smarter); everyone else gets a random personality.
@@ -249,6 +249,8 @@ function playerDist(w: World, r: Robot): number {
  * its bomb is out of reach (owner: the bomb is threat enough).
  */
 export const MELEE_WINDUP = 0.22;
+/** Pause between melee swings (owner: shorter; was 1.0 s), divided by the level's pace. */
+export const MELEE_COOLDOWN = 0.65;
 const MELEE_START = 0.72;
 const MELEE_HIT = 0.9;
 
@@ -307,7 +309,9 @@ export function updateRobots(w: World, dt: number): void {
   let danger: Uint8Array | null = null;
   for (const r of w.robots) {
     if (r.aggro !== Infinity) r.aggro = Math.max(0, r.aggro - dt);
-    r.anim += dt;
+    // Faster on later levels: walking, animations and every ability (owner).
+    const pace = w.info.speedScale;
+    r.anim += dt * pace;
     r.flash = Math.max(0, r.flash - dt);
     if (r.state === 'dying') {
       r.timer += dt;
@@ -333,7 +337,7 @@ export function updateRobots(w: World, dt: number): void {
           damagePlayer(w, r.melee, `a ${robotName(r.kind)}`);
         }
         r.state = 'walk';
-        r.meleeCd = 1.0;
+        r.meleeCd = r.meleeCdMax = MELEE_COOLDOWN / pace;
       }
       continue;
     }
@@ -341,7 +345,7 @@ export function updateRobots(w: World, dt: number): void {
       r.timer -= dt;
       if (r.timer <= 0) {
         r.state = 'fire';
-        r.timer = LASER_FIRE;
+        r.timer = r.stateTotal = LASER_FIRE;
         r.beam = beamCells(w, r, r.dir);
         r.dashHit = false;
         w.events.push({ e: 'laserFire', id: r.id });
@@ -362,7 +366,7 @@ export function updateRobots(w: World, dt: number): void {
       if (r.timer <= 0) {
         r.state = 'walk';
         r.beam = null;
-        r.cooldown = LASER_COOLDOWN;
+        r.cooldown = LASER_COOLDOWN / pace;
       }
       continue;
     }
@@ -388,8 +392,8 @@ export function updateRobots(w: World, dt: number): void {
         const at = Math.abs(r.x - cx) < 1e-6 && Math.abs(r.y - cy) < 1e-6;
         if (at && robotBlocked(w, cx + DX[r.dir]!, cy + DY[r.dir]!, r.kind)) {
           r.state = 'stun';
-          r.timer = 1.2;
-          r.cooldown = 2.5;
+          r.timer = r.stateTotal = 1.2 / pace;
+          r.cooldown = 2.5 / pace;
           r.tx = cx;
           r.ty = cy;
           w.events.push({ e: 'bump', x: cx, y: cy });
@@ -419,7 +423,7 @@ export function updateRobots(w: World, dt: number): void {
     // Melee: start a wind-up when touching the player (owner: animated melee).
     if (!p.dead && !p.won && r.meleeCd <= 0 && inReach(w, r, MELEE_START)) {
       r.state = 'attack';
-      r.timer = MELEE_WINDUP;
+      r.timer = r.stateTotal = MELEE_WINDUP / pace;
       w.events.push({ e: 'robotAttack', id: r.id });
       continue;
     }
@@ -436,7 +440,7 @@ export function updateRobots(w: World, dt: number): void {
         if (d !== null) {
           r.dir = d;
           r.state = 'charge';
-          r.timer = LASER_CHARGE;
+          r.timer = r.stateTotal = LASER_CHARGE / pace;
           w.events.push({ e: 'laserCharge', id: r.id });
           continue;
         }
@@ -448,7 +452,7 @@ export function updateRobots(w: World, dt: number): void {
         if (d !== null && playerDist(w, r) >= 1.6 && !robotBlocked(w, cx + DX[d]!, cy + DY[d]!, r.kind)) {
           r.dir = d;
           r.state = 'rev';
-          r.timer = 0.7;
+          r.timer = r.stateTotal = 0.7 / pace;
           w.events.push({ e: 'rev', id: r.id });
           continue;
         }

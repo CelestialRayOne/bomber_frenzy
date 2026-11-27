@@ -390,11 +390,11 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     } else {
       cont.add(text(this, width / 2, y, r.cause ? `Destroyed by ${r.cause}` : 'Destroyed', 22, CSS.ink).setOrigin(0.5));
       y += 38;
-      cont.add(text(this, width / 2, y, `Gold lost: ${formatGold(r.gold)} collected + ${formatGold(r.penalty)} (5% of savings)`, 18, CSS.red).setOrigin(0.5));
+      cont.add(text(this, width / 2, y, `Scraps lost: ${formatGold(r.gold)} collected + ${formatGold(r.penalty)} (5% of savings)`, 18, CSS.red).setOrigin(0.5));
       y += 34;
       cont.add(text(this, width / 2, y, 'Upgrades in the Gear Shop can help.', 18, CSS.dim).setOrigin(0.5));
     }
-    cont.add(text(this, width / 2, py + ph - (k ? 82 : 108), `Gold: ${formatGold(ctx().progress.gold)}`, k ? 18 : 20, CSS.gold).setOrigin(0.5));
+    cont.add(text(this, width / 2, py + ph - (k ? 82 : 108), `Scraps: ${formatGold(ctx().progress.gold)}`, k ? 18 : 20, CSS.gold).setOrigin(0.5));
     const by = py + ph - (k ? 38 : 50);
     const bh = k ? 46 : 54;
     const bw = Math.min(160, (pw - 60) / 3);

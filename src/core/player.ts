@@ -161,6 +161,8 @@ function tryKick(w: World, d: Dir): boolean {
   b.slideDir = d;
   b.slideSpeed = SPECIAL_NUMBERS.kickSpeed(w.load.cat.util);
   b.kicked = true;
+  b.kickDir = d;
+  b.kickSpeed = b.slideSpeed;
   p.kickT = 0.3;
   w.events.push({ e: 'kick', x: b.x, y: b.y });
   return true;

@@ -9,8 +9,8 @@ mixed together (both credited); `beamHum-1.wav` keeps only the hum's harmonics (
 loop; `teleport-1.wav` is the author's dry upload of the picked sound (no reverb); the music files are re-cut to
 seamless loops (fade-in / fade-out removed), loudness-matched (`musicBoss3.mp3` also peak-limited) and re-encoded as gapless 160 kbps MP3;
 `musicBoss2.mp3` and `musicBoss3.mp3` come from the musicBoss candidate set; `footstep-3.wav` is from an earlier candidate
-set ("old#6"); `conveyor-1.wav` is 3.5 dB quieter than the other clips; `playerDeath-1.wav` is three recordings mixed
-to play at once (all credited); `bombPlace-3.wav` is turned down to sit a little under the other two; `explode-2.wav` is cut
+set ("old#6"); `conveyor-1.wav` is 3.5 dB quieter than the other clips; the three `playerDeath` clips are levelled to the
+same loudness and played together; `bombPlace-3.wav` is turned down to sit a little under the other two; `explode-2.wav` is cut
 to the length of `explode-1.wav`.
 
 This file is rewritten by `node scripts/use-sound.mjs <id> <n>` (pick candidates at /dev/preview.html in the dev server).
@@ -37,8 +37,8 @@ Only the table below is kept between runs.
 | `playerHurt` | `sfx/playerHurt-2.wav` | [Tennis smash](https://freesound.org/people/gprosser/sounds/412863/) | gprosser | CC0 |
 | `playerHurt` | `sfx/playerHurt-3.wav` | [Retro Hit Sound](https://freesound.org/people/BrickDeveloper171/sounds/610280/) | BrickDeveloper171 | CC0 |
 | `playerDeath` | `sfx/playerDeath-1.wav` | [snd_metal_smash.wav](https://freesound.org/people/gristi/sounds/562198/) | gristi | CC0 |
-| `playerDeath` | `sfx/playerDeath-1.wav` | [metallic crash.wav](https://freesound.org/people/BehanSean/sounds/422438/) | BehanSean | CC0 |
-| `playerDeath` | `sfx/playerDeath-1.wav` | [Metal Hit](https://freesound.org/people/NachtmahrTV/sounds/556708/) | NachtmahrTV | CC0 |
+| `playerDeath` | `sfx/playerDeath-2.wav` | [metallic crash.wav](https://freesound.org/people/BehanSean/sounds/422438/) | BehanSean | CC0 |
+| `playerDeath` | `sfx/playerDeath-3.wav` | [Metal Hit](https://freesound.org/people/NachtmahrTV/sounds/556708/) | NachtmahrTV | CC0 |
 | `robotHurt` | `sfx/robotHurt-1.wav` | [flame burst ignite bbq barbecue.flac](https://freesound.org/people/kyles/sounds/637533/) | kyles | CC0 |
 | `robotHurt` | `sfx/robotHurt-2.wav` | [Flame Burst](https://freesound.org/people/magnuswaker/sounds/592572/) | magnuswaker | CC0 |
 | `robotHurt` | `sfx/robotHurt-3.wav` | [Combust.wav](https://freesound.org/people/GrimGrum/sounds/412558/) | GrimGrum | CC0 |

@@ -59,6 +59,10 @@ export class WorldView {
   /** Outline of the floor cells under the boss (owner: show exactly which squares it stands on). */
   private bossFloor: Phaser.GameObjects.Graphics | null = null;
   private pickupIcons = new Map<number, Img>();
+  /** Life bar over the cadet's head (owner): only when hurt, see-through, solid and flashing on a hit. */
+  private headBar: Phaser.GameObjects.Graphics | null = null;
+  private headHp = -1;
+  private headHitT = 0;
   private bossMarks: Phaser.GameObjects.Graphics | null = null;
   private bossGone = false;
   private sparks: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -332,6 +336,26 @@ export class WorldView {
       onComplete: () => img.destroy(),
     });
     this.smoke.explode(5, cx, cy);
+    // The brick goes up in flames as it breaks, like Atomic Bomberman (owner): a fire burning on the block that
+    // flickers through its frames, swells, then dies down to embers. Visual only: the cell never hurts anyone.
+    const fire = this.scene.add.image(cx, cy - 18, 'flame_fire_c_0').setDepth(row(y) + 1.5).setScale(0.55);
+    const heat = this.scene.add.image(cx, cy - 10, 'puff').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff7a1a).setDepth(row(y) + 1.4).setScale(1.2).setAlpha(0.9);
+    let frame = 0;
+    const flick = this.scene.time.addEvent({ delay: 55, loop: true, callback: () => {
+      frame = (frame + 1) % FLAME_FRAMES;
+      fire.setTexture(`flame_fire_c_${frame}`);
+      fire.setFlipX(Math.random() < 0.5);
+    } });
+    this.scene.tweens.add({ targets: fire, scaleX: 0.95, scaleY: 1.15, y: cy - 30, duration: 160, ease: 'Quad.easeOut', yoyo: true, hold: 90 });
+    this.scene.tweens.add({ targets: [fire, heat], alpha: 0, delay: 260, duration: 260, onComplete: () => {
+      flick.remove();
+      fire.destroy();
+      heat.destroy();
+    } });
+    for (let k = 0; k < 4; k++) {
+      const em = this.scene.add.image(cx + (Math.random() - 0.5) * 50, cy - 10, 'spark').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffa040).setDepth(row(y) + 1.6).setScale(0.35);
+      this.scene.tweens.add({ targets: em, y: em.y - 40 - Math.random() * 40, x: em.x + (Math.random() - 0.5) * 30, alpha: 0, duration: 500 + Math.random() * 300, onComplete: () => em.destroy() });
+    }
     const dust = this.scene.add.image(cx, cy + 10, 'puff').setTint(0xc8b8a0).setAlpha(0.7).setScale(0.6).setDepth(row(y) + 1);
     this.scene.tweens.add({ targets: dust, scale: 1.8, alpha: 0, y: cy - 6, duration: 520, onComplete: () => dust.destroy() });
     for (let k = 0; k < 8; k++) {
@@ -382,7 +406,8 @@ export class WorldView {
 
     // Belts.
     if (this.belts.length) {
-      this.beltT += dt * (w.hazards.belt?.speed ?? 1) * 4;
+      // Arrows scroll at the belt's real speed (tiles/s -> px -> frames of 32 / BELT_FRAMES px).
+      this.beltT += dt * (w.hazards.belt?.speed ?? 1) * T / (32 / BELT_FRAMES);
       const f = Math.floor(this.beltT) % BELT_FRAMES;
       for (const b of this.belts) b.setTexture(`belt_${f}`);
     }
@@ -727,6 +752,30 @@ export class WorldView {
       won: p.won, wonT: p.wonT, time,
     });
     if (p.won && p.wonT < 0.05) this.ring(x, y - 40, 0x7ff6ff, 120);
+    this.syncHeadBar(x, y, time);
+  }
+
+  private syncHeadBar(x: number, y: number, time: number): void {
+    const p = this.w.player;
+    if (!this.headBar) this.headBar = this.scene.add.graphics();
+    const g = this.headBar.clear();
+    if (this.headHp >= 0 && p.hp < this.headHp) this.headHitT = 0.9;
+    this.headHp = p.hp;
+    this.headHitT = Math.max(0, this.headHitT - 1 / 60);
+    if (p.dead || p.won || p.hp >= p.maxHp) return;
+    const hit = this.headHitT;
+    const flash = hit > 0 && Math.floor(time * 16) % 2 === 0;
+    const alpha = hit > 0 ? 1 : 0.42;
+    const bw = 76;
+    const bh = 10;
+    const bx = x - bw / 2;
+    const by = y - 172;
+    const frac = Math.max(0, p.hp / p.maxHp);
+    g.setDepth(9600);
+    g.fillStyle(0x060a1c, 0.85 * alpha).fillRoundedRect(bx - 3, by - 3, bw + 6, bh + 6, 5);
+    const col = flash ? 0xffffff : frac > 0.5 ? 0x5dff6a : frac > 0.25 ? 0xffc93c : 0xff4a5a;
+    g.fillStyle(col, alpha).fillRoundedRect(bx, by, Math.max(4, bw * frac), bh, 4);
+    g.lineStyle(1.5, 0xffffff, 0.35 * alpha).strokeRoundedRect(bx - 3, by - 3, bw + 6, bh + 6, 5);
   }
 
   private syncBoss(time: number): void {

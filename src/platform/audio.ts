@@ -7,6 +7,8 @@ export interface PlayOptions {
   /** Playback rate (pitch). Default: a small random variation. */
   rate?: number;
   pan?: number;
+  /** Play this variant (0-based) instead of a random one. */
+  variant?: number;
 }
 
 export interface LoopHandle {
@@ -185,11 +187,11 @@ export function webAudio(): AudioService {
       const list = buffers.get(id);
       if (!list?.length) return null;
       const now = ctx.currentTime;
-      if (now - (lastPlay.get(id) ?? -1) < 0.035) return null;
+      if (opts.variant === undefined && now - (lastPlay.get(id) ?? -1) < 0.035) return null;
       if ((active.get(id) ?? 0) >= 5) return null;
       lastPlay.set(id, now);
       // Variants are picked at random with equal weight, in no order (owner).
-      const buf = list[Math.floor(Math.random() * list.length)] as AudioBuffer;
+      const buf = list[opts.variant !== undefined ? opts.variant % list.length : Math.floor(Math.random() * list.length)] as AudioBuffer;
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.playbackRate.value = opts.rate ?? 0.95 + Math.random() * 0.1;

@@ -235,10 +235,11 @@ export class RobotRig {
     const ph = r.anim * Math.PI * 2 * rate + id;
     const sw = Math.sin(ph) * mv;
     // Melee: wind-up (pull back), strike (snap forward), then follow-through while the cooldown starts.
-    const a = r.state === 'attack' ? Phaser.Math.Clamp(1 - r.timer / MELEE_WINDUP, 0, 1) : 0;
+    const a = r.state === 'attack' ? Phaser.Math.Clamp(1 - r.timer / (r.stateTotal || MELEE_WINDUP), 0, 1) : 0;
     const wind = r.state === 'attack' ? Math.min(1, a / 0.55) : 0;
     const hit = r.state === 'attack' ? Math.max(0, (a - 0.55) / 0.45) : 0;
-    const recover = r.state === 'walk' && r.meleeCd > 0.75 ? (r.meleeCd - 0.75) / 0.25 : 0;
+    const cdMax = r.meleeCdMax || 1;
+    const recover = r.state === 'walk' && r.meleeCd > cdMax * 0.75 ? (r.meleeCd - cdMax * 0.75) / (cdMax * 0.25) : 0;
     const strike = r.state === 'attack' ? Math.sin((hit * Math.PI) / 2) : recover;
     const lunge = -5 * wind * (1 - hit) + 13 * strike;
     const lx = playerDir.x * lunge * (side ? 1 : 0.4);
@@ -298,7 +299,7 @@ export class RobotRig {
         break;
       }
       case 'laser': {
-        const charging = r.state === 'charge' ? 1 - r.timer / 0.8 : 0;
+        const charging = r.state === 'charge' ? 1 - r.timer / (r.stateTotal || 0.8) : 0;
         const firing = r.state === 'fire';
         const shake = charging > 0 ? (Math.random() - 0.5) * 3 * charging : 0;
         p.base!.setPosition(0, walking ? Math.sin(time * 38) * 0.4 : 0);

@@ -17,9 +17,10 @@ export const BASIC: Readonly<Record<BasicUpgrade, BasicDef>> = {
   // Finer steps (choice, with the hidden level upgrades): twice the levels at half the gain, same top power.
   damage: { id: 'damage', max: 80, base: 60, growth: 1.085 },
   hp: { id: 'hp', max: 80, base: 55, growth: 1.085 },
-  range: { id: 'range', max: 5, base: 500, growth: 2.4 },
-  speed: { id: 'speed', max: 8, base: 400, growth: 1.8 },
-  bombs: { id: 'bombs', max: 9, base: 300, growth: 1.8 },
+  // Owner: range, speed and bomb capacity have 10 levels each. Prices stay under the top special price.
+  range: { id: 'range', max: 10, base: 500, growth: 1.47 },
+  speed: { id: 'speed', max: 10, base: 400, growth: 1.45 },
+  bombs: { id: 'bombs', max: 10, base: 300, growth: 1.5 },
 };
 
 export const CATEGORY_MAX = 5;
@@ -27,8 +28,8 @@ export const CATEGORY_COST: readonly number[] = [1500, 4000, 10000, 22000, 45000
 
 /** Base player numbers (spec). */
 export const PLAYER_BASE = { hp: 100, damage: 20, range: 3, speed: 3, bombs: 1 } as const;
-/** Speed: +0.5 tiles/s per level, 8 levels, up to 7.0 (owner); robots speed up with the level to compensate. */
-export const PER_LEVEL = { hp: 10, damage: 2, range: 1, speed: 0.5, bombs: 1 } as const;
+/** Speed: 10 levels of +0.3 tiles/s, 3 -> 6 (owner: cap 6); robots speed up with the level to compensate. */
+export const PER_LEVEL = { hp: 10, damage: 2, range: 1, speed: 0.3, bombs: 1 } as const;
 
 export function basicCost(id: BasicUpgrade, current: number): number | null {
   const d = BASIC[id];
@@ -129,7 +130,6 @@ export const SPECIAL_NUMBERS = {
   lingerTick: (lv: number) => 0.06 + 0.03 * lv,
   kickSpeed: (lv: number) => 7 + 1.5 * lv,
   shield: (lv: number) => Math.min(0.75, 0.25 + 0.1 * lv),
-  goldBonus: (lv: number) => 0.25 + 0.15 * lv,
   /** Fraction of max HP per second. */
   regen: (lv: number) => 0.004 + 0.002 * lv,
 } as const;
@@ -169,8 +169,6 @@ export const SPECIALS: Readonly<Record<SpecialId, SpecialDef>> = {
     describe: (lv) => `Walk into a bomb to kick it (${N.kickSpeed(lv)} tiles/s). It stops when it reaches a robot.` },
   shield: { id: 'shield', name: 'Flame Shield', short: 'Resist own flames', active: false,
     describe: (lv) => `Take ${pct(N.shield(lv))} less damage from your own flames.` },
-  goldArmor: { id: 'goldArmor', name: 'Gold Armor', short: 'More gold', active: false,
-    describe: (lv) => `Find ${pct(N.goldBonus(lv))} more gold.` },
   regen: { id: 'regen', name: 'Regeneration', short: 'Slow healing', active: false,
     describe: (lv) => `Regenerate ${(N.regen(lv) * 100).toFixed(1)}% of max HP per second.` },
 };
@@ -181,7 +179,7 @@ export const CATEGORY_NAMES: Readonly<Record<Category, string>> = {
 
 // ---- Economy -------------------------------------------------------------------------------------------
 
-/** Gold in one brick drop at this level (before Gold Armor). */
+/** Scraps in one brick drop at this level. */
 export function brickGold(level: number): number {
   // Scaled down when levels got more bricks (owner), so total income stays on the balance curve.
   return Math.round((3 + level * 0.45) * 0.82);
@@ -195,7 +193,8 @@ export function robotGold(level: number, kind: string): number {
 }
 
 export function bossGold(level: number, bossIndex: number): number {
-  return Math.round(200 + level * 18 + (bossIndex >= 14 ? level * 40 : 0));
+  // Bosses without a special to give pay a lot more.
+  return Math.round(200 + level * 18 + (bossIndex >= 13 ? level * 40 : 0));
 }
 
 /** Paid when a level is won: more the first time. */

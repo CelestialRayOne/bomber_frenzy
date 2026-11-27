@@ -3,6 +3,58 @@ import type { SpecialId } from '../../core/types';
 import { type C2D, type RGB, chamfer, ellipse, fillLine, glow, hex, lgrad, radial, rgba, rr, star } from './paint';
 
 export const ICON = 64;
+
+/** A hex nut (steel), centred on x, y. */
+export function scrapNut(ctx: C2D, x: number, y: number, r: number, c: RGB = hex('#c9d3e6')): void {
+  ctx.beginPath();
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + Math.PI / 6;
+    ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+  }
+  ctx.closePath();
+  fillLine(ctx, lgrad(ctx, x - r, y - r, x + r, y + r, [[0, [255, 255, 255]], [0.4, c], [1, [90, 100, 125]]]), INK, Math.max(1.5, r * 0.16));
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.42, 0, Math.PI * 2);
+  fillLine(ctx, '#2a3048', INK, Math.max(1, r * 0.1));
+}
+
+/** A small gear (copper). */
+export function scrapGear(ctx: C2D, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  const teeth = 8;
+  for (let k = 0; k < teeth * 2; k++) {
+    const a = (k / (teeth * 2)) * Math.PI * 2;
+    const rr2 = k % 2 ? r * 0.78 : r;
+    ctx.lineTo(x + Math.cos(a) * rr2, y + Math.sin(a) * rr2);
+  }
+  ctx.closePath();
+  fillLine(ctx, lgrad(ctx, x - r, y - r, x + r, y + r, [[0, hex('#ffd2a0')], [0.5, hex('#d9823a')], [1, hex('#7a3a14')]]), INK, Math.max(1.5, r * 0.14));
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.32, 0, Math.PI * 2);
+  fillLine(ctx, '#3a1c0a', INK, Math.max(1, r * 0.1));
+}
+
+/** A bent steel plate with a rivet. */
+export function scrapPlate(ctx: C2D, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x - r, y - r * 0.3);
+  ctx.lineTo(x + r * 0.5, y - r * 0.7);
+  ctx.lineTo(x + r, y + r * 0.1);
+  ctx.lineTo(x - r * 0.2, y + r * 0.6);
+  ctx.closePath();
+  fillLine(ctx, lgrad(ctx, x - r, y - r, x + r, y + r, [[0, hex('#e6eefc')], [1, hex('#6e7a96')]]), INK, Math.max(1.5, r * 0.14));
+  ctx.fillStyle = '#5a6480';
+  ctx.beginPath();
+  ctx.arc(x + r * 0.1, y - r * 0.05, r * 0.14, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Plate, gear and nut heaped together. */
+export function scrapPile(ctx: C2D, x: number, y: number, r: number): void {
+  scrapPlate(ctx, x - r * 0.3, y + r * 0.25, r * 0.6);
+  scrapGear(ctx, x + r * 0.35, y + r * 0.05, r * 0.5);
+  scrapNut(ctx, x - r * 0.15, y - r * 0.3, r * 0.38);
+}
 const INK = 'rgba(6,8,22,0.95)';
 
 function miniBomb(ctx: C2D, x: number, y: number, r: number, core: RGB = hex('#3ee8ff'), body: RGB = hex('#1c2446')): void {
@@ -57,7 +109,7 @@ function boot(ctx: C2D, x: number, y: number, s: number, c: RGB): void {
 
 export type IconId =
   | 'hp' | 'damage' | 'range' | 'speed' | 'bombs' | 'gold' | 'lock' | 'pause' | 'sound' | 'music' | 'check' | 'robot'
-  | 'bombBtn' | 'portal' | 'boss' | 'oxygen' | 'mystery' | 'cat_bomb' | 'cat_move' | 'cat_flame' | 'cat_util' | 'keys' | 'back'
+  | 'bombBtn' | 'portal' | 'boss' | 'oxygen' | 'mystery' | 'upgradeGot' | 'cat_bomb' | 'cat_move' | 'cat_flame' | 'cat_util' | 'keys' | 'back'
   | `sp_${SpecialId}`;
 
 export const ICONS: Record<IconId, (ctx: C2D, s: number) => void> = {
@@ -86,16 +138,8 @@ export const ICONS: Record<IconId, (ctx: C2D, s: number) => void> = {
     miniBomb(ctx, s * 0.36, s * 0.58, s * 0.2);
     miniBomb(ctx, s * 0.64, s * 0.48, s * 0.2);
   },
-  gold: (ctx, s) => {
-    for (const [dx, dy] of [[-0.12, 0.12], [0.12, 0.08], [0, -0.06]] as const) {
-      const x = s * (0.5 + dx);
-      const y = s * (0.5 + dy);
-      ellipse(ctx, x, y + 3, s * 0.2, s * 0.12);
-      fillLine(ctx, '#b8700a', INK, 2.5);
-      ellipse(ctx, x, y, s * 0.2, s * 0.12);
-      fillLine(ctx, radial(ctx, x - 4, y - 3, 1, s * 0.2, [[0, hex('#fff6c0')], [1, hex('#ffb02e')]]), INK, 2.5);
-    }
-  },
+  // Currency: a little pile of metal scraps (owner: "Scraps").
+  gold: (ctx, s) => scrapPile(ctx, s / 2, s * 0.56, s * 0.42),
   lock: (ctx, s) => {
     ctx.strokeStyle = INK;
     ctx.lineWidth = 9;
@@ -149,6 +193,21 @@ export const ICONS: Record<IconId, (ctx: C2D, s: number) => void> = {
     ctx.lineTo(s * 0.38, s * 0.32);
     ctx.closePath();
     ctx.fill();
+  },
+  // The level's hidden upgrade, found: a gold block with an up arrow.
+  upgradeGot: (ctx, s) => {
+    chamfer(ctx, s * 0.14, s * 0.14, s * 0.72, s * 0.72, s * 0.12);
+    fillLine(ctx, lgrad(ctx, 0, s * 0.14, 0, s * 0.86, [[0, hex('#ffe58a')], [1, hex('#c98a12')]]), INK, 3);
+    ctx.beginPath();
+    ctx.moveTo(s / 2, s * 0.26);
+    ctx.lineTo(s * 0.72, s * 0.5);
+    ctx.lineTo(s * 0.58, s * 0.5);
+    ctx.lineTo(s * 0.58, s * 0.74);
+    ctx.lineTo(s * 0.42, s * 0.74);
+    ctx.lineTo(s * 0.42, s * 0.5);
+    ctx.lineTo(s * 0.28, s * 0.5);
+    ctx.closePath();
+    fillLine(ctx, '#3a2400', '#3a2400', 1);
   },
   // The level's hidden upgrade, not found yet: a gold "?" block.
   mystery: (ctx, s) => {
@@ -368,20 +427,6 @@ export const ICONS: Record<IconId, (ctx: C2D, s: number) => void> = {
     ctx.closePath();
     fillLine(ctx, lgrad(ctx, 0, 0, 0, s, [[0, hex('#7ff6ff')], [1, hex('#2a4aa0')]]), INK, 3);
     flame(ctx, s / 2, s * 0.5, s * 0.22, hex('#ff4a1a'), hex('#ffd23a'));
-  },
-  sp_goldArmor: (ctx, s) => {
-    ctx.beginPath();
-    ctx.moveTo(s * 0.2, s * 0.24);
-    ctx.lineTo(s * 0.38, s * 0.14);
-    ctx.quadraticCurveTo(s / 2, s * 0.24, s * 0.62, s * 0.14);
-    ctx.lineTo(s * 0.8, s * 0.24);
-    ctx.lineTo(s * 0.74, s * 0.84);
-    ctx.lineTo(s * 0.26, s * 0.84);
-    ctx.closePath();
-    fillLine(ctx, lgrad(ctx, 0, 0, 0, s, [[0, hex('#fff6c0')], [0.5, hex('#ffc93c')], [1, hex('#b8700a')]]), INK, 3);
-    ctx.beginPath();
-    ctx.arc(s / 2, s * 0.52, s * 0.13, 0, Math.PI * 2);
-    fillLine(ctx, '#fff2a0', INK, 2.5);
   },
   sp_regen: (ctx, s) => {
     heart(ctx, s / 2, s * 0.52, s * 0.3, hex('#ff3a5a'));

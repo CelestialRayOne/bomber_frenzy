@@ -546,7 +546,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
   const hidden = new Uint8Array(N);
   const bricks: number[] = [];
   for (let i = 0; i < N; i++) if (tiles[i] === Tile.Soft) bricks.push(i);
-  const needPortal = !info.boss || info.bossIndex >= 14;
+  const needPortal = !info.boss || !info.reward;
   let portal = { x: W - 3, y: 6, revealed: false, open: false };
   if (needPortal) {
     const far = bricks.filter((i) => (i % W) >= Math.floor(W * 0.45) && (i % W) < (info.boss ? bossArenaX : W));
@@ -581,7 +581,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
     bombs: [], explosions: [], lingers: [], robots: [], boss: null, pickups: [], projectiles: [], telegraphs: [],
     hazards: hz, time: 0, status: 'play', events: [], rng, nextId: 1, roundGold: 0,
     field: new Int16Array(N), fieldGhost: new Int16Array(N), fieldT: 0, viewX0: 0, viewX1: 20, kills: 0,
-    bricksBroken: 0, collapse: new Map(), collapseTotal: 0.7, rewardTaken: false, startX: START_X, startY: START_Y,
+    bricksBroken: 0, goldScale: 1, collapse: new Map(), collapseTotal: 0.7, rewardTaken: false, startX: START_X, startY: START_Y,
   };
   for (let i = 0; i < N; i++) if (tiles[i] === Tile.Quantum) world.qSolid[i] = 1;
   for (const s of spawnList) world.robots.push(makeRobot(world, s.kind, s.x, s.y, false));

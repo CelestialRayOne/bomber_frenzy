@@ -30,7 +30,8 @@ function addParts(scene: Phaser.Scene, parts: PartSpec[]): void {
 }
 
 export const FLAME_FRAMES = 3;
-export const BELT_FRAMES = 4;
+/** 16 frames of a 32 px arrow period: 2 px per frame, a smooth continuous scroll (owner). */
+export const BELT_FRAMES = 16;
 export const WALL_VARIANTS = 1;
 export const FLOOR_VARIANTS = 3;
 export const CRATE_VARIANTS = 1;
