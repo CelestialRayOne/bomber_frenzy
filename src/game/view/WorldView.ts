@@ -110,14 +110,7 @@ export class WorldView {
         this.trackWarn.set(tr.row, Array.from({ length: w.W - 2 }, (_, k) => scene.add.image(wx(k + 1), wy(tr.row), 'track_warn').setDepth(D_OVER + 0.5).setVisible(false)));
       }
     }
-    if (hz.toxic) {
-      for (let i = 0; i < hz.toxic.length; i++) {
-        if (!hz.toxic[i]) continue;
-        const x = i % w.W;
-        const y = (i - x) / w.W;
-        scene.add.image(wx(x), wy(y), `toxic_${(x + y) % 3}`).setDepth(D_OVER);
-      }
-    }
+    if (hz.toxic) this.drawToxicPools(hz.toxic);
     for (const pd of hz.pads) {
       const col = toInt(PAD_COLORS[pd.pair % PAD_COLORS.length]!);
       const pad = scene.add.image(wx(pd.x), wy(pd.y), 'pad').setTint(col).setDepth(D_OVER);
@@ -194,6 +187,81 @@ export class WorldView {
     if (this.crates.has(i)) return;
     const v = (x * 11 + y * 7) % CRATE_VARIANTS;
     this.crates.set(i, this.scene.add.image(wx(x), wy(y) + T / 2, `crate_${this.w.info.type}_${v}`).setOrigin(0.5, 1).setDepth(row(y) - 1));
+  }
+
+  /**
+   * Toxic pools (owner: each pool one single blob, not a cluster of small ones): every connected group of toxic
+   * cells is painted as one merged shape, a dark rim, the green body and a lighter heart, with bubbles.
+   */
+  private drawToxicPools(toxic: Uint8Array): void {
+    const w = this.w;
+    const seen = new Uint8Array(toxic.length);
+    let n = 0;
+    for (let i = 0; i < toxic.length; i++) {
+      if (!toxic[i] || seen[i]) continue;
+      const cells: [number, number][] = [];
+      const q = [i];
+      seen[i] = 1;
+      while (q.length) {
+        const c = q.pop()!;
+        const x = c % w.W;
+        const y = (c - x) / w.W;
+        cells.push([x, y]);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const k = (y + dy) * w.W + x + dx;
+          if (toxic[k] && !seen[k]) {
+            seen[k] = 1;
+            q.push(k);
+          }
+        }
+      }
+      const xs = cells.map((c) => c[0]);
+      const ys = cells.map((c) => c[1]);
+      const minX = Math.min(...xs);
+      const minY = Math.min(...ys);
+      const pad = T * 0.25;
+      const cw = (Math.max(...xs) - minX + 1) * T + pad * 2;
+      const chh = (Math.max(...ys) - minY + 1) * T + pad * 2;
+      const key = `toxicpool_${w.info.level}_${n++}_${this.scene.time.now | 0}`;
+      const tex = this.scene.textures.createCanvas(key, Math.ceil(cw), Math.ceil(chh));
+      if (!tex) continue;
+      const g = tex.getContext();
+      const at = (x: number, y: number) => [pad + (x - minX + 0.5) * T, pad + (y - minY + 0.5) * T] as const;
+      const has = (x: number, y: number) => toxic[y * w.W + x] === 1;
+      // One merged shape per layer: discs on every cell plus bridges to the neighbours.
+      const layer = (r: number, bridge: number, fill: string) => {
+        g.fillStyle = fill;
+        g.beginPath();
+        for (const [x, y] of cells) {
+          const [px, py] = at(x, y);
+          g.moveTo(px + r, py);
+          g.arc(px, py, r, 0, Math.PI * 2);
+          if (has(x + 1, y)) g.rect(px, py - bridge / 2, T, bridge);
+          if (has(x, y + 1)) g.rect(px - bridge / 2, py, bridge, T);
+          // Fill the hole in the middle of a 2x2 block.
+          if (has(x + 1, y) && has(x, y + 1) && has(x + 1, y + 1)) g.rect(px, py, T, T);
+        }
+        g.fill();
+      };
+      layer(T * 0.62, T * 1.0, 'rgba(40,96,14,0.95)');
+      layer(T * 0.55, T * 0.9, 'rgba(96,200,34,1)');
+      layer(T * 0.4, T * 0.62, 'rgba(150,236,70,1)');
+      layer(T * 0.2, T * 0.26, 'rgba(205,255,130,0.85)');
+      // Bubbles.
+      let seed = w.info.level * 97 + n * 13;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      for (const [x, y] of cells) {
+        const [px, py] = at(x, y);
+        for (let k = 0; k < 2; k++) {
+          g.fillStyle = 'rgba(235,255,190,0.65)';
+          g.beginPath();
+          g.arc(px + (rnd() - 0.5) * T * 0.6, py + (rnd() - 0.5) * T * 0.6, 3 + rnd() * 5, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+      tex.refresh();
+      this.scene.add.image(wx(minX) - T / 2 - pad, wy(minY) - T / 2 - pad, key).setOrigin(0, 0).setDepth(D_OVER);
+    }
   }
 
   /** Feet position of the player in world px. */

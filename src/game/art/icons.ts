@@ -109,7 +109,7 @@ function boot(ctx: C2D, x: number, y: number, s: number, c: RGB): void {
 
 export type IconId =
   | 'hp' | 'damage' | 'range' | 'speed' | 'bombs' | 'gold' | 'lock' | 'pause' | 'sound' | 'music' | 'check' | 'robot'
-  | 'bombBtn' | 'portal' | 'boss' | 'oxygen' | 'mystery' | 'upgradeGot' | 'cat_bomb' | 'cat_move' | 'cat_flame' | 'cat_util' | 'keys' | 'back'
+  | 'bombBtn' | 'portal' | 'boss' | 'oxygen' | 'mystery' | 'upgradeGot' | 'plus' | 'cat_bomb' | 'cat_move' | 'cat_flame' | 'cat_util' | 'keys' | 'back'
   | `sp_${SpecialId}`;
 
 export const ICONS: Record<IconId, (ctx: C2D, s: number) => void> = {
@@ -193,6 +193,29 @@ export const ICONS: Record<IconId, (ctx: C2D, s: number) => void> = {
     ctx.lineTo(s * 0.38, s * 0.32);
     ctx.closePath();
     ctx.fill();
+  },
+  // Level map: this level's hidden upgrade has been found (owner: a bold gold "+").
+  plus: (ctx, s) => {
+    const t = s * 0.2;
+    const path = () => {
+      ctx.beginPath();
+      ctx.moveTo(s / 2 - t / 2, s * 0.14);
+      ctx.lineTo(s / 2 + t / 2, s * 0.14);
+      ctx.lineTo(s / 2 + t / 2, s / 2 - t / 2);
+      ctx.lineTo(s * 0.86, s / 2 - t / 2);
+      ctx.lineTo(s * 0.86, s / 2 + t / 2);
+      ctx.lineTo(s / 2 + t / 2, s / 2 + t / 2);
+      ctx.lineTo(s / 2 + t / 2, s * 0.86);
+      ctx.lineTo(s / 2 - t / 2, s * 0.86);
+      ctx.lineTo(s / 2 - t / 2, s / 2 + t / 2);
+      ctx.lineTo(s * 0.14, s / 2 + t / 2);
+      ctx.lineTo(s * 0.14, s / 2 - t / 2);
+      ctx.lineTo(s / 2 - t / 2, s / 2 - t / 2);
+      ctx.closePath();
+    };
+    glow(ctx, s / 2, s / 2, s * 0.45, hex('#ffd23a'), 0.55);
+    path();
+    fillLine(ctx, lgrad(ctx, 0, s * 0.14, 0, s * 0.86, [[0, hex('#fff2a8')], [1, hex('#e0920a')]]), INK, 3.5);
   },
   // The level's hidden upgrade, found: a gold block with an up arrow.
   upgradeGot: (ctx, s) => {

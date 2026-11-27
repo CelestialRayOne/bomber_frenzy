@@ -323,10 +323,10 @@ export class PlayScene extends Phaser.Scene {
         this.sfx('playerHurt');
         break;
       case 'playerDie':
-        // The two crash clips at once; the metal clink (third clip) repeats a little later as the suit's parts
-        // scatter and bounce (owner).
-        for (let v = 0; v < 2; v++) ctx().sfx('playerDeath', { vol: 0.85, variant: v });
-        [0.5, 0.72, 0.98, 1.3].forEach((t, k) => this.time.delayedCall(t * 1000, () => ctx().sfx('playerDeath', { vol: 0.8 - k * 0.15, variant: 2, rate: 0.95 + Math.random() * 0.15 })));
+        // The two heavy crash clips at once; the bright clinking clip (the first, "snd_metal_smash") repeats a little
+        // later as the suit's parts scatter and bounce (owner).
+        for (const v of [1, 2]) ctx().sfx('playerDeath', { vol: 0.85, variant: v });
+        [0.5, 0.72, 0.98, 1.3].forEach((t, k) => this.time.delayedCall(t * 1000, () => ctx().sfx('playerDeath', { vol: 0.8 - k * 0.15, variant: 0, rate: 0.95 + Math.random() * 0.15 })));
         ctx().music(null);
         break;
       case 'kick':

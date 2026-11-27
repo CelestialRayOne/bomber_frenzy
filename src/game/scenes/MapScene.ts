@@ -60,7 +60,7 @@ export class MapScene extends Phaser.Scene {
     text(this, bx + bw + 10, statY, `${Math.round((p.cleared.length / LEVEL_COUNT) * 100)}%`, compact ? 14 : 16, CSS.dim).setOrigin(0, 0.5);
     this.add.image(compact ? 24 : 30, statY, 'icon_gold').setScale(0.4);
     text(this, compact ? 40 : 48, statY, formatGold(p.gold), compact ? 14 : 16, CSS.gold).setOrigin(0, 0.5);
-    this.add.image(width - (compact ? 90 : 110), statY, 'icon_upgradeGot').setScale(0.32);
+    this.add.image(width - (compact ? 90 : 110), statY, 'icon_plus').setScale(0.4);
     text(this, width - (compact ? 76 : 94), statY, `${p.found.length} found`, compact ? 14 : 16, CSS.gold).setOrigin(0, 0.5);
 
     // ---- Sector tabs, each with its own progress ----
@@ -211,7 +211,8 @@ export class MapScene extends Phaser.Scene {
       node.add(pill);
       node.add(text(this, 0, r + 2, `${lv}`, compact ? 12 : 15, open ? CSS.ink : CSS.mute, { title: true }).setOrigin(0.5));
       if (done) node.add(this.add.image(r * 0.78, -r * 0.78, 'icon_check').setScale(compact ? 0.3 : 0.38));
-      if (p.found.includes(lv)) node.add(this.add.image(-r * 0.8, -r * 0.78, 'icon_upgradeGot').setScale(compact ? 0.26 : 0.32));
+      // Hidden upgrade found: a bold gold "+" standing apart from the stop, to its right (owner).
+      if (p.found.includes(lv)) node.add(this.add.image(r + (compact ? 14 : 20), -r * 0.35, 'icon_plus').setScale(compact ? 0.42 : 0.55));
       // You are here.
       if (lv === current) {
         // The cadet's helmet hovers beside the stop you're on.

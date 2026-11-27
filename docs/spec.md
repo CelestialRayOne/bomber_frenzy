@@ -139,6 +139,8 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 - Robots move faster than the fractions in the table **(owner)**; choice: x1.35.
 - Bosses prefer to fly over open floor rather than steel walls (owner: they hovered on walls too often); choice:
   of 6 candidate goals, the one over the fewest walls.
+- A boss dash charges the full length of its outlined lane, whatever is in front of it **(owner)**; it then flies
+  back smoothly.
 - Bosses that shoot projectiles charge up visibly first **(owner)**; choice: 0.65 s of a swelling, pulsing orb,
   shorter when enraged.
 - Later levels speed robots up: walking, animations and every ability (wind-ups, laser charge, rev, stun,
@@ -194,7 +196,8 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 - A rich map **(owner)**: six sectors of 25 levels (tabs with their own progress), an overall progress bar, and each
   sector drawn as a winding route. The path glows where you've been, pulses up to the level you're on, and is a
   faint dotted trail beyond **(owner: a clear line of progress)**. Every stop shows a small illustration of its level
-  type (not a preview of the level: owner); boss stops show the boss. Badges: cleared, hidden upgrade found, locked;
+  type (not a preview of the level: owner); boss stops show the boss. Badges: cleared, locked, and a bold gold "+" standing
+  apart from the stop when its hidden upgrade was found **(owner)**;
   the cadet's helmet marks where you are. Hovering a stop shows its details in a strip at the bottom.
 
 ## The cursed portal (easter egg, owner)
@@ -204,7 +207,7 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 - A cursed portal has hidden hit points, 10x a regular robot's (a walker's at that level), and your blasts damage
   it. It doesn't flash or react **(owner)**, until it is close to breaking: then a warning that something bad is
   about to happen (the screen shakes, a growl, "THE PORTAL IS CLOSE TO BEING DESTROYED..." **(owner)**).
-- Destroying it: the portal is gone **(owner)**, and 20 void bots come out of it, one a second **(owner)**. They move
+- Destroying it: the portal is gone **(owner)**, and 20 void bots come out of it, one every 0.25 s **(owner)**. They move
   at 70% of the cadet's speed **(owner)** and walk straight at the cadet without ever stopping, no evasion **(owner)**, never
   sleep, and have buffed HP (60 base), damage (18 base) and melee speed (wind-up /1.6, cooldown /2) **(owner)**.
   Black and very menacing **(owner)**: burning red eye and cracks, horns, claws, a pulsing red aura.
@@ -300,7 +303,7 @@ levels, pricier than basic upgrades **(owner)**.
   the track flashing red 3 s before a train passes **(owner)**. Very fast, but not instant **(owner)**. A hit kills
   the player instantly **(owner)**, sets off any bomb it runs over **(owner)** and pushes robots aside unhurt **(owner)**.
 - **Toxic**: fixed pools **(owner)** that slow and damage the player **(owner)**. Robots are unaffected **(owner)**.
-  Many big pools spread over the whole level, never in the way: every dry tile can be reached without wading, and
+  Each pool is drawn as one single blob **(owner)**. Many big pools spread over the whole level, never in the way: every dry tile can be reached without wading, and
   there are still two ways across **(owner)**.
 
 ## Menus and onboarding
@@ -329,8 +332,8 @@ levels, pricier than basic upgrades **(owner)**.
   autoplay). Boss levels play level music until the boss comes on screen, then the boss track **(owner)**.
 - Special-level hazard sounds (belts, beams, trains, asteroids, quantum walls...) are positional: silent far
   away, louder as you approach, at most 70% of their earlier loudness **(owner)**. The train rumble loops while a
-  train is moving **(owner)**. Robot sounds fade with distance too (choice). The death's metal clink repeats as the suit's parts
-  scatter (0.5-1.3 s in) **(owner)**. Sounds with several variants pick one
+  train is moving **(owner)**. Robot sounds fade with distance too (choice). The death's metal clinking (the bright "snd_metal_smash"
+  clip) repeats as the suit's parts scatter (0.5-1.3 s in) **(owner)**. Sounds with several variants pick one
   at random, equal odds, no order **(owner)**. The three death clips play together, levelled to the same loudness
   **(owner)**. Conveyor arrows scroll smoothly at the belt's real speed **(owner)**. Credits go in CREDITS.md.
 - Robot melee: a swing sound every time an attack starts and a hit sound only when it lands **(owner)**. The

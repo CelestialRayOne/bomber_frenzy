@@ -54,7 +54,7 @@ export function step(w: World, input: Input = NO_INPUT, dt = STEP): void {
   if (cu?.broken && cu.spawnLeft > 0 && !w.player.dead) {
     cu.spawnT -= dt;
     if (cu.spawnT <= 0) {
-      cu.spawnT = 1;
+      cu.spawnT = 0.25; // owner: one every 0.25 s
       cu.spawnLeft--;
       const r = makeRobot(w, 'void', w.portal.x, w.portal.y, true);
       r.speed = w.load.speed * 0.7; // owner: 70% of the cadet's speed

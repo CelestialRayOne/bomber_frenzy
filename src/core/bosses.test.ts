@@ -69,8 +69,8 @@ describe('bosses', () => {
       const watch = () => {
         moved = Math.max(moved, Math.abs(b.x - start.x) + Math.abs(b.y - start.y));
         if (!Number.isFinite(b.x) || !Number.isFinite(b.y) || !Number.isFinite(b.hp)) throw new Error(`NaN boss state at t=${w.time}`);
-        // Bosses may follow the player up to 6 tiles (8 while dashing) left of the arena; never off the map.
-        if (b.x < Math.max(1.5, b.minX - 8) - 0.01 || b.x > w.W - 2.5 + 0.01 || b.y < 1.5 - 0.01 || b.y > w.H - 2.5 + 0.01) outOfArena++;
+        // Bosses roam near their arena and dashes run the full outlined lane (owner), but never off the map.
+        if (b.x < 1.5 - 0.01 || b.x > w.W - 2.5 + 0.01 || b.y < 1.5 - 0.01 || b.y > w.H - 2.5 + 0.01) outOfArena++;
       };
 
       // Phase 1.
@@ -100,6 +100,11 @@ describe('bosses', () => {
       pin = false;
       hitTo(-1);
       expect(b.dead, `status ${w.status} ${w.player.deathCause}`).toBe(true);
+      // Walking to the drop and the portal: no more trains (the drop may lie on a track).
+      if (w.hazards.trains) {
+        w.hazards.trains.list = [];
+        for (const t of w.hazards.trains.tracks) t.next = 1e9;
+      }
       if (def.reward) {
         const pk = w.pickups.find((p) => p.kind === 'special');
         expect(pk, 'special drop').toBeTruthy();
@@ -108,7 +113,7 @@ describe('bosses', () => {
         w.player.y = pk!.y;
         w.player.mvx = w.player.mvy = w.player.kbLeft = 0;
         run(w, 1);
-        expect(w.rewardTaken, 'special taken').toBe(true);
+        expect(w.rewardTaken, `special taken (status ${w.status} ${w.player.deathCause} p=${w.player.x.toFixed(1)},${w.player.y.toFixed(1)} pk=${pk!.x},${pk!.y})`).toBe(true);
         expect(w.status).toBe('play');
       } else {
         expect(w.pickups.some((p) => p.kind === 'goldBig')).toBe(true);
@@ -121,11 +126,6 @@ describe('bosses', () => {
       w.player.x = w.portal.x;
       w.player.y = w.portal.y;
       w.player.mvx = w.player.mvy = w.player.kbLeft = 0;
-      // Walking onto the drop: no more trains (the drop may lie on a track).
-      if (w.hazards.trains) {
-        w.hazards.trains.list = [];
-        for (const t of w.hazards.trains.tracks) t.next = 1e9;
-      }
       run(w, 4);
       expect(w.status, `died: ${w.player.deathCause}`).toBe('won');
     });

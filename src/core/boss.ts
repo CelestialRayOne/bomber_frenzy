@@ -312,13 +312,16 @@ function startAttack(w: World, b: BossState, atk: Attack): void {
       const lane: { x: number; y: number }[] = [];
       const cx = Math.round(b.x - 0.5);
       const cy = Math.round(b.y - 0.5);
+      // The outlined lane is exactly where it will charge, all the way to the lane's end (owner).
+      const end = dashEnd(w, b, dir);
       if (dir === 1 || dir === 3) {
         const ry = Math.round(b.gy - 0.5);
-        for (let x = 1; x < w.W - 1; x++) if (Math.abs(x - cx) < 18) lane.push({ x, y: ry }, { x, y: ry + 1 });
+        for (let x = 1; x < w.W - 1; x++) if (dir === 1 ? x >= cx && x <= Math.ceil(end) : x <= cx + 1 && x >= Math.floor(end) - 1) lane.push({ x, y: ry }, { x, y: ry + 1 });
       } else {
         const rx = Math.round(b.gx - 0.5);
         for (let y = 1; y < w.H - 1; y++) lane.push({ x: rx, y }, { x: rx + 1, y });
       }
+      (b as BossState & { dashTo?: number }).dashTo = end;
       void cy;
       telegraph(w, lane, 0.9 / rage, 0, 'dash');
       b.action = 'dashAim';
@@ -392,6 +395,14 @@ function fireVolley(w: World, b: BossState, atk: Attack): void {
 }
 
 /** Hard cells under a boss parked at (x, y) (it covers 2x2 cells). */
+/** Where a dash in direction d ends: 17 tiles on along a row, the far edge along a column; inside the border. */
+function dashEnd(w: World, b: BossState, d: Dir): number {
+  if (d === 1) return Math.min(w.W - 2.5, b.x + 17);
+  if (d === 3) return Math.max(1.5, b.x - 17);
+  if (d === 2) return w.H - 2.5;
+  return 1.5;
+}
+
 function wallsUnder(w: World, x: number, y: number): number {
   let n = 0;
   for (let cy = Math.floor(y) - 1; cy <= Math.ceil(y) + 1; cy++) {
@@ -475,8 +486,11 @@ export function updateBoss(w: World, dt: number): void {
       b.y += Math.sign(b.gy - b.y) * Math.min(Math.abs(b.gy - b.y), 6 * dt);
       b.timer -= dt;
       if (b.timer <= 0) {
+        // Lock onto the outlined lane exactly before charging.
+        if (b.dashDir === 1 || b.dashDir === 3) b.y = b.gy;
+        else b.x = b.gx;
         b.action = 'dash';
-        b.timer = 3;
+        b.timer = 10;
       }
       break;
     }
@@ -485,8 +499,11 @@ export function updateBoss(w: World, dt: number): void {
       b.x += DX[d]! * b.dashSpeed * dt;
       b.y += DY[d]! * b.dashSpeed * dt;
       b.timer -= dt;
-      const minX = Math.max(1.5, b.minX - 8);
-      const out = b.x < minX || b.x > w.W - 2.5 || b.y < 1.5 || b.y > w.H - 2.5;
+      const minX = 1.5;
+      // Charges the full outlined length, whatever is in front (owner); stops only at the lane's end.
+      const to = (b as BossState & { dashTo?: number }).dashTo;
+      const reached = to !== undefined && (d === 1 ? b.x >= to : d === 3 ? b.x <= to : d === 2 ? b.y >= to : b.y <= to);
+      const out = reached || b.x < minX || b.x > w.W - 2.5 || b.y < 1.5 || b.y > w.H - 2.5;
       if (!b.dashHit && !p.dead && Math.abs(p.x - b.x) < 1.25 && Math.abs(p.y - b.y) < 1.25) {
         b.dashHit = true;
         damagePlayer(w, Math.round(b.power * 1.6), b.name);
@@ -592,7 +609,10 @@ export function updateBoss(w: World, dt: number): void {
       b.vx += (tvx - b.vx) * Math.min(1, dt * 3);
       b.vy += (tvy - b.vy) * Math.min(1, dt * 3);
     }
-    b.x = Math.max(Math.max(1.5, b.minX - 6), Math.min(b.maxX, b.x + b.vx * dt));
+    // Never pushed back in one jump (after a long dash it flies back), just never drifts further out.
+    const lo = Math.min(Math.max(1.5, b.minX - 6), b.x);
+    const hi = Math.max(b.maxX, b.x);
+    b.x = Math.max(lo, Math.min(hi, b.x + b.vx * dt));
     b.y = Math.max(1.5, Math.min(w.H - 2.5, b.y + b.vy * dt));
   }
 

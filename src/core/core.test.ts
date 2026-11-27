@@ -623,7 +623,7 @@ describe('robot rework (round 10)', () => {
 });
 
 describe('cursed portal (easter egg)', () => {
-  it('blast it: warning, then it breaks, 20 void bots come out one a second, the last drops a win', () => {
+  it('blast it: warning, then it breaks, 20 void bots come out one every 0.25 s, the last drops a win', () => {
     const w = createLevel(3, loadoutOf(defaultProgress()));
     for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
     w.robots = [];
@@ -659,11 +659,12 @@ describe('cursed portal (easter egg)', () => {
     w.events.length = 0;
     expect(w.curse.broken).toBe(true);
     expect(w.portal.revealed).toBe(false);
-    run(60 * 2.5);
+    run(60 * 2);
     const early = w.robots.filter((r) => r.kind === 'void').length;
-    expect(early).toBeGreaterThanOrEqual(1);
-    expect(early).toBeLessThanOrEqual(3);
-    run(60 * 20);
+    // One every 0.25 s after a 1.2 s pause (owner).
+    expect(early).toBeGreaterThanOrEqual(3);
+    expect(early).toBeLessThanOrEqual(5);
+    run(60 * 6);
     expect(w.robots.filter((r) => r.kind === 'void').length).toBe(20);
     for (const r of w.robots) if (r.state !== 'dying') damageRobot(w, r, 1e12);
     const reward = w.pickups.find((p) => p.kind === 'upgrade' && p.wins)!;
@@ -703,5 +704,36 @@ describe('trains', () => {
       w.events.length = 0;
     }
     expect(exploded).toBe(true);
+  });
+});
+
+describe('boss dash', () => {
+  it('Locomotor charges the whole outlined lane, whatever is in front of it', () => {
+    const w = createLevel(80, loadoutOf(defaultProgress()));
+    const b = w.boss!;
+    w.player.hp = w.player.maxHp = 1e9;
+    w.player.x = b.x - 6;
+    w.player.y = 6;
+    let checked = 0;
+    for (let i = 0; i < 60 * 60 && checked < 2; i++) {
+      w.viewX0 = 0;
+      w.viewX1 = w.W;
+      w.player.hp = w.player.maxHp;
+      step(w, NO_INPUT);
+      w.events.length = 0;
+      if (b.action === 'dash') {
+        const to = (b as unknown as { dashTo: number }).dashTo;
+        const d = b.dashDir!;
+        while (b.action === 'dash') {
+          step(w, NO_INPUT);
+          w.events.length = 0;
+          w.player.hp = w.player.maxHp;
+        }
+        const at = d === 1 || d === 3 ? b.x : b.y;
+        expect(Math.abs(at - to)).toBeLessThan(0.6);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 });
