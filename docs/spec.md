@@ -203,18 +203,20 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 ## The cursed portal (easter egg, owner)
 
 - 10% of level starts, rolled fresh every time (a replay has the same 10% chance; nothing ties it to the level),
-  the portal is cursed **(owner)**. Choice: never on boss levels. Otherwise the portal works as normal.
+  the portal is cursed **(owner)**, boss levels included, same rules **(owner)**. Otherwise the portal works as normal.
 - A cursed portal has hidden hit points, 10x a regular robot's (a walker's at that level), and your blasts damage
-  it. Once found, it glows slightly with a violet light, so it can be told apart from an
+  it, but only once every regular robot (and any boss) is dead, i.e. once the portal is open **(owner)**. Once found, it glows slightly with a violet light, so it can be told apart from an
   ordinary portal **(owner)**. It doesn't flash or react to hits **(owner)**, until it is close to breaking: then a warning that something bad is
   about to happen (the screen shakes, a growl, "THE PORTAL IS CLOSE TO BEING DESTROYED..." **(owner)**).
-- Destroying it: the portal is gone **(owner)**, and 20 void bots come out of it, one every 0.25 s **(owner)**. They move
+- Destroying it: the portal stays where it is, dark and cracked, and can no longer be entered **(owner)**; and 20 void bots come out of it, one every 0.25 s **(owner)**. They move
   at 70% of the cadet's speed **(owner)** and walk straight at the cadet without ever stopping, no evasion **(owner)**, never
   sleep, and have buffed HP (60 base), damage (18 base) and melee speed (wind-up /1.6, cooldown /2) **(owner)**.
-  Black and very menacing **(owner)**: burning red eye and cracks, horns, claws, a pulsing red aura.
+  Black and very menacing **(owner)**, humanoid and wielding claws **(owner)**: a tall, gaunt figure with a horned
+  skull-helm and burning red eye, broad shoulders, long digitigrade legs, long arms ending in three-talon claws that
+  slash, a pulsing red aura.
 - The new win condition is killing all of them **(owner)**: the last one drops a rare permanent upgrade (flame range,
   speed or bomb capacity, any upgrade if those are maxed) **(owner)**, and picking it up wins the level **(owner)**.
-  It does not use up the level's own hidden upgrade.
+  It does not use up the level's own hidden upgrade. On a boss level, a special still lying around is taken too.
 
 ## Gear Shop
 

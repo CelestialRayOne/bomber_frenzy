@@ -98,9 +98,9 @@ export class PlayScene extends Phaser.Scene {
     if (TEMP_SPEED !== null) load.speed = TEMP_SPEED;
     this.world = createLevel(this.level, load);
     // Easter egg (owner): about 1 level in 10, rolled fresh every time the level starts (not tied to the level),
-    // the portal is cursed. Boss levels excluded (choice). ?curse=1 forces it for testing.
+    // the portal is cursed, boss levels included (owner). ?curse=1 forces it for testing.
     const forceCurse = c.debug && new URLSearchParams(location.search).get('curse') === '1';
-    if (!this.world.info.boss && (forceCurse || Math.random() < CURSE_CHANCE)) {
+    if (forceCurse || Math.random() < CURSE_CHANCE) {
       const hp = Math.round(20 * this.world.info.hpScale) * 10; // 10 regular (walker) robots' worth
       this.world.curse = { hp, maxHp: hp, warned: false, broken: false, spawnLeft: 0, spawnT: 0, rewarded: false };
     }

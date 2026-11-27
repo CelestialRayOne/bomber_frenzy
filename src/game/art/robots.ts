@@ -60,94 +60,146 @@ export function robotParts(kind: RobotKind): PartSpec[] {
 
   switch (kind) {
     case 'void': {
+      // Owner: humanoid, wielding claws. A tall, gaunt figure: horned skull-like head, broad shoulders, narrow
+      // waist, long digitigrade legs and long arms ending in three-talon claws. Near-black with burning red seams.
       const RED: RGB = hex('#ff2a3a');
-      const body = (f: 'front' | 'back' | 'side') => (ctx: C2D, w: number, h: number) => {
-        const bw = f === 'side' ? w - 22 : w - 8;
-        const x0 = (w - bw) / 2;
-        // Jagged, armoured silhouette.
-        ctx.beginPath();
-        ctx.moveTo(x0 + 6, 16);
-        ctx.lineTo(x0 + bw * 0.25, 10);
-        ctx.lineTo(w / 2, 18);
-        ctx.lineTo(x0 + bw * 0.75, 10);
-        ctx.lineTo(x0 + bw - 6, 16);
-        ctx.lineTo(x0 + bw, h - 18);
-        ctx.lineTo(x0 + bw - 8, h - 4);
-        ctx.lineTo(x0 + 8, h - 4);
-        ctx.lineTo(x0, h - 18);
-        ctx.closePath();
-        fillLine(ctx, lgrad(ctx, x0, 0, x0 + bw, h, [[0, hex('#4a4058')], [0.4, c], [1, hex('#050308')]]), INK, LW);
-        // Glowing red cracks.
+      const metal = (ctx: C2D, x0: number, x1: number, h: number) =>
+        lgrad(ctx, x0, 0, x1, h, [[0, hex('#4a4058')], [0.45, c], [1, hex('#050308')]]);
+      const seam = (ctx: C2D, pts: [number, number][]) => {
         ctx.strokeStyle = rgba(RED, 0.95);
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.8;
         ctx.shadowColor = rgba(RED);
         ctx.shadowBlur = 6;
         ctx.beginPath();
-        ctx.moveTo(x0 + bw * 0.3, h - 6);
-        ctx.lineTo(x0 + bw * 0.38, h * 0.62);
-        ctx.lineTo(x0 + bw * 0.3, h * 0.48);
-        ctx.moveTo(x0 + bw * 0.72, h - 8);
-        ctx.lineTo(x0 + bw * 0.64, h * 0.66);
-        ctx.lineTo(x0 + bw * 0.74, h * 0.56);
+        pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
         ctx.stroke();
         ctx.shadowBlur = 0;
-        if (f === 'back') {
-          for (let k = 0; k < 3; k++) {
-            ctx.fillStyle = rgba(RED, 0.8);
-            ctx.fillRect(w / 2 - 10, 30 + k * 8, 20, 2.5);
-          }
-          return;
-        }
-        // Eye socket (the eye itself is a separate glowing part); a jagged grille mouth.
-        const ex = f === 'side' ? x0 + bw * 0.72 : w / 2;
+      };
+      const body = (f: 'front' | 'back' | 'side') => (ctx: C2D, w: number, h: number) => {
+        const cx = f === 'side' ? w / 2 + 3 : w / 2;
+        const sh = f === 'side' ? 13 : 25; // half shoulder width
+        const wa = f === 'side' ? 9 : 11; // half waist width
+        // Torso: broad shoulders tapering to a narrow waist, then the pelvis.
         ctx.beginPath();
-        ctx.arc(ex, 38, 13, 0, Math.PI * 2);
-        fillLine(ctx, '#050208', INK, 2.5);
-        ctx.fillStyle = rgba(RED, 0.9);
-        for (let k = 0; k < 4; k++) {
+        ctx.moveTo(cx - 5, 30);
+        ctx.lineTo(cx - sh, 36);
+        ctx.lineTo(cx - sh + 3, 46);
+        ctx.lineTo(cx - wa, 62);
+        ctx.lineTo(cx - wa - 3, h - 4);
+        ctx.lineTo(cx + wa + 3, h - 4);
+        ctx.lineTo(cx + wa, 62);
+        ctx.lineTo(cx + sh - 3, 46);
+        ctx.lineTo(cx + sh, 36);
+        ctx.lineTo(cx + 5, 30);
+        ctx.closePath();
+        fillLine(ctx, metal(ctx, cx - sh, cx + sh, h), INK, LW);
+        // Ribs / spine.
+        if (f === 'back') {
+          seam(ctx, [[cx, 34], [cx, h - 8]]);
+          for (let k = 0; k < 3; k++) seam(ctx, [[cx - 9 + k, 42 + k * 7], [cx + 9 - k, 42 + k * 7]]);
+        } else {
+          for (let k = 0; k < 3; k++) {
+            const y = 42 + k * 6;
+            const hw = (f === 'side' ? 7 : 13) - k * 2;
+            seam(ctx, [[cx - hw, y], [cx, y + 3], [cx + hw, y]]);
+          }
+          // Core: a burning slit in the chest.
+          glow(ctx, cx, 39, 7, [255, 40, 60], 0.8);
+        }
+        // Neck.
+        rr(ctx, cx - 3.5, 22, 7, 10, 2);
+        fillLine(ctx, '#120c16', INK, 2);
+        // Head: an angular skull-helm.
+        const hx = f === 'side' ? cx + 4 : cx;
+        ctx.beginPath();
+        ctx.moveTo(hx - 11, 6);
+        ctx.lineTo(hx + 11, 6);
+        ctx.lineTo(hx + 13, 15);
+        ctx.lineTo(hx + 7, 26);
+        ctx.lineTo(hx - 7, 26);
+        ctx.lineTo(hx - 13, 15);
+        ctx.closePath();
+        fillLine(ctx, metal(ctx, hx - 13, hx + 13, 30), INK, LW);
+        if (f !== 'back') {
+          // Eye socket (the glowing eye is its own part) and a jagged jaw.
           ctx.beginPath();
-          const mx = (f === 'side' ? ex - 6 : w / 2 - 14) + k * 8;
-          ctx.moveTo(mx, 58);
-          ctx.lineTo(mx + 4, 66);
-          ctx.lineTo(mx + 8, 58);
-          ctx.closePath();
-          ctx.fill();
+          ctx.ellipse(f === 'side' ? hx + 6 : hx, 14, f === 'side' ? 4 : 8, 4.5, 0, 0, Math.PI * 2);
+          fillLine(ctx, '#050208', INK, 1.5);
+          ctx.fillStyle = rgba(RED, 0.9);
+          for (let k = 0; k < 3; k++) {
+            const mx = (f === 'side' ? hx + 1 : hx - 6) + k * 4;
+            ctx.beginPath();
+            ctx.moveTo(mx, 21);
+            ctx.lineTo(mx + 2, 25);
+            ctx.lineTo(mx + 4, 21);
+            ctx.closePath();
+            ctx.fill();
+          }
         }
       };
-      add('body_front', 66, 80, 0.5, 1, body('front'));
-      add('body_back', 66, 80, 0.5, 1, body('back'));
-      add('body_side', 66, 80, 0.5, 1, body('side'));
+      add('body_front', 60, 78, 0.5, 1, body('front'));
+      add('body_back', 60, 78, 0.5, 1, body('back'));
+      add('body_side', 60, 78, 0.5, 1, body('side'));
+      // Long digitigrade legs: thigh, a backward knee, a clawed foot.
       const vleg = (dark: boolean) => (ctx: C2D, w: number, h: number) => {
         const k = dark ? -0.3 : 0;
-        rr(ctx, w / 2 - 5, 0, 10, h - 8, 3);
-        fillLine(ctx, rgba(shade(c, 0.4 + k)), INK, LW);
-        // Clawed foot.
         ctx.beginPath();
-        ctx.moveTo(0, h - 2);
-        ctx.lineTo(w / 2, h - 12);
-        ctx.lineTo(w, h - 2);
+        ctx.moveTo(w / 2 - 4, 0);
+        ctx.lineTo(w / 2 + 4, 0);
+        ctx.lineTo(w / 2 + 5, h * 0.45);
+        ctx.lineTo(w / 2 + 1, h - 8);
+        ctx.lineTo(w / 2 - 3, h - 8);
+        ctx.lineTo(w / 2 - 1, h * 0.45);
         ctx.closePath();
-        fillLine(ctx, rgba(shade(c, 0.25 + k)), INK, LW);
-        ctx.fillStyle = rgba(RED, dark ? 0.5 : 0.9);
-        ctx.fillRect(w / 2 - 2, h - 9, 4, 2);
+        fillLine(ctx, rgba(shade(c, 0.45 + k)), INK, 2.5);
+        ctx.fillStyle = rgba(RED, dark ? 0.45 : 0.85);
+        ctx.beginPath();
+        ctx.arc(w / 2 + 2, h * 0.45, 2, 0, Math.PI * 2);
+        ctx.fill();
+        // Three-toed claw foot.
+        for (const dx of [-6, 0, 6]) {
+          ctx.beginPath();
+          ctx.moveTo(w / 2 - 1, h - 9);
+          ctx.lineTo(w / 2 + dx - 2, h - 1);
+          ctx.lineTo(w / 2 + dx + 2, h - 1);
+          ctx.closePath();
+          fillLine(ctx, rgba(shade(c, 0.3 + k)), INK, 1.8);
+        }
       };
-      add('leg', 20, 26, 0.5, 0.05, vleg(false));
-      add('leg_dark', 20, 26, 0.5, 0.05, vleg(true));
-      add('arm', 12, 24, 0.5, 0.1, (ctx, w, h) => {
-        rr(ctx, w / 2 - 4, 0, 8, h - 2, 3);
-        fillLine(ctx, rgba(shade(c, 0.45)), INK, 2.5);
-      });
-      add('jaw', 12, 18, 0.2, 0.1, (ctx, w, h) => {
+      add('leg', 20, 36, 0.5, 0.03, vleg(false));
+      add('leg_dark', 20, 36, 0.5, 0.03, vleg(true));
+      // Long, thin arm (shoulder to wrist).
+      add('arm', 12, 30, 0.5, 0.08, (ctx, w, h) => {
         ctx.beginPath();
-        ctx.moveTo(2, 1);
-        ctx.quadraticCurveTo(w + 2, h * 0.35, w * 0.5, h);
-        ctx.lineTo(w * 0.28, h - 4);
-        ctx.quadraticCurveTo(w * 0.55, h * 0.4, 1, 6);
+        ctx.moveTo(w / 2 - 4.5, 1);
+        ctx.lineTo(w / 2 + 4.5, 1);
+        ctx.lineTo(w / 2 + 3, h - 2);
+        ctx.lineTo(w / 2 - 3, h - 2);
         ctx.closePath();
-        fillLine(ctx, rgba(hex('#2a2330')), INK, 2.2);
-        ctx.strokeStyle = rgba(RED, 0.9);
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
+        fillLine(ctx, rgba(shade(c, 0.45)), INK, 2.5);
+        ctx.fillStyle = rgba(RED, 0.85);
+        ctx.beginPath();
+        ctx.arc(w / 2, h * 0.5, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      // The claw: a small hand with three long, curved talons, edges glowing red.
+      add('jaw', 26, 30, 0.5, 0.06, (ctx, w, h) => {
+        rr(ctx, w / 2 - 5, 0, 10, 8, 3);
+        fillLine(ctx, '#2a2330', INK, 2);
+        for (const [dx, bend, len] of [[-6, -5, 0.85], [0, 1, 1], [6, 6, 0.85]] as const) {
+          const bx = w / 2 + dx * 0.7;
+          const tx = w / 2 + dx + bend;
+          const ty = 6 + (h - 7) * len;
+          ctx.beginPath();
+          ctx.moveTo(bx - 2.4, 6);
+          ctx.quadraticCurveTo(bx + dx * 0.4 - 2, ty * 0.6, tx, ty);
+          ctx.quadraticCurveTo(bx + dx * 0.4 + 3, ty * 0.6, bx + 2.4, 6);
+          ctx.closePath();
+          fillLine(ctx, lgrad(ctx, 0, 6, 0, ty, [[0, hex('#3a3040')], [1, hex('#d8d0e0')]]), INK, 1.8);
+          ctx.strokeStyle = rgba(RED, 0.75);
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
       });
       // Horns instead of an antenna.
       add('antenna', 40, 22, 0.5, 0.96, (ctx, w, h) => {

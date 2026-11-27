@@ -93,6 +93,11 @@ export class RobotRig {
           const j2 = this.img(side < 0 ? 'jawL2' : 'jawR2', 'jaw');
           j1.setPosition(0, 19);
           j2.setPosition(0, 19).setScale(-1, 1);
+          // Void bot: one clawed hand at the end of a long arm (owner: humanoid, wielding claws).
+          if (kind === 'void') {
+            j1.setPosition(0, 27);
+            j2.setVisible(false);
+          }
           arm.add([stick, j1, j2]);
           this.bodyC.add(arm);
           this.chains.push({ root: arm, a: stick, joint: arm, b: j1 });
@@ -303,6 +308,36 @@ export class RobotRig {
           const j2 = p[i === 0 ? 'jawL2' : 'jawR2']!;
           j1.rotation = Math.max(-0.1, open);
           j2.rotation = Math.max(-0.1, open);
+        }
+        if (this.kind === 'void') {
+          // Humanoid proportions: long legs, a tall torso, arms from the shoulders, claws raised to slash.
+          B.y += -10;
+          if (side) {
+            p.legL!.setPosition(4, -32).setRotation(sw * 0.5);
+            p.legBack!.setPosition(-4, -32).setRotation(-sw * 0.5);
+            p.eye!.setPosition(13, -64).setScale(0.55, 0.55 * blink);
+          } else {
+            p.legL!.setPosition(-9, -32 - Math.max(0, sw) * 5);
+            p.legR!.setPosition(9, -32 - Math.max(0, -sw) * 5);
+            p.eye!.setPosition(playerDir.x * 2, -64 + playerDir.y).setScale(0.7, 0.7 * blink);
+          }
+          p.antenna!.setPosition(side ? 7 : 0, -70).setRotation(this.antA * 0.15).setScale(0.8);
+          for (const [i, c] of [aL!, aR!].entries()) {
+            const s = i === 0 ? -1 : 1;
+            const j = p[i === 0 ? 'jawL1' : 'jawR1']!;
+            if (side) {
+              c.root.setPosition(2, -42);
+              // Claw sweeps: raised back on the wind-up, a slash down and forward on the strike.
+              c.root.rotation = -sw * 0.5 + wind * (1 - hit) * 1.5 - strike * 2.1 - 0.15;
+            } else {
+              c.root.setPosition(s * 22, -42);
+              c.root.rotation = -s * (0.18 + sw * s * 0.25) - s * wind * 0.9 + s * strike * 1.3;
+              c.root.scaleY = 1 - strike * 0.25;
+            }
+            // Talons flex open on the wind-up and clench through the slash.
+            j.rotation = s * (0.1 + wind * 0.35 - strike * 0.3) * (side ? 0 : 1);
+            j.setScale(1, 1 + wind * 0.1);
+          }
         }
         break;
       }

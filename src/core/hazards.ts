@@ -316,6 +316,7 @@ export function updatePickups(w: World, dt: number): void {
     }
   }
   const keep = [];
+  let cursedWin = false;
   for (const pk of w.pickups) {
     const d = Math.hypot(pk.x - p.x, pk.y - p.y);
     if (pk.age > 0.25 && d < 0.6) {
@@ -327,8 +328,15 @@ export function updatePickups(w: World, dt: number): void {
       }
       if (pk.kind === 'upgrade') {
         w.events.push({ e: 'upgrade', x: pk.x, y: pk.y, ...(pk.upgrade ? { upgrade: pk.upgrade } : {}), ...(pk.wins ? { bonus: true } : {}) });
-        // The void bots' reward ends the level (owner).
-        if (pk.wins) winLevel(w);
+        // The void bots' reward ends the level (owner). On a boss level, a special still lying around is taken too.
+        if (pk.wins) {
+          if (w.pickups.some((q) => q.kind === 'special') && !w.rewardTaken) {
+            w.rewardTaken = true;
+            w.events.push({ e: 'rewardTaken' });
+          }
+          cursedWin = true;
+          winLevel(w);
+        }
         continue;
       }
       w.roundGold += pk.amount;
@@ -337,7 +345,7 @@ export function updatePickups(w: World, dt: number): void {
     }
     keep.push(pk);
   }
-  w.pickups = keep;
+  w.pickups = cursedWin ? keep.filter((q) => q.kind !== 'special') : keep;
 }
 
 export function winLevel(w: World): void {

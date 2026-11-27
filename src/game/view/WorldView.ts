@@ -57,6 +57,8 @@ export class WorldView {
   private portalHint: Img;
   /** A cursed portal (easter egg) glows with a faint, eerie red-violet light (owner). */
   private portalCurse: Img;
+  /** Cracks over a destroyed cursed portal (owner: it stays there, slightly cracked). */
+  private portalCracks: Img;
   readonly cadet: CadetRig;
   private boss: BossRig | null = null;
   /** Outline of the floor cells under the boss (owner: show exactly which squares it stands on). */
@@ -147,6 +149,44 @@ export class WorldView {
         tex.refresh();
       }
     }
+    if (!scene.textures.exists('portal_cracks')) {
+      const S = T;
+      const tex = scene.textures.createCanvas('portal_cracks', S, S);
+      if (tex) {
+        const g = tex.getContext();
+        let seed = 7;
+        const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+        const c = S / 2;
+        const lines: [number, number][][] = [];
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + rnd() * 0.6;
+          const pts: [number, number][] = [[c + Math.cos(a) * 3, c + Math.sin(a) * 3]];
+          let r = 3;
+          let ang = a;
+          while (r < S * 0.42) {
+            r += 4 + rnd() * 5;
+            ang += (rnd() - 0.5) * 0.7;
+            pts.push([c + Math.cos(ang) * r, c + Math.sin(ang) * r]);
+          }
+          lines.push(pts);
+        }
+        const stroke = (style: string, width: number) => {
+          g.strokeStyle = style;
+          g.lineWidth = width;
+          g.lineJoin = 'round';
+          for (const pts of lines) {
+            g.beginPath();
+            pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+            g.stroke();
+          }
+        };
+        stroke('rgba(255,60,90,0.35)', 5);
+        stroke('rgba(10,4,14,0.95)', 2.2);
+        stroke('rgba(255,120,140,0.55)', 0.8);
+        tex.refresh();
+      }
+    }
+    this.portalCracks = scene.add.image(wx(w.portal.x), wy(w.portal.y), 'portal_cracks').setDepth(D_OVER + 0.32).setVisible(false);
     this.portalCurse = scene.add.image(wx(w.portal.x), wy(w.portal.y), 'curse_glow').setDepth(D_OVER + 0.25).setVisible(false)
       .setBlendMode(Phaser.BlendModes.ADD);
     this.portalHint = scene.add.image(wx(w.portal.x), wy(w.portal.y) - 20, 'puff').setDepth(row(w.portal.y) + 0.5).setVisible(false)
@@ -530,7 +570,14 @@ export class WorldView {
     this.portalCurse.setVisible(cursed);
     // Slight, slow breathing (owner: glows slightly with a special light).
     if (cursed) this.portalCurse.setAlpha(0.55 + Math.sin(time * 2.2) * 0.15).setScale(1 + Math.sin(time * 1.6) * 0.06);
-    if (w.portal.revealed) {
+    const dead = !!w.curse?.broken && w.portal.revealed;
+    this.portalCracks.setVisible(dead);
+    if (dead) {
+      // Destroyed: still there, dark and cracked, the cracks fading in and out like dying embers.
+      this.portalImg.setVisible(true).setTexture('portal_locked').setTint(0x6a6070);
+      this.portalSwirl.setVisible(false);
+      this.portalCracks.setAlpha(0.75 + Math.sin(time * 1.7) * 0.2);
+    } else if (w.portal.revealed) {
       this.portalImg.setVisible(true).setTexture(w.portal.open ? 'portal_open' : 'portal_locked');
       this.portalSwirl.setVisible(w.portal.open).setRotation(-time * 3).setScale(1 + Math.sin(time * 4) * 0.08);
     } else {

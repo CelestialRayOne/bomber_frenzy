@@ -387,7 +387,8 @@ function applyFlames(w: World, ex: Explosion): void {
   }
   // A cursed portal takes damage from your blasts (owner). No flash, no hint, until it is about to give.
   const cu = w.curse;
-  if (cu && !cu.broken && w.portal.revealed && !ex.hit.has(-2) && onCell(w.portal.x, w.portal.y)) {
+  // It only takes damage once it is open, i.e. every regular robot (and any boss) is dead (owner).
+  if (cu && !cu.broken && w.portal.revealed && w.portal.open && !ex.hit.has(-2) && onCell(w.portal.x, w.portal.y)) {
     ex.hit.add(-2);
     cu.hp -= ex.damage;
     if (!cu.warned && cu.hp <= cu.maxHp * 0.3 && cu.hp > 0) {
@@ -396,7 +397,7 @@ function applyFlames(w: World, ex: Explosion): void {
     }
     if (cu.hp <= 0) {
       cu.broken = true;
-      w.portal.revealed = false;
+      // It stays where it is, cracked and dead (owner), but can no longer be entered.
       w.portal.open = false;
       cu.spawnLeft = CURSE_BOTS;
       cu.spawnT = 1.2;

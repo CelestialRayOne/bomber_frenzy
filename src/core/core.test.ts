@@ -627,7 +627,7 @@ describe('cursed portal (easter egg)', () => {
     const w = createLevel(3, loadoutOf(defaultProgress()));
     for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
     w.robots = [];
-    w.portal = { x: 8, y: 5, revealed: true, open: false };
+    w.portal = { x: 8, y: 5, revealed: true, open: true };
     w.curse = { hp: 100, maxHp: 100, warned: false, broken: false, spawnLeft: 0, spawnT: 0, rewarded: false };
     w.player.x = 2;
     w.player.y = 9;
@@ -658,7 +658,9 @@ describe('cursed portal (easter egg)', () => {
     for (const e of w.events) seen.push(e.e);
     w.events.length = 0;
     expect(w.curse.broken).toBe(true);
-    expect(w.portal.revealed).toBe(false);
+    // It stays there, cracked, but shut (owner).
+    expect(w.portal.revealed).toBe(true);
+    expect(w.portal.open).toBe(false);
     run(60 * 2);
     const early = w.robots.filter((r) => r.kind === 'void').length;
     // One every 0.25 s after a 1.2 s pause (owner).
@@ -669,12 +671,25 @@ describe('cursed portal (easter egg)', () => {
     for (const r of w.robots) if (r.state !== 'dying') damageRobot(w, r, 1e12);
     const reward = w.pickups.find((p) => p.kind === 'upgrade' && p.wins)!;
     expect(reward).toBeTruthy();
+    run(5);
+    expect(w.portal.open, 'a destroyed portal never reopens').toBe(false);
     reward.age = 1;
     w.player.x = reward.x;
     w.player.y = reward.y;
     run(120);
     expect(seen).toContain('curseWarn');
     expect(w.status).toBe('won');
+  });
+  it('cannot be damaged while any regular robot is alive (owner)', () => {
+    const w = createLevel(3, loadoutOf(defaultProgress()));
+    w.portal.revealed = true;
+    w.curse = { hp: 100, maxHp: 100, warned: false, broken: false, spawnLeft: 0, spawnT: 0, rewarded: false };
+    w.robots = w.robots.slice(0, 1);
+    w.robots[0]!.x = w.robots[0]!.tx = 1;
+    w.player.hp = w.player.maxHp = 1e9;
+    w.bombs.push({ id: 1, x: w.portal.x, y: w.portal.y, fuse: 0, maxFuse: 2, kind: 'normal', golden: false, range: 2, damage: 40, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+    step(w, NO_INPUT);
+    expect(w.curse.hp).toBe(100);
   });
   it('an ordinary portal shrugs off blasts', () => {
     const w = createLevel(3, loadoutOf(defaultProgress()));

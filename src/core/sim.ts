@@ -44,7 +44,7 @@ export function step(w: World, input: Input = NO_INPUT, dt = STEP): void {
   // Portal: unlocks when every enemy is gone; a portal found early stays locked (owner).
   // Every level, boss levels included, is finished through the portal (owner).
   const portalLevel = true;
-  if (portalLevel && !w.portal.open && enemiesCleared(w)) {
+  if (portalLevel && !w.portal.open && !w.curse?.broken && enemiesCleared(w)) {
     w.portal.open = true;
     w.portal.openedAt = w.time;
     w.events.push({ e: 'portalOpen', x: w.portal.x, y: w.portal.y });
