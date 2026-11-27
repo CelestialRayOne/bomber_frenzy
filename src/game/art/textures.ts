@@ -1,12 +1,13 @@
 // Paints textures into Phaser. Shared art at boot; a level type's tiles on first use.
 import type Phaser from 'phaser';
 import { BOSSES } from '../../core/levels';
-import { ROBOT_KINDS, type LevelType } from '../../core/types';
+import { ROBOT_KINDS, SPECIAL_TYPES, type LevelType } from '../../core/types';
 import { T, WALL_RISE } from '../config';
 import { bossParts } from './bosses';
 import { CADET_BLUE, cadetParts, type PartSpec } from './cadet';
 import * as FX from './fx';
 import { ICON, ICONS, type IconId } from './icons';
+import { LEVEL_ART, paintLevelArt } from './levelArt';
 import { type C2D, glow, hex, makeCanvas, rgba, rng } from './paint';
 import { robotParts } from './robots';
 import { THEMES } from './themes';
@@ -85,6 +86,7 @@ export function registerShared(scene: Phaser.Scene): void {
     add(scene, k, 18, 18, (c) => FX.paintChip(c, col));
   }
   for (const id of Object.keys(ICONS) as IconId[]) add(scene, `icon_${id}`, ICON, ICON, (c) => ICONS[id](c, ICON));
+  for (const t of ['regular', ...SPECIAL_TYPES] as LevelType[]) add(scene, `lt_${t}`, LEVEL_ART, LEVEL_ART, (c) => paintLevelArt(c, t));
 }
 
 /** Tiles and backdrop for one level type (painted once, the first time it is needed). */

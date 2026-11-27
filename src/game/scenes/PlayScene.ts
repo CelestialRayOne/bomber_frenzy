@@ -385,7 +385,7 @@ export class PlayScene extends Phaser.Scene {
         // Owner: a warning that something bad will happen, without saying what.
         this.sfx('bossRoar', 0.55);
         this.cameras.main.shake(500, 0.006);
-        (this.scene.get(HudScene.KEY) as HudScene | null)?.toastPublic('THE PORTAL IS SHAKING... YOU SHOULD STOP.', CSS.red);
+        (this.scene.get(HudScene.KEY) as HudScene | null)?.toastPublic('THE PORTAL IS CLOSE TO BEING DESTROYED...', CSS.red);
         break;
       case 'curseBreak':
         this.sfx('bossRoar');

@@ -57,7 +57,7 @@ export function step(w: World, input: Input = NO_INPUT, dt = STEP): void {
       cu.spawnT = 1;
       cu.spawnLeft--;
       const r = makeRobot(w, 'void', w.portal.x, w.portal.y, true);
-      r.speed = w.load.speed * 0.9;
+      r.speed = w.load.speed * 0.7; // owner: 70% of the cadet's speed
       r.ai = 'chaser';
       r.aggro = Infinity;
       r.meleeCd = 0.4;

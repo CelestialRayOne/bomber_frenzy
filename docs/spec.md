@@ -104,11 +104,10 @@ building, tunable at any time; change this file when a choice changes.
 - 150 levels, 15 bosses (every 10th level) **(owner)**. Bosses 1-12 (levels 10-120) each unlock one special
   **(owner)**, bosses 13-15 give scraps only **(owner)**. 12 specials (Gold Armor was cut: owner). Kick is the first unlock, at level 10 **(owner)**.
 - Level types: levels 1-9 are regular **(owner)**. Every boss level is a special type, level 10 included: level 10
-  is ice **(owner)**. After level 10 every other level is special **(owner: one in two)**, and now and then three
-  specials come in a row **(owner)**; choice: about one decade in four gets such a run, never two runs back to back.
-  Every boss level introduces the next type, in the owner's order: 10 ice, 20 conveyor, 30 teleport, 40 quantum,
-  50 laser, 60 water, 70 asteroid, 80 train, 90 toxic. Once introduced, a type is mixed into later special slots
-  **(owner)**. Levels 100-150 reuse existing types **(owner)**. Boss levels 100-150 use a type from the mix.
+  is ice **(owner)**. From 11 to 30 every other level is special, now and then three in a row; every level after 30
+  is special **(owner)**. All nine special types are introduced by level 30 **(owner)**, in the owner's order: 10 ice
+  (boss), 12 conveyor, 14 teleport, 16 quantum, 18 laser, 22 water, 24 asteroid, 26 train, 28 toxic (choice: these
+  exact levels). Once introduced, a type is mixed into later special slots **(owner)**. Bosses keep their own types.
 - A special type is explained with its own card the first time the player meets it, whichever level that is
   **(owner)**.
 - No worlds, one continuous level list **(owner)**.
@@ -190,15 +189,23 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 - The boss warning is a slim strip near the top for about 1.7 s **(owner: it covered too much)**.
 - The floor squares under a boss are outlined, so you can see exactly which squares it is on **(owner)**.
 
+## Level map
+
+- A rich map **(owner)**: six sectors of 25 levels (tabs with their own progress), an overall progress bar, and each
+  sector drawn as a winding route. The path glows where you've been, pulses up to the level you're on, and is a
+  faint dotted trail beyond **(owner: a clear line of progress)**. Every stop shows a small illustration of its level
+  type (not a preview of the level: owner); boss stops show the boss. Badges: cleared, hidden upgrade found, locked;
+  the cadet's helmet marks where you are. Hovering a stop shows its details in a strip at the bottom.
+
 ## The cursed portal (easter egg, owner)
 
-- About one level in ten (10%), rolled fresh each time a level starts and not tied to the level, the portal is
-  cursed **(owner)**. Choice: never on boss levels. Otherwise the portal works as normal.
+- 10% of level starts, rolled fresh every time (a replay has the same 10% chance; nothing ties it to the level),
+  the portal is cursed **(owner)**. Choice: never on boss levels. Otherwise the portal works as normal.
 - A cursed portal has hidden hit points, 10x a regular robot's (a walker's at that level), and your blasts damage
   it. It doesn't flash or react **(owner)**, until it is close to breaking: then a warning that something bad is
-  about to happen (choice: the screen shakes, a growl, "THE PORTAL IS SHAKING... YOU SHOULD STOP.").
+  about to happen (the screen shakes, a growl, "THE PORTAL IS CLOSE TO BEING DESTROYED..." **(owner)**).
 - Destroying it: the portal is gone **(owner)**, and 20 void bots come out of it, one a second **(owner)**. They move
-  at 90% of the cadet's speed and walk straight at the cadet without ever stopping, no evasion **(owner)**, never
+  at 70% of the cadet's speed **(owner)** and walk straight at the cadet without ever stopping, no evasion **(owner)**, never
   sleep, and have buffed HP (60 base), damage (18 base) and melee speed (wind-up /1.6, cooldown /2) **(owner)**.
   Black and very menacing **(owner)**: burning red eye and cracks, horns, claws, a pulsing red aura.
 - The new win condition is killing all of them **(owner)**: the last one drops a rare permanent upgrade (flame range,
@@ -291,7 +298,7 @@ levels, pricier than basic upgrades **(owner)**.
   **(owner)** and leave robots unhurt **(owner)**.
 - **Train**: full-width horizontal tracks. Trains come out of tunnels on the far right **(owner)**. A "!" warning and
   the track flashing red 3 s before a train passes **(owner)**. Very fast, but not instant **(owner)**. A hit kills
-  the player instantly **(owner)**, destroys bombs **(owner)** and pushes robots aside unhurt **(owner)**.
+  the player instantly **(owner)**, sets off any bomb it runs over **(owner)** and pushes robots aside unhurt **(owner)**.
 - **Toxic**: fixed pools **(owner)** that slow and damage the player **(owner)**. Robots are unaffected **(owner)**.
   Many big pools spread over the whole level, never in the way: every dry tile can be reached without wading, and
   there are still two ways across **(owner)**.

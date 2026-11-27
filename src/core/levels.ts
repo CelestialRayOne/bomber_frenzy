@@ -20,9 +20,12 @@ export const BOSSES: readonly { kind: BossKind; name: string; type: LevelType; r
   { kind: 'omega', name: 'Omega Prime', type: 'quantum', reward: null },
 ];
 
-/** Level at which each special type first appears: one per boss level, starting with ice at level 10 (owner). */
+/**
+ * Level at which each special type first appears: ice on the first boss (level 10), then a new one on every special
+ * slot until all nine are in by level 30 (owner). Choice: water skips level 20 (a conveyor boss).
+ */
 export const TYPE_INTRO: Readonly<Record<LevelType, number>> = {
-  regular: 1, ice: 10, conveyor: 20, teleport: 30, quantum: 40, laser: 50, water: 60, asteroid: 70, train: 80, toxic: 90,
+  regular: 1, ice: 10, conveyor: 12, teleport: 14, quantum: 16, laser: 18, water: 22, asteroid: 24, train: 26, toxic: 28,
 };
 
 /** Level at which each robot first appears. */
@@ -49,6 +52,8 @@ let extraCache: boolean[] | null = null;
  */
 export function isSpecialSlot(level: number): boolean {
   if (level <= 10 || isBossLevel(level)) return false;
+  // Past level 30 every level is special (owner).
+  if (level > 30) return true;
   if (level % 2 === 0) return true;
   if (!extraCache) {
     extraCache = [];
@@ -84,7 +89,10 @@ function slotTypes(): LevelType[] {
     for (const t of SPECIAL_TYPES) if (TYPE_INTRO[t] === l) pending.add(t);
     if (isBossLevel(l)) {
       const t = BOSSES[l / 10 - 1]?.type;
-      if (t && t !== 'regular') lastSeen[t] = l;
+      if (t && t !== 'regular') {
+        lastSeen[t] = l;
+        pending.delete(t); // introduced by its boss
+      }
       continue;
     }
     if (!isSpecialSlot(l)) continue;

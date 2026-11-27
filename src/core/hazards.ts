@@ -176,7 +176,8 @@ function updateTrains(w: World, dt: number): void {
         shoveOffTrack(w, k, t.row);
       }
     });
-    w.bombs = w.bombs.filter((b) => !(Math.round(b.y) === t.row && b.x + 0.5 > x0 && b.x - 0.5 < x1));
+    // A train running over a bomb sets it off (owner).
+    for (const b of w.bombs) if (Math.round(b.y) === t.row && b.x + 0.5 > x0 && b.x - 0.5 < x1 && b.fuse > 0) b.fuse = 0;
     for (const pk of w.pickups) {
       if (Math.round(pk.y) === t.row && pk.x + 0.5 > x0 && pk.x - 0.5 < x1) {
         const ny = !isWall(w, Math.round(pk.x), t.row - 1) && !isSoft(w, Math.round(pk.x), t.row - 1) ? t.row - 1 : t.row + 1;

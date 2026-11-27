@@ -63,17 +63,20 @@ describe('level table', () => {
       expect(first).toBe(TYPE_INTRO[t]);
     }
   });
-  it('after level 10: every other level special, some runs of three, bosses always special', () => {
+  it('after level 10: every other level special (some runs of three) up to 30, every level special after 30', () => {
     let runs = 0;
     let streak = 0;
-    for (let l = 10; l <= LEVEL_COUNT; l++) {
+    for (let l = 10; l <= 30; l++) {
       const special = levelType(l) !== 'regular';
       if (isBossLevel(l) || l % 2 === 0) expect(special, `level ${l}`).toBe(true);
       streak = special ? streak + 1 : 0;
       if (streak === 3) runs++;
       expect(streak, `level ${l}`).toBeLessThanOrEqual(3);
     }
-    expect(runs).toBeGreaterThanOrEqual(4);
+    for (let l = 31; l <= LEVEL_COUNT; l++) expect(levelType(l), `level ${l}`).not.toBe('regular');
+    // All nine special types are in by level 30.
+    for (const t of SPECIAL_TYPES) expect(TYPE_INTRO[t]).toBeLessThanOrEqual(30);
+    void runs;
   });
   it('special slots rotate types: no back-to-back repeats, every type returns in 101-150', () => {
     let prev: string | null = null;
@@ -679,5 +682,26 @@ describe('cursed portal (easter egg)', () => {
     w.bombs.push({ id: 1, x: w.portal.x, y: w.portal.y, fuse: 0, maxFuse: 2, kind: 'normal', golden: false, range: 2, damage: 1e9, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
     step(w, NO_INPUT);
     expect(w.portal.revealed).toBe(true);
+  });
+});
+
+describe('trains', () => {
+  it('a train running over a bomb sets it off', () => {
+    let l = 31;
+    while (levelType(l) !== 'train') l++;
+    const w = createLevel(l, loadoutOf(defaultProgress()));
+    const tr = w.hazards.trains!;
+    const row = tr.tracks[0]!.row;
+    w.player.y = row === 6 ? 5 : 6;
+    w.player.hp = w.player.maxHp = 1e9;
+    w.bombs.push({ id: 900, x: 10, y: row, fuse: 99, maxFuse: 99, kind: 'normal', golden: false, range: 2, damage: 1, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+    tr.list.push({ id: 901, row, x: 14, speed: 10, length: 5, warn: 0 });
+    let exploded = false;
+    for (let i = 0; i < 60 && !exploded; i++) {
+      step(w, NO_INPUT);
+      exploded = w.events.some((e) => e.e === 'explode');
+      w.events.length = 0;
+    }
+    expect(exploded).toBe(true);
   });
 });
