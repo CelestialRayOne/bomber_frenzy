@@ -7,7 +7,8 @@ import { DX, DY, type Dir, Tile } from './types';
 import type { Bomb, BombKind, Explosion, FlameCell, World } from './world';
 
 export const FUSE = 2.2;
-export const CHAIN_DELAY = 0.2;
+/** Delay before a bomb hit by flames goes off (owner: 0.1 s). */
+export const CHAIN_DELAY = 0.1;
 export const FLAME_LIFE = 0.55;
 
 export function playerBombCount(w: World): number {
@@ -211,6 +212,10 @@ function slideBomb(w: World, b: Bomb, dt: number): void {
 }
 
 export function updateBombs(w: World, dt: number): void {
+  for (const [i, t] of w.collapse) {
+    if (t - dt <= 0) w.collapse.delete(i);
+    else w.collapse.set(i, t - dt);
+  }
   for (const b of w.bombs) {
     b.age += dt;
     slideBomb(w, b, dt);
@@ -241,17 +246,21 @@ export function explode(w: World, b: Bomb): void {
       const y = cy + DY[d]! * k;
       if (isWall(w, x, y)) break;
       const horiz = d === 1 || d === 3;
-      const cell: FlameCell = { x, y, part: horiz ? 'h' : 'v', end: k === range - 1, dir: d, dist: k };
-      cells.push(cell);
-      if (isSoft(w, x, y)) {
-        broken.push([x, y]);
-        if (pierce > 0) {
+      // A brick swallows the flame whole (owner): no fire and no damage on its cell, ever, for anyone. While it
+      // collapses it keeps absorbing every other blast too, however many bombs chain into it.
+      const soft = isSoft(w, x, y);
+      if (soft || w.collapse.has(y * w.W + x)) {
+        if (soft) broken.push([x, y]);
+        if (soft && pierce > 0) {
           pierce--;
           continue;
         }
-        cell.end = true;
+        const last = cells[cells.length - 1]!;
+        if (last.dir === d) last.end = true;
         break;
       }
+      const cell: FlameCell = { x, y, part: horiz ? 'h' : 'v', end: k === range - 1, dir: d, dist: k };
+      cells.push(cell);
       const other = bombAt(w, x, y);
       if (other && other !== b) {
         if (other.fuse > CHAIN_DELAY) other.fuse = CHAIN_DELAY;
@@ -294,6 +303,7 @@ export function breakBrick(w: World, x: number, y: number): void {
   const i = y * w.W + x;
   if (w.tiles[i] !== Tile.Soft) return;
   w.tiles[i] = Tile.Floor;
+  w.collapse.set(i, FLAME_LIFE + 0.15);
   w.bricksBroken++;
   w.events.push({ e: 'brick', x, y });
   const h = w.hidden[i];

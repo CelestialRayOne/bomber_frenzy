@@ -20,9 +20,7 @@ Only the table below is kept between runs.
 | `fuse` | `sfx/fuse-1.wav` | [Long Crackle 04.wav](https://freesound.org/people/ironcross32/sounds/582631/) | ironcross32 | CC0 |
 | `explode` | `sfx/explode-1.wav` | [Retro Small Bomb Explosion](https://freesound.org/people/modusmogulus/sounds/792520/) | modusmogulus | CC0 |
 | `explodeBig` | `sfx/explodeBig-1.wav` | [Explosion](https://freesound.org/people/tgerginov/sounds/665092/) | tgerginov | CC0 |
-| `brickBreak` | `sfx/brickBreak-1.wav` | [Wood Crate Destory 1](https://freesound.org/people/Bertsz/sounds/500902/) | Bertsz | CC0 |
-| `brickBreak` | `sfx/brickBreak-2.wav` | [box_smash.wav](https://freesound.org/people/Charnchy77/sounds/624910/) | Charnchy77 | CC0 |
-| `brickBreak` | `sfx/brickBreak-3.wav` | [wooden-crate-break1.wav](https://freesound.org/people/DeltaCode/sounds/667653/) | DeltaCode | CC0 |
+| `brickBreak` | `sfx/brickBreak-1.wav` | [Rock destroy](https://freesound.org/people/Bertsz/sounds/524312/) | Bertsz (cut as in Brick Rush) | CC0 |
 | `gold` | `sfx/gold-1.wav` | [Real Coin Drop](https://freesound.org/people/Rocotilos/sounds/343462/) | Rocotilos | CC0 |
 | `portalReveal` | `sfx/portalReveal-1.wav` | [Sparkle Burst](https://freesound.org/people/Qvantor/sounds/880771/) | Qvantor | CC0 |
 | `portalOpen` | `sfx/portalOpen-1.wav` | [Rising Activate 04.wav](https://freesound.org/people/ironcross32/sounds/582686/) | ironcross32 | CC0 |

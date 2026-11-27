@@ -577,7 +577,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
     bombs: [], explosions: [], lingers: [], robots: [], boss: null, pickups: [], projectiles: [], telegraphs: [],
     hazards: hz, time: 0, status: 'play', events: [], rng, nextId: 1, roundGold: 0,
     field: new Int16Array(N), fieldGhost: new Int16Array(N), fieldT: 0, viewX0: 0, viewX1: 20, kills: 0,
-    bricksBroken: 0, rewardTaken: false, startX: START_X, startY: START_Y,
+    bricksBroken: 0, collapse: new Map(), rewardTaken: false, startX: START_X, startY: START_Y,
   };
   for (let i = 0; i < N; i++) if (tiles[i] === Tile.Quantum) world.qSolid[i] = 1;
   for (const s of spawnList) world.robots.push(makeRobot(world, s.kind, s.x, s.y, false));

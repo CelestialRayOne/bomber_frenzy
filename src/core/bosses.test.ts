@@ -39,7 +39,9 @@ function run(w: World, seconds: number, onStep?: () => void): { hurt: number; us
     // Percent-of-max-HP hazards (asteroids) would still wear down a huge HP pool: keep the test cadet topped up.
     w.player.hp = w.player.maxHp;
     // A passive test cadet: knockback may not shove it into flickering quantum cells (instant death).
-    if (w.tiles[Math.round(w.player.y) * w.W + Math.round(w.player.x)] === Tile.Quantum) {
+    // ...nor onto a train track (a train is instant death too).
+    const onTrack = w.hazards.trains?.tracks.some((t) => t.next < 1e8 && Math.abs(w.player.y - t.row) < 0.7);
+    if (onTrack || w.tiles[Math.round(w.player.y) * w.W + Math.round(w.player.x)] === Tile.Quantum) {
       w.player.x = home.x;
       w.player.y = home.y;
     }
@@ -110,8 +112,13 @@ describe('bosses', () => {
         w.player.x = w.portal.x;
         w.player.y = w.portal.y;
       }
+      // Walking onto the drop: no more trains (the drop may lie on a track).
+      if (w.hazards.trains) {
+        w.hazards.trains.list = [];
+        for (const t of w.hazards.trains.tracks) t.next = 1e9;
+      }
       run(w, 4);
-      expect(w.status).toBe('won');
+      expect(w.status, `died: ${w.player.deathCause}`).toBe("won");
     });
   }
 });

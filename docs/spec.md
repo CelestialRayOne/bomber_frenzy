@@ -18,10 +18,13 @@ building, tunable at any time; change this file when a choice changes.
 - Everything is drawn in code (Canvas 2D painters baked into textures at boot, at device resolution).
 - Player: a space cadet in blue power armour; most of it is blue **(owner)**, and it must not read as a Bomberman
   lookalike **(owner)**. Choice: an angular helmet with a chevron visor and swept fins (no antenna, no round white
-  helmet), armoured chest with a glowing core, jetpack, cyan scarf. Robots: one distinct colour per type **(owner)**.
+  helmet), armoured chest with a glowing core, jetpack. Robots: one distinct colour per type **(owner)**.
 - Animation **(owner: extremely important)**: fluid, many moving parts, no shared up-and-down bounce. Choice: the
   cadet has jointed arms and legs, limbs swing toward/away from the camera in the up/down views, weight shift, a
-  lagging head, jetpack sway and thrusters, and a streaming scarf. Each robot type moves its own way (waddle and
+  lagging head, jetpack sway and thrusters. Owner (round 3): lean forward more when running, slightly longer arms,
+  shoulders that move while running, less rhythmic (choice: stride timing and swing size drift slightly), no scarf,
+  and more, slightly funny idles (choice: after a couple of seconds still, the cadet faces the camera and cycles
+  look-around-and-shrug, big stretch, hands-on-hips foot tapping, helmet scratch, wave, watch check). Each robot type moves its own way (waddle and
   springy antenna, four-legged gait, spinning wheels and radar, rippling tendrils, jelly wobble with a sloshing
   core). Melee attacks wind up, strike and follow through.
 - Blocks **(owner)**: exactly one look for hard walls and one for breakable blocks, unmistakable at a glance.
@@ -60,7 +63,9 @@ building, tunable at any time; change this file when a choice changes.
 - Fuse 2.2 s. Start with 1 bomb, max 10 **(owner)**. Flame range starts at 3 (centre + 2) **(owner)** and is a basic
   upgrade **(owner)**, max 8.
 - The flame is a cross. Each arm stops at a hard wall, and destroys and stops at the first soft brick. Bombs in the
-  path chain-detonate after 0.2 s **(owner)**. Flames pass through robots **(owner)**, gold and pickups.
+  path chain-detonate after 0.1 s **(owner)**. Flames pass through robots **(owner)**, gold and pickups.
+- A brick swallows the flame that breaks it: no fire and no damage on its cell, for anyone **(owner)**. While it
+  collapses it keeps absorbing the flames of any number of other bombs **(owner)**.
 - Flames hit each unit once per explosion, with no invulnerability frames for anyone **(owner)**. Your own flames
   hurt you as much as they hurt robots **(owner)**, minus Flame Shield.
 - Knockback **(owner)**: only the flames push the player, never standing near a blast **(owner)**. The closer the
@@ -78,6 +83,9 @@ building, tunable at any time; change this file when a choice changes.
 - Gold: about 25% of bricks hide gold **(owner)**. Robots drop more than bricks **(owner)**. Flames don't destroy
   gold **(owner)**. Each level also pays a completion bonus.
 - Death costs the gold collected this round plus 5% of your saved gold. Upgrades are never lost **(owner)**.
+- The level counts as won (and is saved) the instant the cadet enters the portal or grabs the special **(owner)**,
+  even if the player quits during the victory animation. Entering the portal also collects all gold still lying
+  on the floor **(owner)**.
 - No stars **(owner)**.
 
 ## Campaign
@@ -118,7 +126,13 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 - Robots overlap each other and the player **(owner)**. Bombs block them. Melee attacks have a wind-up animation
   **(owner)**, kept quick **(owner: faster)**. A cadet standing on its bomb is out of reach: the bomb is threat
   enough **(owner)**. Choice: 0.22 s wind-up, starts within 0.72 tiles, lands within 0.9.
-- Robots move a bit faster than the fractions in the table **(owner)**; choice: x1.15.
+- Robots move faster than the fractions in the table **(owner)**; choice: x1.35.
+- Robots only lock on when the player comes close **(owner)**; choice: within 5 steps, and they keep chasing for 3 s
+  after losing you. Damaging a robot in any way makes it chase you for good **(owner)**.
+- AI personalities, given at random **(owner)**: chaser (shortest path, no hesitation), flanker (comes at you
+  from behind), ambusher (heads for where you are going), drifter (clumsy, a bit random), cautious (keeps out of
+  bomb blast lines and waits at a safe distance). The green hunter is always cautious **(owner: smarter, no pacing
+  back and forth when you stand on a bomb)**. Choice: chasers are twice as common as each of the others.
 - HP and damage scale with the level number **(owner)**.
 - Tuning (choice): robot HP grows 7% of base per level, robot damage 3%. Bosses grow 5% of base per level from 220
   base HP. Upgrades give +4 flame damage and +20 max HP per level. Prices are set so a player who spends as they go
@@ -229,10 +243,17 @@ levels, pricier than basic upgrades **(owner)**.
 - TEMPORARY **(owner)**: every level is open on the map (`LEVEL_JUMP` in `src/game/config.ts`) so the owner can check
   the art of every level; it is removed for the final build **(owner)**.
 
+- On-screen messages (portal found, all clear, boss warnings...) are large, stay about 3 s and pulse toward the
+  viewer like the title logo **(owner)**.
+- Title screen **(owner: first thing portal reviewers see, make it interesting)**. Choice: the logo drops in with a
+  lit bomb, a ringed planet and shooting stars behind, the menu slides in, and along the floor the cadet runs from
+  the robot army dropping bombs that blow robots apart. No subtitle **(owner)**.
+
 ## Audio
 
 - Sound effects and music are CC0 recordings from public libraries, picked by the owner from 20 candidates each
   at `/dev/preview.html` **(owner)**.
+- All audio is silent while the game's tab or window does not have focus **(owner)**.
 - Menu music starts as soon as the browser allows audio (a first click or key press anywhere if it blocks
   autoplay). Boss levels play level music until the boss comes on screen, then the boss track **(owner)**.
 - Special-level hazard sounds (belts, beams, trains, asteroids, quantum walls...) are positional: silent far

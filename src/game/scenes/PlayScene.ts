@@ -49,6 +49,9 @@ export class PlayScene extends Phaser.Scene {
   private acc = 0;
   private camX = 0;
   private settled = false;
+  /** Progress for this level's outcome is saved (the moment of winning or dying), before the result card. */
+  private committed = false;
+  private result: LevelResult | null = null;
   private loops: LoopHandle[] = [];
   private beamLoop: LoopHandle | null = null;
   private beltLoop: LoopHandle | null = null;
@@ -66,6 +69,8 @@ export class PlayScene extends Phaser.Scene {
     this.paused = false;
     this.acc = 0;
     this.settled = false;
+    this.committed = false;
+    this.result = null;
     this.loops = [];
     this.beamLoop = null;
     this.beltLoop = null;
@@ -148,7 +153,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   togglePause(force?: boolean): void {
-    if (this.settled) return;
+    if (this.settled || this.committed) return;
     const next = force ?? !this.paused;
     if (next === this.paused) return;
     this.paused = next;
@@ -175,6 +180,9 @@ export class PlayScene extends Phaser.Scene {
         step(this.world, this.input2.consume());
         for (const ev of this.world.events) this.onEvent(ev);
         this.world.events.length = 0;
+        // Save the outcome the instant it happens (owner: entering the portal counts as won, even if you quit
+        // during the victory animation).
+        if (!this.committed && (this.world.player.won || this.world.player.dead)) this.commitResult();
         if (this.world.status !== 'play') break;
       }
       if (this.world.status !== 'play') this.settle();
@@ -385,10 +393,17 @@ export class PlayScene extends Phaser.Scene {
   private settle(): void {
     if (this.settled) return;
     this.settled = true;
+    if (!this.committed) this.commitResult();
+    if (this.result) (this.scene.get(HudScene.KEY) as HudScene | null)?.showResult(this.result);
+  }
+
+  private commitResult(): void {
+    if (this.committed) return;
+    this.committed = true;
     const c = ctx();
     const p = c.progress;
     const w = this.world;
-    const won = w.status === 'won';
+    const won = w.player.won;
     const firstClear = won && !p.cleared.includes(this.level);
     let bonus = 0;
     let penalty = 0;
@@ -416,7 +431,7 @@ export class PlayScene extends Phaser.Scene {
       won, level: this.level, gold: w.roundGold, bonus, penalty, cause: w.player.deathCause, reward, kills: w.kills,
       time: w.time, firstClear,
     };
-    (this.scene.get(HudScene.KEY) as HudScene | null)?.showResult(result);
+    this.result = result;
   }
 
   restart(level = this.level): void {

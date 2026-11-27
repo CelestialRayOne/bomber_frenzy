@@ -100,7 +100,18 @@ export interface Robot {
   wanderT: number;
   /** Robot spawned by a boss or a split (no gold bonus). */
   minion: boolean;
+  /** How it hunts you (owner: varied, randomised personalities). */
+  ai: RobotAi;
+  /** Seconds it keeps chasing after losing you; Infinity once you have damaged it (owner). */
+  aggro: number;
 }
+
+/**
+ * chaser: straight at you along the shortest path, no hesitation. flanker: circles round to come at you from
+ * behind. ambusher: heads for where you are going. drifter: clumsy, a bit random. cautious: chases but steps out of
+ * bomb blast lines and waits at a safe distance.
+ */
+export type RobotAi = 'chaser' | 'flanker' | 'ambusher' | 'drifter' | 'cautious';
 
 export interface Pickup {
   id: number;
@@ -370,6 +381,8 @@ export interface World {
   /** Robots killed (stats). */
   kills: number;
   bricksBroken: number;
+  /** Cells of bricks that are collapsing (seconds left): they still absorb flames completely (owner). */
+  collapse: Map<number, number>;
   /** Boss reward picked up. */
   rewardTaken: boolean;
   startX: number;

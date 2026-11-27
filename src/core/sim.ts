@@ -50,6 +50,13 @@ export function step(w: World, input: Input = NO_INPUT, dt = STEP): void {
   const p = w.player;
   if (portalLevel && w.portal.open && w.portal.revealed && !p.dead && !p.won &&
     Math.abs(p.x - w.portal.x) < 0.35 && Math.abs(p.y - w.portal.y) < 0.35) {
+    // Entering the portal sweeps up all gold still lying around (owner).
+    for (const pk of w.pickups) {
+      if (pk.kind === 'special') continue;
+      w.roundGold += pk.amount;
+      w.events.push({ e: 'gold', amount: pk.amount, x: pk.x, y: pk.y });
+    }
+    w.pickups = w.pickups.filter((pk) => pk.kind === 'special');
     winLevel(w);
   }
   if (p.dead && p.deadT > 2.2) w.status = 'lost';

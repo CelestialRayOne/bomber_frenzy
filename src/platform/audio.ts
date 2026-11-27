@@ -17,6 +17,8 @@ export interface LoopHandle {
 export interface AudioService {
   unlock(): void;
   setHostMuted(m: boolean): void;
+  /** Silent while the page does not have focus (owner: never play unless the game's tab is focused). */
+  setFocused(f: boolean): void;
   setVolumes(sfx: number, music: number): void;
   play(id: SfxId, opts?: PlayOptions): void;
   loop(id: SfxId, vol?: number): LoopHandle;
@@ -58,6 +60,7 @@ export function webAudio(): AudioService {
   let sfxVol = 0.8;
   let musicVol = 0.55;
   let hostMuted = false;
+  let focused = typeof document === 'undefined' || document.hasFocus();
   let suspended = false;
   const buffers = new Map<SfxId, AudioBuffer[]>();
   const musicBuffers = new Map<MusicId, AudioBuffer>();
@@ -71,7 +74,7 @@ export function webAudio(): AudioService {
   function applyGains(): void {
     if (!master || !sfxBus || !musicBus || !ctx) return;
     const t = ctx.currentTime;
-    master.gain.setTargetAtTime(hostMuted || suspended ? 0 : 1, t, 0.03);
+    master.gain.setTargetAtTime(hostMuted || suspended || !focused ? 0 : 1, t, 0.03);
     sfxBus.gain.setTargetAtTime(sfxVol, t, 0.03);
     musicBus.gain.setTargetAtTime(musicVol * 0.7, t, 0.05);
   }
@@ -147,6 +150,7 @@ export function webAudio(): AudioService {
           if (!AC) return;
           ctx = new AC();
           master = ctx.createGain();
+          master.gain.value = 0;
           sfxBus = ctx.createGain();
           musicBus = ctx.createGain();
           sfxBus.connect(master);
@@ -166,13 +170,17 @@ export function webAudio(): AudioService {
       hostMuted = m;
       applyGains();
     },
+    setFocused(f) {
+      focused = f;
+      applyGains();
+    },
     setVolumes(s, m) {
       sfxVol = Math.max(0, Math.min(1, s));
       musicVol = Math.max(0, Math.min(1, m));
       applyGains();
     },
     play(id, opts = {}) {
-      if (!ctx || !sfxBus || hostMuted || suspended || sfxVol <= 0) return;
+      if (!ctx || !sfxBus || hostMuted || suspended || !focused || sfxVol <= 0) return;
       const list = buffers.get(id);
       if (!list?.length) return;
       const now = ctx.currentTime;
@@ -272,6 +280,7 @@ export function nullAudio(): AudioService {
   return {
     unlock() {},
     setHostMuted() {},
+    setFocused() {},
     setVolumes() {},
     play() {},
     loop: () => ({ setVolume() {}, stop() {} }),

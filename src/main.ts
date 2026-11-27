@@ -33,6 +33,10 @@ provideServices({
 // Audio may only start inside a user gesture (iOS).
 const unlock = () => audio.unlock();
 for (const type of ['pointerdown', 'pointerup', 'mousedown', 'click', 'touchstart', 'touchend', 'keydown']) window.addEventListener(type, unlock, { capture: true });
+// Muted whenever the page loses focus (another window, the desktop, the taskbar), back on focus.
+window.addEventListener('blur', () => audio.setFocused(false));
+window.addEventListener('focus', () => audio.setFocused(document.hasFocus()));
+audio.setFocused(document.hasFocus());
 // Try right away too: browsers that allow autoplay (an engaged site, a portal that already had a click) start the
 // menu music immediately; the others keep the context suspended until the first click or key press anywhere.
 unlock();

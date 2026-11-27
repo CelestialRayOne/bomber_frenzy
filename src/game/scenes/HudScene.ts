@@ -242,9 +242,18 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
   private toastY = 0;
   private toast(s: string, color: string): void {
     const { width } = this.scale;
-    const y = this.play.hudHeight + 70 + (this.toastY++ % 2) * 36;
-    const t = text(this, width / 2, y, s, 26, color, { title: true }).setOrigin(0.5).setAlpha(0);
-    this.tweens.add({ targets: t, alpha: 1, y: y - 10, duration: 200, yoyo: true, hold: 1200, onComplete: () => t.destroy() });
+    // Owner: bigger, on screen longer, and pulsing toward the viewer like the title logo.
+    const y = this.play.hudHeight + 78 + (this.toastY++ % 2) * 46;
+    const t = text(this, width / 2, y, s, Math.min(36, width * 0.04), color, { title: true }).setOrigin(0.5).setAlpha(0).setScale(0.6);
+    t.setStroke('#0b0f2a', 8);
+    this.tweens.add({ targets: t, alpha: 1, scale: 1, duration: 260, ease: 'Back.easeOut' });
+    const pulse = this.tweens.add({ targets: t, scale: 1.07, duration: 520, delay: 260, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.tweens.add({
+      targets: t, alpha: 0, delay: 3000, duration: 350, onComplete: () => {
+        pulse.remove();
+        t.destroy();
+      },
+    });
   }
 
   private bossBanner(name: string): void {
@@ -262,7 +271,9 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     cont.add(text(this, width / 2, height * 0.3 + 70, name.toUpperCase(), 44, CSS.ink, { title: true }).setOrigin(0.5));
     if (kind) cont.add(text(this, width / 2, height * 0.3 + 108, `"${BOSS_TAUNTS[kind]}"`, 18, CSS.dim).setOrigin(0.5));
     cont.setAlpha(0);
-    this.tweens.add({ targets: cont, alpha: 1, duration: 250, yoyo: true, hold: 1800, onComplete: () => cont.destroy() });
+    const nameT = cont.list[2] as Phaser.GameObjects.Text;
+    this.tweens.add({ targets: nameT, scale: 1.06, duration: 480, yoyo: true, repeat: 3, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: cont, alpha: 1, duration: 250, yoyo: true, hold: 2600, onComplete: () => cont.destroy() });
     this.bossShownAt = this.time.now;
   }
 

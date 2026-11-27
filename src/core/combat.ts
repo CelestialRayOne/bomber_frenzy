@@ -45,6 +45,8 @@ export function damageRobot(w: World, r: Robot, dmg: number): void {
   const d = Math.max(1, Math.round(dmg));
   r.hp -= d;
   r.flash = 0.18;
+  // Hurt it and it hunts you down from then on (owner).
+  r.aggro = Infinity;
   if (r.kind === 'hunter') r.alert = 8;
   w.events.push({ e: 'robotHurt', id: r.id, x: r.x, y: r.y, dmg: d });
   if (r.hp <= 0) killRobot(w, r);

@@ -30,6 +30,8 @@ async function boot(page: Page, query = '?debug=1', scene = 'Title'): Promise<vo
   });
   await page.goto(query);
   await page.waitForFunction((k) => !!window.__game && window.__game.game.scene.isActive(k), scene, { timeout: 30_000 });
+  // The title menu slides in: let it land before clicking.
+  if (scene === 'Title') await page.waitForTimeout(1000);
 }
 
 /** Dismiss intro cards (Enter) and wait out the level banner until the simulation is actually stepping. */
@@ -117,6 +119,23 @@ test.describe('landscape', () => {
     const q = await page.evaluate(() => window.__game.progress());
     expect(q.cleared).toContain(1);
     expect(q.gold).toBe(p.gold);
+    expect(errors).toEqual([]);
+  });
+
+  test('a win is saved the instant it happens, even if you leave during the victory animation', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'));
+    await page.evaluate(() => window.__game.play(4));
+    await active(page, 'Play');
+    await untilRunning(page);
+    await page.evaluate(() => window.__game.win());
+    await page.waitForTimeout(700); // the save is async; well before the result card
+    await page.reload();
+    await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'));
+    const p = await page.evaluate(() => window.__game.progress());
+    expect(p.cleared).toContain(4);
     expect(errors).toEqual([]);
   });
 

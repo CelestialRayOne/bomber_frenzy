@@ -3,7 +3,7 @@
   "fuse": ["old#9"],
   "explode": [1],
   "explodeBig": [15],
-  "brickBreak": ["old#5", "old#8", "old#3"],
+  "brickBreak": ["brick-rush"],
   "gold": [20],
   "portalReveal": [4],
   "portalOpen": [16],

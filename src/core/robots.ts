@@ -3,7 +3,7 @@
 import { damagePlayer } from './combat';
 import { bombAt, blocksFire, clearLine, isSoft, isWall, lineOfSight, robotBlocked } from './physics';
 import { DX, DY, type Dir, type RobotKind } from './types';
-import type { Robot, World } from './world';
+import type { Robot, RobotAi, World } from './world';
 
 export interface RobotDef {
   hp: number;
@@ -25,7 +25,12 @@ export const ROBOT_DEFS: Readonly<Record<RobotKind, RobotDef>> = {
 };
 
 /** Owner: robots a bit faster than the original fractions (choice: +15%). */
-export const ROBOT_SPEED = 1.15;
+export const ROBOT_SPEED = 1.35;
+/** Owner: robots only lock on when you come close (choice: within 5 steps); damage makes them chase for good. */
+export const AGGRO_RANGE = 5;
+/** Seconds a robot keeps chasing after you leave that range. */
+export const AGGRO_MEMORY = 3;
+const AIS: readonly RobotAi[] = ['chaser', 'chaser', 'flanker', 'ambusher', 'drifter', 'cautious'];
 export const HUNTER_CHASE = 1.5 * ROBOT_SPEED;
 export const CHARGER_DASH = 7;
 export const LASER_RANGE = 10;
@@ -42,6 +47,8 @@ export function makeRobot(w: World, kind: RobotKind, x: number, y: number, minio
     cooldown: w.rng.range(0.5, 2), meleeCd: 0.5, awake: false, alert: 0, flash: 0, beam: null, dashHit: false,
     anim: w.rng.range(0, 10), slowed: 0, melee: Math.round(def.melee * w.info.dmgScale), wanderDir: dir,
     wanderT: w.rng.range(1, 3), minion,
+    // The green hunter is always the careful one (owner: smarter); everyone else gets a random personality.
+    ai: kind === 'hunter' ? 'cautious' : w.rng.pick(AIS), aggro: minion ? Infinity : 0,
   };
 }
 
@@ -85,29 +92,100 @@ function openDirs(w: World, r: Robot, cx: number, cy: number): Dir[] {
   return out;
 }
 
-function chooseStep(w: World, r: Robot, cx: number, cy: number, homing: boolean): Dir | null {
+/** BFS distance field from one cell (flankers and ambushers aim at a spot near the player, not the player). */
+function fieldFrom(w: World, sx: number, sy: number, ghost: boolean): Int16Array {
+  const out = new Int16Array(w.W * w.H).fill(-1);
+  const q = [sy * w.W + sx];
+  out[q[0]!] = 0;
+  for (let h = 0; h < q.length; h++) {
+    const c = q[h]!;
+    const x = c % w.W;
+    const y = (c - x) / w.W;
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DX[d]!;
+      const ny = y + DY[d]!;
+      const n = ny * w.W + nx;
+      if (nx < 0 || ny < 0 || nx >= w.W || ny >= w.H || out[n]! >= 0) continue;
+      if (isWall(w, nx, ny) || (!ghost && isSoft(w, nx, ny)) || bombAt(w, nx, ny)) continue;
+      out[n] = out[c]! + 1;
+      q.push(n);
+    }
+  }
+  return out;
+}
+
+/** Cells a bomb or a live flame will burn: the "cautious" personality keeps out of them. */
+function dangerMap(w: World): Uint8Array {
+  const out = new Uint8Array(w.W * w.H);
+  for (const b of w.bombs) {
+    const cx = Math.round(b.x);
+    const cy = Math.round(b.y);
+    out[cy * w.W + cx] = 1;
+    for (let d = 0; d < 4; d++) {
+      for (let k = 1; k < (b.golden ? w.W : b.range); k++) {
+        const x = cx + DX[d]! * k;
+        const y = cy + DY[d]! * k;
+        if (isWall(w, x, y) || isSoft(w, x, y)) break;
+        out[y * w.W + x] = 1;
+      }
+    }
+  }
+  for (const e of w.explosions) for (const c of e.cells) out[c.y * w.W + c.x] = 1;
+  return out;
+}
+
+/** Where this robot is heading when it chases: the player, or a spot behind / ahead of them. */
+function targetField(w: World, r: Robot, playerField: Int16Array): Int16Array {
+  const p = w.player;
+  const px = Math.round(p.x);
+  const py = Math.round(p.y);
+  const near = (playerField[Math.round(r.y) * w.W + Math.round(r.x)] ?? -1) <= 2;
+  if (near || (r.ai !== 'flanker' && r.ai !== 'ambusher')) return playerField;
+  const s = r.ai === 'flanker' ? -1 : 1;
+  for (let k = 3; k >= 1; k--) {
+    const tx = px + DX[p.facing]! * k * s;
+    const ty = py + DY[p.facing]! * k * s;
+    if (tx > 0 && ty > 0 && tx < w.W - 1 && ty < w.H - 1 && !isWall(w, tx, ty) && (r.kind === 'phantom' || !isSoft(w, tx, ty))) {
+      return fieldFrom(w, tx, ty, r.kind === 'phantom');
+    }
+  }
+  return playerField;
+}
+
+function chooseStep(w: World, r: Robot, cx: number, cy: number, homing: boolean, danger: Uint8Array): Dir | null {
   const opts = openDirs(w, r, cx, cy);
   if (!opts.length) return null;
   const back = ((r.dir + 2) % 4) as Dir;
   const forward = opts.filter((d) => d !== back);
-  const field = r.kind === 'phantom' ? w.fieldGhost : w.field;
-  const here = field[cy * w.W + cx] ?? -1;
+  const at = (d: Dir) => (cy + DY[d]!) * w.W + cx + DX[d]!;
+  const careful = r.ai === 'cautious';
+  const inDanger = careful && danger[cy * w.W + cx] === 1;
+  const safe = careful ? opts.filter((d) => !danger[at(d)]) : opts;
+  if (inDanger) {
+    // Get out of the blast line first.
+    if (safe.length) return w.rng.pick(safe);
+  }
+  const playerField = r.kind === 'phantom' ? w.fieldGhost : w.field;
   const def = ROBOT_DEFS[r.kind];
-  if (homing && here > 0 && !w.player.dead) {
-    if (!w.rng.chance(def.clumsy)) {
+  if (homing && !w.player.dead) {
+    const field = targetField(w, r, playerField);
+    const here = field[cy * w.W + cx] ?? -1;
+    if (here > 0 && !(r.ai === 'drifter' && w.rng.chance(def.clumsy))) {
       let best: Dir[] = [];
       let bestV = here;
-      for (const d of opts) {
-        const v = field[(cy + DY[d]!) * w.W + cx + DX[d]!] ?? -1;
+      for (const d of safe) {
+        const v = field[at(d)] ?? -1;
         if (v < 0) continue;
         if (v < bestV) {
           bestV = v;
           best = [d];
         } else if (v === bestV && v < here) best.push(d);
       }
-      if (best.length) return w.rng.pick(best);
+      if (best.length) return r.ai === 'chaser' ? best[0]! : w.rng.pick(best);
+      // Nothing gets closer (a bomb in the way, or only blast lines ahead): wait rather than pace back and forth.
+      if (r.ai !== 'drifter') return null;
     }
-    return w.rng.pick(forward.length ? forward : opts);
+    if (here > 0 && r.ai === 'drifter') return w.rng.pick(forward.length ? forward : opts);
   }
   // Wander: keep a preferred direction for a while, avoid reversing.
   if (r.wanderT <= 0) {
@@ -182,7 +260,9 @@ function beamCells(w: World, r: Robot, d: Dir): { x: number; y: number }[] {
 
 export function updateRobots(w: World, dt: number): void {
   const p = w.player;
+  let danger: Uint8Array | null = null;
   for (const r of w.robots) {
+    if (r.aggro !== Infinity) r.aggro = Math.max(0, r.aggro - dt);
     r.anim += dt;
     r.flash = Math.max(0, r.flash - dt);
     if (r.state === 'dying') {
@@ -325,8 +405,12 @@ export function updateRobots(w: World, dt: number): void {
           continue;
         }
       }
-      const homing = r.kind === 'hunter' ? r.alert > 0 : true;
-      const d = chooseStep(w, r, cx, cy, homing);
+      // Lock on only within a short path distance (owner); damage keeps them on you for good.
+      const dist = (r.kind === 'phantom' ? w.fieldGhost : w.field)[cy * w.W + cx] ?? -1;
+      if (dist >= 0 && dist <= AGGRO_RANGE) r.aggro = Math.max(r.aggro, AGGRO_MEMORY);
+      const homing = r.aggro > 0 || (r.kind === 'hunter' && r.alert > 0);
+      danger ??= dangerMap(w);
+      const d = chooseStep(w, r, cx, cy, homing, danger);
       if (d === null) continue;
       r.dir = d;
       r.tx = cx + DX[d]!;

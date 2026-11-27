@@ -1,5 +1,5 @@
 // The space cadet: a chibi soldier in blue power armour (owner: mostly blue). Angular helmet with a chevron visor
-// and swept fins, armoured chest, two-segment limbs, jetpack and a scarf for secondary motion. Painted as rig parts
+// and swept fins, armoured chest, two-segment limbs and a jetpack. Painted as rig parts
 // per facing; src/game/view/rigs.ts animates them. All sizes in world px (T = 96 per tile).
 import { type C2D, type RGB, ellipse, fillLine, glow, hex, lgrad, radial, rgba, rr, shade } from './paint';
 
@@ -37,7 +37,7 @@ export interface PartSpec {
 }
 
 /** Limb segment lengths (pivot to next joint), shared with the rig. */
-export const CADET_LIMBS = { thigh: 11, upperArm: 12 };
+export const CADET_LIMBS = { thigh: 11, upperArm: 15 };
 
 export function cadetParts(prefix: string, c: CadetColors): PartSpec[] {
   const parts: PartSpec[] = [];
@@ -54,13 +54,12 @@ export function cadetParts(prefix: string, c: CadetColors): PartSpec[] {
   add('pad', 24, 18, 0.5, 0.35, (ctx, w, h) => pad(ctx, w, h, c, 0));
   add('pad_dark', 24, 18, 0.5, 0.35, (ctx, w, h) => pad(ctx, w, h, c, -0.28));
   for (const [k, d] of [['', 0], ['_dark', -0.28]] as const) {
-    add(`upper${k}`, 14, 16, 0.5, 0.15, (ctx, w, h) => upperArm(ctx, w, h, c, d));
-    add(`fore${k}`, 16, 22, 0.5, 0.1, (ctx, w, h) => forearm(ctx, w, h, c, d));
+    add(`upper${k}`, 14, 19, 0.5, 0.13, (ctx, w, h) => upperArm(ctx, w, h, c, d));
+    add(`fore${k}`, 16, 26, 0.5, 0.08, (ctx, w, h) => forearm(ctx, w, h, c, d));
     add(`thigh${k}`, 16, 15, 0.5, 0.1, (ctx, w, h) => thigh(ctx, w, h, c, d));
     add(`shin${k}`, 20, 20, 0.5, 0.08, (ctx, w, h) => shin(ctx, w, h, c, d, false));
     add(`shin_side${k}`, 24, 20, 0.42, 0.08, (ctx, w, h) => shin(ctx, w, h, c, d, true));
   }
-  add('scarf', 14, 17, 0.5, 0.08, (ctx, w, h) => scarf(ctx, w, h, c));
   add('jet', 16, 30, 0.5, 0.05, (ctx, w, h) => {
     ctx.fillStyle = lgrad(ctx, 0, 0, 0, h, [[0, [255, 255, 255], 0.95], [0.25, c.light, 0.9], [1, c.light, 0]]);
     ctx.beginPath();
@@ -422,14 +421,4 @@ function shin(ctx: C2D, w: number, h: number, c: CadetColors, k: number, side: b
   fillLine(ctx, lgrad(ctx, 0, h - 9, 0, h, [[0, shade(c.under, 0.3 + k)], [1, shade(c.under, -0.2 + k)]]), INK, 2.5);
   ctx.fillStyle = rgba(c.light, k < 0 ? 0.45 : 0.9);
   ctx.fillRect(side ? w - 9 : w / 2 - 3, h - 4, 6, 1.6);
-}
-
-function scarf(ctx: C2D, w: number, h: number, c: CadetColors): void {
-  ctx.beginPath();
-  ctx.moveTo(2, 1);
-  ctx.lineTo(w - 2, 1);
-  ctx.lineTo(w - 3.5, h - 1);
-  ctx.lineTo(3.5, h - 1);
-  ctx.closePath();
-  fillLine(ctx, lgrad(ctx, 0, 0, w, 0, [[0, shade(c.light, 0.2)], [1, shade(c.light, -0.35)]]), 'rgba(8,10,26,0.85)', 2);
 }

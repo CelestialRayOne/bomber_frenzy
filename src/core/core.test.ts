@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { explode, playerLayBomb } from './bombs';
+import { damageRobot } from './combat';
 import { isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
 import { moveAlong, moveAxis, PLAYER_R } from './physics';
 import { defaultProgress, loadoutOf } from './progress';
@@ -184,16 +185,34 @@ describe('bombs', () => {
     const ex = w.explosions[0]!;
     const has = (x: number, y: number) => ex.cells.some((c) => c.x === x && c.y === y);
     expect(has(5, 5)).toBe(true);
-    expect(has(6, 5) && has(7, 5)).toBe(true);
-    expect(has(8, 5)).toBe(false);
+    // The brick at (7,5) breaks but swallows its flame: no fire on its cell.
+    expect(has(6, 5)).toBe(true);
+    expect(has(7, 5) || has(8, 5)).toBe(false);
     expect(w.tiles[5 * w.W + 7]).toBe(Tile.Floor);
     expect(w.tiles[5 * w.W + 8]).toBe(Tile.Soft);
     expect(has(5, 4)).toBe(true);
     expect(has(5, 3)).toBe(false);
     expect(has(5, 6) && has(5, 7)).toBe(true);
-    expect(w.bombs[0]!.fuse).toBeCloseTo(0.2);
+    expect(w.bombs[0]!.fuse).toBeCloseTo(0.1);
     expect(has(3, 5) && has(4, 5)).toBe(true);
     expect(has(2, 5)).toBe(false); // range 3 = centre + 2
+  });
+  it('a breaking brick absorbs every flame: walking into its cell, or a second bomb, never hurts', () => {
+    const w = createLevel(1, baseLoad());
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.tiles[5 * w.W + 7] = Tile.Soft;
+    const bomb = (id: number, x: number, fuse: number) => ({ id, x, y: 5, fuse, maxFuse: 2, kind: 'normal' as const, golden: false, range: 4, damage: 20, owner: 'player' as const, slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+    w.bombs.push(bomb(1, 5, 0), bomb(2, 9, 0.05));
+    w.player.x = 7;
+    w.player.y = 6;
+    const hp = w.player.hp;
+    step(w, NO_INPUT);
+    expect(w.tiles[5 * w.W + 7]).toBe(Tile.Floor);
+    // Step into the collapsing brick's cell while both bombs' flames burn around it.
+    w.player.y = 5;
+    for (let i = 0; i < 40; i++) step(w, NO_INPUT);
+    expect(w.player.hp).toBe(hp);
   });
   it('own flames hurt the player as much as robots', () => {
     const w = createLevel(1, baseLoad());
@@ -287,4 +306,42 @@ describe('level layout (owner rules)', () => {
       }
     }
   }, 120_000);
+});
+
+describe('robot AI', () => {
+  it('a cautious robot facing a cadet on a bomb waits out of the blast line instead of pacing', () => {
+    const w = createLevel(1, loadoutOf(defaultProgress()));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = w.robots.slice(0, 1);
+    const r = w.robots[0]!;
+    Object.assign(r, { kind: 'hunter', ai: 'cautious', x: 9, y: 5, tx: 9, ty: 5, aggro: Infinity, alert: 99 });
+    w.player.x = 5;
+    w.player.y = 5;
+    w.player.hp = w.player.maxHp = 1e6;
+    w.bombs.push({ id: 77, x: 5, y: 5, fuse: Infinity, maxFuse: 2, kind: 'remote', golden: false, range: 3, damage: 1, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+    w.player.passBombs.add(77);
+    let turns = 0;
+    let lastDx = 0;
+    let px = r.x;
+    for (let i = 0; i < 60 * 8; i++) {
+      w.viewX0 = 0;
+      w.viewX1 = w.W;
+      step(w, NO_INPUT);
+      w.events.length = 0;
+      const dx = Math.sign(r.x - px);
+      if (dx !== 0 && lastDx !== 0 && dx !== lastDx) turns++;
+      if (dx !== 0) lastDx = dx;
+      px = r.x;
+      // Never steps into the bomb's blast cross.
+      expect(Math.round(r.y) === 5 && Math.abs(Math.round(r.x) - 5) <= 2).toBe(false);
+    }
+    expect(turns).toBeLessThanOrEqual(2);
+  });
+  it('robots only lock on up close, and chase for good once damaged', () => {
+    const w = createLevel(30, loadoutOf(defaultProgress()));
+    const r = w.robots[w.robots.length - 1]!;
+    expect(r.aggro).toBe(0);
+    damageRobot(w, r, 1);
+    expect(r.aggro).toBe(Infinity);
+  });
 });
