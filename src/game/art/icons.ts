@@ -57,7 +57,7 @@ function boot(ctx: C2D, x: number, y: number, s: number, c: RGB): void {
 
 export type IconId =
   | 'hp' | 'damage' | 'range' | 'speed' | 'bombs' | 'gold' | 'lock' | 'pause' | 'sound' | 'music' | 'check' | 'robot'
-  | 'bombBtn' | 'portal' | 'boss' | 'oxygen' | 'cat_bomb' | 'cat_move' | 'cat_flame' | 'cat_util' | 'keys' | 'back'
+  | 'bombBtn' | 'portal' | 'boss' | 'oxygen' | 'mystery' | 'cat_bomb' | 'cat_move' | 'cat_flame' | 'cat_util' | 'keys' | 'back'
   | `sp_${SpecialId}`;
 
 export const ICONS: Record<IconId, (ctx: C2D, s: number) => void> = {
@@ -149,6 +149,16 @@ export const ICONS: Record<IconId, (ctx: C2D, s: number) => void> = {
     ctx.lineTo(s * 0.38, s * 0.32);
     ctx.closePath();
     ctx.fill();
+  },
+  // The level's hidden upgrade, not found yet: a gold "?" block.
+  mystery: (ctx, s) => {
+    chamfer(ctx, s * 0.14, s * 0.14, s * 0.72, s * 0.72, s * 0.12);
+    fillLine(ctx, lgrad(ctx, 0, s * 0.14, 0, s * 0.86, [[0, hex('#ffe58a')], [1, hex('#c98a12')]]), INK, 3);
+    ctx.fillStyle = '#3a2400';
+    ctx.font = `bold ${Math.round(s * 0.52)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?', s / 2, s * 0.53);
   },
   check: (ctx, s) => {
     ctx.strokeStyle = INK;

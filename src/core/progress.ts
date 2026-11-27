@@ -27,7 +27,8 @@ export const CATEGORY_COST: readonly number[] = [1500, 4000, 10000, 22000, 45000
 
 /** Base player numbers (spec). */
 export const PLAYER_BASE = { hp: 100, damage: 20, range: 3, speed: 3, bombs: 1 } as const;
-export const PER_LEVEL = { hp: 10, damage: 2, range: 1, speed: 0.2, bombs: 1 } as const;
+/** Speed: +0.5 tiles/s per level, 8 levels, up to 7.0 (owner); robots speed up with the level to compensate. */
+export const PER_LEVEL = { hp: 10, damage: 2, range: 1, speed: 0.5, bombs: 1 } as const;
 
 export function basicCost(id: BasicUpgrade, current: number): number | null {
   const d = BASIC[id];

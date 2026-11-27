@@ -161,6 +161,8 @@ export function levelInfo(level: number): LevelInfo {
     // (walkers stay one hit, sturdier robots two or three). Bosses use their own gentler curve (boss.ts).
     hpScale: 1 + (lv - 1) * 0.07,
     dmgScale: 1 + (lv - 1) * 0.03,
+    // Choice: +0.5% per level, x1.75 by level 150, to keep up with speed upgrades of +0.5 tiles/s.
+    speedScale: 1 + (lv - 1) * 0.005,
     // Owner: more bricks, fewer steel walls.
     brickDensity: Math.min(0.68, 0.56 + lv * 0.001),
     wallDensity: 0.11 + Math.min(0.03, lv * 0.0003),

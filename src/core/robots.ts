@@ -49,12 +49,13 @@ export function makeRobot(w: World, kind: RobotKind, x: number, y: number, minio
   const hp = Math.round(def.hp * w.info.hpScale);
   const dir = w.rng.int(0, 3) as Dir;
   return {
-    id: w.nextId++, kind, x, y, hp, maxHp: hp, speed: def.speed * ROBOT_SPEED, dir, tx: x, ty: y, state: 'walk', timer: 0,
+    id: w.nextId++, kind, x, y, hp, maxHp: hp, speed: def.speed * ROBOT_SPEED * w.info.speedScale, dir, tx: x, ty: y, state: 'walk', timer: 0,
     cooldown: w.rng.range(0.5, 2), meleeCd: 0.5, awake: false, alert: 0, flash: 0, beam: null, dashHit: false,
     anim: w.rng.range(0, 10), slowed: 0, melee: Math.round(def.melee * w.info.dmgScale), wanderDir: dir,
     wanderT: w.rng.range(1, 3), minion,
     // The green hunter is always the careful one (owner: smarter); everyone else gets a random personality.
-    ai: kind === 'hunter' ? 'cautious' : w.rng.pick(AIS), aggro: minion ? Infinity : 0,
+    // Green hunters lean careful, but not always (owner: they waited for bombs too much).
+    ai: kind === 'hunter' && w.rng.chance(0.35) ? 'cautious' : w.rng.pick(AIS), aggro: minion ? Infinity : 0,
   };
 }
 
@@ -223,7 +224,9 @@ function chooseStep(w: World, r: Robot, cx: number, cy: number, homing: boolean,
         } else if (v === bestV && v < here) best.push(d);
       }
       if (best.length) return r.ai === 'chaser' ? best[0]! : w.rng.pick(best);
-      // Nothing gets closer (a bomb in the way, or only blast lines ahead): wait rather than pace back and forth.
+      // Nothing gets closer (a bomb in the way, or only blast lines ahead). Careful types sometimes hold still, but
+      // more often wander off somewhere safe (owner: less smart, more chaotic, no camping next to your bomb).
+      if (careful && safe.length && w.rng.chance(0.65)) return w.rng.pick(safe);
       if (r.ai !== 'drifter') return null;
     }
     if (here > 0 && r.ai === 'drifter') return w.rng.pick(forward.length ? forward : opts);
@@ -470,7 +473,7 @@ export function updateRobots(w: World, dt: number): void {
       r.ty = by;
     }
     let speed = r.speed;
-    if (r.kind === 'hunter' && r.alert > 0) speed = HUNTER_CHASE;
+    if (r.kind === 'hunter' && r.alert > 0) speed = HUNTER_CHASE * w.info.speedScale;
     if (r.slowed > 0) speed *= 1 - slimeSlow(w);
     const dist = speed * dt;
     const dx = r.tx - r.x;

@@ -50,7 +50,8 @@ building, tunable at any time; change this file when a choice changes.
   diagonals are as fast as straight moves **(owner: more fluid and dynamic)**. Pressing into a wall corner glides
   you round it into the open lane **(owner: glide from a bit further than before)**; choice: from up to 0.8 tiles
   off the lane. Sliding along a wall while holding a diagonal keeps full speed.
-- Base speed 3 tiles/s **(owner)**, capped by upgrades at 4.6.
+- Base speed 3 tiles/s **(owner)**. Speed upgrades give +0.5 tiles/s per level, 8 levels, up to 7.0 **(owner)**;
+  robots get faster with the level number to compensate **(owner)** (choice: +0.5% per level, x1.75 at level 150).
 - Touch: floating joystick on the left half of the screen **(owner)**, action buttons on the right.
 - Keyboard **(owner: WASD free, arrows, Space)**: arrows or WASD move, Space/J lays a bomb, Q/K = bomb-type
   special, E/L = movement special, Esc/P = pause. One button per category **(owner)**. Only categories with an
@@ -79,7 +80,7 @@ building, tunable at any time; change this file when a choice changes.
 
 - Regular level: kill every robot and find the portal hidden in a soft brick. A portal found early stays locked
   until all robots are dead **(owner)**. Killing every robot does not reveal where the portal is **(owner)**; if
-  it is still hidden 15 s after it unlocks, its brick glows faintly **(owner)**.
+  it is still hidden 15 s after it unlocks, its brick glows and blinks cyan **(owner: obvious)**.
 - Boss level: the boss is spawned at the far right of the map **(owner)**. Bosses 1-13 drop their special power-up,
   and picking it up wins the level **(owner)**. Bosses 14-15 drop gold, and their level is finished through the
   hidden portal once the boss and all robots are dead.
@@ -134,10 +135,10 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
   after losing you. Damaging a robot in any way makes it chase you for good **(owner)**.
 - AI personalities, given at random **(owner)**: chaser (shortest path, no hesitation), flanker (comes at you
   from behind), ambusher (heads for where you are going), drifter (clumsy, a bit random), cautious (keeps out of
-  bomb blast lines and waits at a safe distance), dodger **(owner: clever, dodges bombs, but still killable)**:
+  bomb blast lines and usually wanders off somewhere safe rather than camping next to a bomb: owner, less smart), dodger **(owner: clever, dodges bombs, but still killable)**:
   chases hard and escapes a blast line when a bomb is about to go off; choice: it only notices bombs that will go off
-  within the time it needs to walk ~1.3 tiles, only at a cell centre, 70% of the time. The green hunter is always cautious **(owner: smarter, no pacing
-  back and forth when you stand on a bomb)**. Choice: chasers are twice as common as each of the others.
+  within the time it needs to walk ~1.3 tiles, only at a cell centre, 70% of the time. The green hunter is cautious 35% of the time, otherwise random
+  like the rest **(owner: they waited for bombs too much)**. Choice: chasers are twice as common as each of the others.
 - HP and damage scale with the level number **(owner)**.
 - Tuning (choice): robot HP grows 7% of base per level, robot damage 3%. Bosses grow 5% of base per level from 220
   base HP. Damage and max HP have 80 levels of +2 damage / +10 HP (twice the levels at half the step, once the
@@ -182,6 +183,8 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
   bought, saved immediately. Flame range, speed and bomb capacity are rarer **(owner)**; choice: weights damage 4,
   HP 4, range 0.5, speed 0.7, bombs 0.7, maxed upgrades skipped, everything maxed = a gold pile. Found once per
   level, ever; on a replay that brick holds gold. Entering the portal also collects a revealed upgrade.
+- The top bar shows the level's hidden upgrade: a faint "?" until it is found, then its icon (a check mark on a
+  replay where it was found before) **(owner)**.
 - Pickups show what they are (owner: no vague orbs): the hidden upgrade shows its upgrade's icon (decided when
   the brick breaks), a boss's special drop shows that special's icon.
 

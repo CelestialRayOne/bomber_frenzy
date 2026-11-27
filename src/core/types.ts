@@ -108,6 +108,8 @@ export interface LevelInfo {
   newRobot: RobotKind | null;
   hpScale: number;
   dmgScale: number;
+  /** Robot speed multiplier for this level (they keep up with a faster cadet: owner). */
+  speedScale: number;
   brickDensity: number;
   wallDensity: number;
   seed: number;

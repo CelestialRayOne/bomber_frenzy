@@ -425,7 +425,24 @@ export class WorldView {
     }
     const hint = !w.portal.revealed && w.portal.open && w.portal.openedAt !== undefined && w.time - w.portal.openedAt > 15;
     this.portalHint.setVisible(hint);
-    if (hint) this.portalHint.setAlpha(0.16 + Math.sin(time * 2.4) * 0.08).setScale(1.5 + Math.sin(time * 2.4) * 0.08);
+    // Owner: more obvious. A strong pulsing glow, and the brick itself flashes cyan.
+    const hintBrick = this.crates.get(w.portal.y * w.W + w.portal.x);
+    if (hint) {
+      const k = (Math.sin(time * 4) + 1) / 2;
+      this.portalHint.setAlpha(0.35 + k * 0.45).setScale(1.6 + k * 0.35);
+      if (hintBrick) {
+        // A bright cyan blink once per pulse, plain brick the rest of the time.
+        if (k > 0.72) {
+          hintBrick.setTint(0x9ff8ff);
+          hintBrick.setTintMode(Phaser.TintModes.FILL);
+          hintBrick.setAlpha(0.55 + (1 - k) * 1.2);
+        } else {
+          hintBrick.clearTint();
+          hintBrick.setTintMode(Phaser.TintModes.MULTIPLY);
+          hintBrick.setAlpha(1);
+        }
+      }
+    }
 
     this.syncBombs(time);
     this.syncFlames(dt);

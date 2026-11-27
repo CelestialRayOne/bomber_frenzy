@@ -58,6 +58,8 @@ export class PlayScene extends Phaser.Scene {
   private beltLoop: LoopHandle | null = null;
   private trainLoop: LoopHandle | null = null;
   private beltCells: [number, number][] = [];
+  /** The hidden upgrade found in this run (shown in the HUD). */
+  foundUpgrade: BasicUpgrade | null = null;
   /** Rev sounds still playing, by robot id (cut when the dash starts). */
   private revs = new Map<number, { stop(): void }>();
   private fuseLoopT = 0;
@@ -80,6 +82,7 @@ export class PlayScene extends Phaser.Scene {
     this.trainLoop = null;
     this.beltCells = [];
     this.revs.clear();
+    this.foundUpgrade = null;
   }
 
   create(): void {
@@ -485,6 +488,7 @@ export class PlayScene extends Phaser.Scene {
     const hud = this.scene.get(HudScene.KEY) as HudScene | null;
     if (id) {
       p.basic[id]++;
+      this.foundUpgrade = id;
       const before = w.load.maxHp;
       w.load = { ...loadoutOf(p), specials: w.load.specials, cat: w.load.cat };
       const gain = w.load.maxHp - before;

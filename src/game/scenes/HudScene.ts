@@ -25,6 +25,9 @@ export class HudScene extends Phaser.Scene {
   private oxyText!: Phaser.GameObjects.Text;
   private hintText!: Phaser.GameObjects.Text;
   private portalIcon!: Phaser.GameObjects.Image;
+  /** This level's hidden upgrade: dim until found, then lit (with its icon when found this run). */
+  private upIcon!: Phaser.GameObjects.Image;
+  private upKey = '';
   private robotIcon!: Phaser.GameObjects.Image;
   private overlay: Phaser.GameObjects.Container | null = null;
   private pauseBtn!: ReturnType<typeof button>;
@@ -65,6 +68,7 @@ export class HudScene extends Phaser.Scene {
     this.oxyText = text(this, 0, 0, '', 16, CSS.cyan).setOrigin(0.5);
     this.hintText = text(this, 0, 0, '', 15, CSS.dim).setOrigin(1, 1);
     this.portalIcon = this.add.image(0, 0, 'icon_portal');
+    this.upIcon = this.add.image(0, 0, 'icon_mystery');
     this.robotIcon = this.add.image(0, 0, 'icon_robot');
     this.pauseBtn = button(this, 0, 0, 52, 44, '', () => this.play.togglePause(), { icon: 'icon_pause', iconScale: 0.7 });
     if (this.touch) this.buildTouch();
@@ -580,6 +584,17 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     this.robotText.setPosition(width / 2 + 130, h / 2 - 13);
     const portalLevel = !w.info.boss || !w.info.reward;
     this.portalIcon.setVisible(portalLevel).setPosition(width / 2 + 185, h / 2).setAlpha(w.portal.revealed ? 1 : 0.3).setTint(w.portal.open ? 0xffffff : 0xff6070);
+    // Hidden upgrade status (owner): faint gold orb = still hidden here; lit = found.
+    const got = ctx().progress.found.includes(w.info.level);
+    const key = got && this.play.foundUpgrade ? `icon_${this.play.foundUpgrade}` : got ? 'icon_check' : 'icon_mystery';
+    if (key !== this.upKey) {
+      this.upKey = key;
+      this.upIcon.setTexture(key);
+      if (got) this.tweens.add({ targets: this.upIcon, scale: { from: 1.2, to: 0.5 }, duration: 500, ease: 'Back.easeOut' });
+    }
+    // Faint "?" while still hidden; the upgrade's icon once found (a check mark on a replay, already found before).
+    this.upIcon.setPosition(width / 2 + (portalLevel ? 232 : 185), h / 2).setAlpha(got ? 1 : 0.4);
+    if (!this.tweens.isTweening(this.upIcon)) this.upIcon.setScale(0.5);
     // Boss bar.
     const b = w.boss;
     if (b && b.awake && !b.dead) {
