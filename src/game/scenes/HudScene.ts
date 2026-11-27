@@ -241,7 +241,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     if (ev.e === 'bossEnrage') this.toast(`${this.play.world.boss?.name.toUpperCase() ?? 'BOSS'} IS ENRAGED!`, CSS.red);
     if (ev.e === 'ghostWarn') this.toast('WALL PASSER ENDING', CSS.orange);
     if (ev.e === 'oxygenLow') this.toast('OXYGEN LOW!', CSS.red);
-    if (ev.e === 'special') this.toast('POWER-UP DROPPED! GRAB IT!', CSS.gold);
+    if (ev.e === 'special') this.toast('SPECIAL DROPPED! GRAB IT!', CSS.gold);
   }
 
   /** Big gold banner for the hidden upgrade (permanent, like a Gear Shop purchase). */
@@ -256,6 +256,10 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     this.tweens.add({ targets: cont, alpha: 1, scale: 1, duration: 300, ease: 'Back.easeOut' });
     const pulse = this.tweens.add({ targets: cont, scale: 1.06, duration: 480, delay: 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: cont, alpha: 0, y: cont.y - 30, delay: 2800, duration: 400, onComplete: () => { pulse.remove(); cont.destroy(); } });
+  }
+
+  toastPublic(s: string, color: string): void {
+    this.toast(s, color);
   }
 
   private toastY = 0;
@@ -582,7 +586,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     this.robotText.setText(`${alive}`);
     this.robotIcon.setPosition(width / 2 + 110, h / 2);
     this.robotText.setPosition(width / 2 + 130, h / 2 - 13);
-    const portalLevel = !w.info.boss || !w.info.reward;
+    const portalLevel = true;
     this.portalIcon.setVisible(portalLevel).setPosition(width / 2 + 185, h / 2).setAlpha(w.portal.revealed ? 1 : 0.3).setTint(w.portal.open ? 0xffffff : 0xff6070);
     // Hidden upgrade status (owner): faint gold orb = still hidden here; lit = found.
     const got = ctx().progress.found.includes(w.info.level);

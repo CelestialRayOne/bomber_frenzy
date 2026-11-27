@@ -15,13 +15,14 @@ export interface RobotDef {
 
 /** Player base speed is 3 tiles/s; robot speeds follow the owner's fractions. */
 export const ROBOT_DEFS: Readonly<Record<RobotKind, RobotDef>> = {
-  walker: { hp: 20, speed: 0.75, clumsy: 0.3, melee: 10 },
-  laser: { hp: 20, speed: 0.375, clumsy: 0.25, melee: 8 },
+  // Owner (round 9): everyone but the green hunter a bit faster; the red laser bot now as fast as the walker.
+  walker: { hp: 20, speed: 0.85, clumsy: 0.3, melee: 10 },
+  laser: { hp: 20, speed: 0.85, clumsy: 0.25, melee: 8 },
   hunter: { hp: 32, speed: 0.75, clumsy: 0.15, melee: 12 },
-  charger: { hp: 28, speed: 0.9, clumsy: 0.25, melee: 10 },
-  phantom: { hp: 24, speed: 0.9, clumsy: 0.25, melee: 10 },
-  splitter: { hp: 30, speed: 1.1, clumsy: 0.2, melee: 10 },
-  mini: { hp: 10, speed: 1.6, clumsy: 0.3, melee: 6 },
+  charger: { hp: 28, speed: 1.0, clumsy: 0.25, melee: 10 },
+  phantom: { hp: 24, speed: 1.0, clumsy: 0.25, melee: 10 },
+  splitter: { hp: 30, speed: 1.2, clumsy: 0.2, melee: 10 },
+  mini: { hp: 10, speed: 1.75, clumsy: 0.3, melee: 6 },
 };
 
 /** Owner: robots a bit faster than the original fractions (choice: +15%). */

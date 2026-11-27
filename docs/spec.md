@@ -68,8 +68,9 @@ building, tunable at any time; change this file when a choice changes.
 - The flame is a cross. Each arm stops at a hard wall, and destroys and stops at the first soft brick. Bombs in the
   path chain-detonate after 0.1 s **(owner)**. Flames pass through robots **(owner)**, gold and pickups.
 - A brick swallows the flame that breaks it: no fire and no damage on its cell, for anyone **(owner)**. While it
-  collapses it keeps absorbing the flames of any number of other bombs **(owner)**. It bursts into flames as it
-  breaks, like Atomic Bomberman (owner; visual only, the cell still never hurts anyone). It visibly crumbles and blocks
+  collapses it keeps absorbing the flames of any number of other bombs **(owner)**. It burns away white-hot as it
+  breaks, the classic bomber look **(owner)**: very bright, almost white, filling exactly its own square and never
+  spilling past it, cooling to yellow and orange (visual only; the cell still never hurts anyone). It visibly crumbles and blocks
   the way for about 0.3 s before anyone can walk through **(owner)**.
 - Flames hit each unit once per explosion, with no invulnerability frames for anyone **(owner)**. Your own flames
   hurt you as much as they hurt robots **(owner)**, minus Flame Shield.
@@ -83,10 +84,13 @@ building, tunable at any time; change this file when a choice changes.
   until all robots are dead **(owner)**. Killing every robot does not reveal where the portal is **(owner)**; if
   it is still hidden 15 s after it unlocks, its brick glows and blinks cyan **(owner: obvious)**.
 - Boss level: the boss is spawned at the far right of the map **(owner)**. Bosses 1-12 (levels 10-120) drop their special
-  power-up, and picking it up wins the level **(owner)**. Bosses 13-15 drop scraps, and their level is finished through the
+  power-up; picking it up unlocks it at once **(owner)**. Every boss level is finished through the hidden portal,
+  like any level **(owner)**. A boss whose special you already own drops extra scraps instead (x2.5 its scrap
+  shower) **(owner)**. Bosses 13-15 drop scraps; all of them are finished through the
   hidden portal once the boss and all robots are dead.
-- The currency is **Scraps**: metal scraps (nuts, gears, bent plates), not gold **(owner)**. About 25% of bricks hide
-  scraps **(owner)**. Robots drop more than bricks **(owner)**. Flames don't destroy them **(owner)**. Each level also
+- The currency is **Scraps**: metal scraps (nuts, gears, bent plates), not gold **(owner)**. About 50% of bricks hide
+  scraps, each worth a quarter of the old brick drop **(owner: a slight nerf)**; robots pay 20% less than before
+  **(owner)**. Robots drop more than bricks **(owner)**. Flames don't destroy them **(owner)**. Each level also
   pays a completion bonus. Replaying a level you already cleared pays half, drops and bonus alike **(owner)**.
 - Death costs the scraps collected this round plus 5% of your saved scraps. Upgrades are never lost **(owner)**.
 - The level counts as won (and is saved) the instant the cadet enters the portal or grabs the special **(owner)**,
@@ -121,12 +125,12 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 
 | Robot | Colour | From level | Speed (tiles/s) | HP (base) | Behaviour |
 |---|---|---|---|---|---|
-| Walker | yellow **(owner)** | 1 | 0.75 (1/4 of player) **(owner)** | 20 | Walks towards the player on a slightly random, clumsy path **(owner)** |
-| Laser | red **(owner)** | 3 | 0.375 (1/8) **(owner)** | 20 | Lined up with the player and ready: charges up (visible), then fires a laser. The beam is blocked by walls and bricks, passes bombs, damages nothing but the player **(owner)**. Creeps towards the player during cooldown **(owner)** |
+| Walker | yellow **(owner)** | 1 | 0.85 **(owner: a bit faster)** | 20 | Walks towards the player on a slightly random, clumsy path **(owner)** |
+| Laser | red **(owner)** | 3 | 0.85, same as the walker **(owner)** | 20 | Lined up with the player and ready: charges up (visible), then fires a laser. The beam is blocked by walls and bricks, passes bombs, damages nothing but the player **(owner)**. Creeps towards the player during cooldown **(owner)** |
 | Hunter | green **(owner)** | 6 | wander 0.75, chase 1.5 (1/2) **(owner)** | 32 | Wanders until it sees the player (shorter sight than other bots) or takes damage **(owner)**, then rushes in |
-| Charger | orange | 16 | 0.9, dash 7 | 28 | Lined up with the player with nothing in between, from up to 12 tiles away (owner: from a distance, not just up close): revs up, then dashes in a straight line until it hits something. Stunned afterwards |
-| Phantom | purple | 31 | 0.9 | 24 | Floats through soft bricks. Fades nearly invisible while inside them |
-| Splitter | pink | 51 | 1.1 | 30 | Splits into two Minis when destroyed (Minis: 1.6 tiles/s, 10 HP, never split) |
+| Charger | orange | 16 | 1.0, dash 7 | 28 | Lined up with the player with nothing in between, from up to 12 tiles away (owner: from a distance, not just up close): revs up, then dashes in a straight line until it hits something. Stunned afterwards |
+| Phantom | purple | 31 | 1.0 | 24 | Floats through soft bricks. Fades nearly invisible while inside them |
+| Splitter | pink | 51 | 1.2 | 30 | Splits into two Minis when destroyed (Minis: 1.75 tiles/s, 10 HP, never split) |
 
 - Robot AI is idle while the robot is off screen (plus a 1-tile margin) **(owner)**.
 - Robots overlap each other and the player **(owner)**. Bombs block them. Melee attacks have a wind-up animation
@@ -195,6 +199,7 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
   moment after each hit, hidden at full health.
 - The top bar shows the level's hidden upgrade: a faint "?" until it is found, then its icon (a check mark on a
   replay where it was found before) **(owner)**.
+- Scrap drops are drawn twice as big as the first version **(owner)**.
 - Pickups show what they are (owner: no vague orbs): the hidden upgrade shows its upgrade's icon (decided when
   the brick breaks), a boss's special drop shows that special's icon.
 
@@ -232,8 +237,8 @@ levels, pricier than basic upgrades **(owner)**.
     Pressing into a kickable bomb from anywhere along its side kicks it; there is no corner glide round it
     **(owner)**. Bombs riding a conveyor can be kicked, and the belt still acts on a kicked bomb
     **(owner)**: it follows the belt's direction, and the belt's speed adds to the kick's (with the belt) or eats it
-    (against it; if the belt wins, the bomb just rides along). Across a belt, it turns with it keeping 60% of the
-    kick (choice). A bomb sliding into live flames goes off like any bomb caught in a blast **(owner)**. Upgrades make
+    (against it; if the belt wins, the bomb just rides along). Across a belt, it turns with it keeping all of the
+    kick's speed **(owner)**. A bomb sliding into live flames goes off like any bomb caught in a blast **(owner)**. Upgrades make
     kicks faster **(owner)**. Kicking has its own animation **(owner)**.
   - Flame shield: less damage from your own flames, 25% plus 10% per level **(owner)**.
   - Regeneration: very slow healing over time **(owner)**, 0.4% of max HP per second plus 0.2% per level.

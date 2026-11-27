@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { DX, DY, Tile } from '../../core/types';
 import type { Bomb, Explosion, GameEvent, Pickup, Projectile, Robot, Telegraph, World } from '../../core/world';
 import { BELT_FRAMES, CRATE_VARIANTS, FLAME_FRAMES, FLOOR_VARIANTS, WALL_VARIANTS } from '../art/textures';
+import { CRATE_RISE } from '../art/tiles';
 import { PAD_COLORS } from '../art/themes';
 import { toInt } from '../art/paint';
 import { CSS, FONT_UI, T, WALL_RISE } from '../config';
@@ -320,66 +321,50 @@ export class WorldView {
     }
   }
 
+  /**
+   * A brick burning away, the classic bomber way (owner): the block turns white-hot and is eaten by bright fire
+   * that fills its square exactly and never spills past it, cooling from white to yellow to orange, then gone.
+   */
   private shatter(img: Img, x: number, y: number): void {
-    const type = this.w.info.type;
     const cx = wx(x);
-    const cy = wy(y);
-    // The block itself collapses for ~0.3 s (it still blocks the way meanwhile): a jolt, then it caves in and
-    // sinks into a dust cloud while the chunks fly.
-    img.setTint(0xfff0d0);
-    this.scene.tweens.add({
-      targets: img, duration: 300, ease: 'Quad.easeIn',
-      scaleY: 0.25, scaleX: 1.12, alpha: 0.2,
+    const bottom = wy(y) + T / 2;
+    const inset = 4;
+    const x0 = cx - T / 2 + inset;
+    const w = T - inset * 2;
+    const h = T + CRATE_RISE - inset * 2;
+    const y0 = bottom - inset - h;
+    // The block itself flashes white and sinks into its own footprint (scaled from its base, never wider).
+    img.setTint(0xfffbe8);
+    img.setTintMode(Phaser.TintModes.FILL);
+    this.scene.tweens.add({ targets: img, scaleY: 0.15, alpha: 0, duration: 380, ease: 'Quad.easeIn', onComplete: () => img.destroy() });
+    const g = this.scene.add.graphics().setDepth(row(y) + 1).setBlendMode(Phaser.BlendModes.ADD);
+    const tongues = Array.from({ length: 6 }, (_, k) => ({ x: x0 + (w * (k + 0.5)) / 6, ph: Math.random() * 6, s: 0.7 + Math.random() * 0.3 }));
+    const lerp = (a: number, b2: number, t: number) => a + (b2 - a) * t;
+    const col = (t: number) => {
+      // white -> yellow -> orange
+      const r = 255;
+      const gg = t < 0.5 ? lerp(252, 225, t * 2) : lerp(225, 140, (t - 0.5) * 2);
+      const bb = t < 0.5 ? lerp(235, 110, t * 2) : lerp(110, 40, (t - 0.5) * 2);
+      return Phaser.Display.Color.GetColor(r, Math.round(gg), Math.round(bb));
+    };
+    this.scene.tweens.addCounter({
+      from: 0, to: 1, duration: 620,
       onUpdate: (tw) => {
-        img.x = cx + (1 - tw.progress) * (Math.random() - 0.5) * 6;
+        const t = tw.getValue() ?? 0;
+        const a = (t < 0.35 ? 1 : 1 - ((t - 0.35) / 0.65) ** 1.5) * (0.85 + Math.random() * 0.15);
+        g.clear();
+        // White-hot core over the whole square.
+        g.fillStyle(col(t), a * 0.9).fillRect(x0, y0, w, h);
+        // Brighter fire tongues licking up from the base, always inside the square.
+        g.fillStyle(col(Math.max(0, t - 0.25)), a);
+        for (const f of tongues) {
+          const top = y0 + h * (1 - f.s * (0.75 + 0.25 * Math.sin(t * 30 + f.ph)) * (1 - t * 0.5));
+          const half = w / 12 + 4;
+          g.fillTriangle(Math.max(x0, f.x - half), y0 + h, Math.min(x0 + w, f.x + half), y0 + h, f.x, Math.max(y0, top));
+        }
       },
-      onComplete: () => img.destroy(),
+      onComplete: () => g.destroy(),
     });
-    this.smoke.explode(5, cx, cy);
-    // The brick goes up in flames as it breaks, like Atomic Bomberman (owner): a fire burning on the block that
-    // flickers through its frames, swells, then dies down to embers. Visual only: the cell never hurts anyone.
-    const fire = this.scene.add.image(cx, cy - 18, 'flame_fire_c_0').setDepth(row(y) + 1.5).setScale(0.55);
-    const heat = this.scene.add.image(cx, cy - 10, 'puff').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff7a1a).setDepth(row(y) + 1.4).setScale(1.2).setAlpha(0.9);
-    let frame = 0;
-    const flick = this.scene.time.addEvent({ delay: 55, loop: true, callback: () => {
-      frame = (frame + 1) % FLAME_FRAMES;
-      fire.setTexture(`flame_fire_c_${frame}`);
-      fire.setFlipX(Math.random() < 0.5);
-    } });
-    this.scene.tweens.add({ targets: fire, scaleX: 0.95, scaleY: 1.15, y: cy - 30, duration: 160, ease: 'Quad.easeOut', yoyo: true, hold: 90 });
-    this.scene.tweens.add({ targets: [fire, heat], alpha: 0, delay: 260, duration: 260, onComplete: () => {
-      flick.remove();
-      fire.destroy();
-      heat.destroy();
-    } });
-    for (let k = 0; k < 4; k++) {
-      const em = this.scene.add.image(cx + (Math.random() - 0.5) * 50, cy - 10, 'spark').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffa040).setDepth(row(y) + 1.6).setScale(0.35);
-      this.scene.tweens.add({ targets: em, y: em.y - 40 - Math.random() * 40, x: em.x + (Math.random() - 0.5) * 30, alpha: 0, duration: 500 + Math.random() * 300, onComplete: () => em.destroy() });
-    }
-    const dust = this.scene.add.image(cx, cy + 10, 'puff').setTint(0xc8b8a0).setAlpha(0.7).setScale(0.6).setDepth(row(y) + 1);
-    this.scene.tweens.add({ targets: dust, scale: 1.8, alpha: 0, y: cy - 6, duration: 520, onComplete: () => dust.destroy() });
-    for (let k = 0; k < 8; k++) {
-      const s = this.scene.add.image(cx + (Math.random() - 0.5) * 30, cy - 10, `shard_${type}_${k % 4}`).setDepth(row(y) + 2);
-      const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
-      const sp = 140 + Math.random() * 200;
-      const vx = Math.cos(ang) * sp;
-      const vy0 = Math.sin(ang) * sp;
-      const ground = cy + 10 + Math.random() * 30;
-      const state = { vy: vy0, t: 0 };
-      this.scene.tweens.addCounter({
-        from: 0, to: 1, duration: 900,
-        onUpdate: (_tw, target) => {
-          const dt = 1 / 60;
-          state.t += dt;
-          state.vy += 900 * dt;
-          s.x += vx * dt * (s.y >= ground ? 0.3 : 1);
-          s.y = Math.min(ground, s.y + state.vy * dt);
-          s.rotation += 0.2;
-          s.alpha = 1 - Math.max(0, (target.value - 0.5) * 2);
-        },
-        onComplete: () => s.destroy(),
-      });
-    }
   }
 
   ring(x: number, y: number, color: number, size = 90): void {

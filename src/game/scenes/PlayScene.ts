@@ -6,7 +6,7 @@ import { type BasicUpgrade, LEVEL_COUNT, STEP } from '../../core/types';
 import type { GameEvent, World } from '../../core/world';
 import type { LoopHandle, SfxId } from '../../platform';
 import { registerTheme } from '../art/textures';
-import { T, TEMP_SPEED } from '../config';
+import { CSS, T, TEMP_SPEED } from '../config';
 import { PlayerInput } from '../input';
 import { ctx } from '../services';
 import { BASIC_NAMES } from '../strings';
@@ -60,6 +60,8 @@ export class PlayScene extends Phaser.Scene {
   private beltCells: [number, number][] = [];
   /** The hidden upgrade found in this run (shown in the HUD). */
   foundUpgrade: BasicUpgrade | null = null;
+  /** The special unlocked in this run (shown on the result card). */
+  private rewardShown: string | null = null;
   /** Rev sounds still playing, by robot id (cut when the dash starts). */
   private revs = new Map<number, { stop(): void }>();
   private fuseLoopT = 0;
@@ -83,6 +85,7 @@ export class PlayScene extends Phaser.Scene {
     this.beltCells = [];
     this.revs.clear();
     this.foundUpgrade = null;
+    this.rewardShown = null;
   }
 
   create(): void {
@@ -91,6 +94,8 @@ export class PlayScene extends Phaser.Scene {
     const load = loadoutOf(prog);
     if (TEMP_SPEED !== null) load.speed = TEMP_SPEED;
     this.world = createLevel(this.level, load);
+    // A boss whose special you already own drops extra scraps instead (owner).
+    if (this.world.info.reward && prog.owned.includes(this.world.info.reward)) this.world.rewardOwned = true;
     // Replaying a level you already cleared pays half (owner).
     if (prog.cleared.includes(this.level)) this.world.goldScale = 0.5;
     // The hidden upgrade is found once per level, ever (owner): on a replay its brick holds gold instead.
@@ -348,6 +353,19 @@ export class PlayScene extends Phaser.Scene {
         if (r) this.sfxAt('phantomPhase', 0.5, r.x, r.y, 5);
         break;
       }
+      case 'rewardTaken': {
+        // The boss's special: unlocked and saved at once; the level still ends through the portal (owner).
+        const c = ctx();
+        const id = this.world.info.reward;
+        if (id && !c.progress.owned.includes(id)) {
+          grantSpecial(c.progress, id);
+          c.commit();
+          this.rewardShown = id;
+        }
+        this.sfx('powerup');
+        (this.scene.get(HudScene.KEY) as HudScene | null)?.toastPublic('SPECIAL UNLOCKED! NOW FIND THE PORTAL', CSS.gold);
+        break;
+      }
       case 'upgrade':
         this.grantUpgrade(ev.upgrade ?? null);
         break;
@@ -419,7 +437,7 @@ export class PlayScene extends Phaser.Scene {
         this.sfx('portalReveal');
         break;
       case 'win':
-        this.sfx(this.world.rewardTaken ? 'powerup' : 'levelWin');
+        this.sfx('levelWin');
         ctx().music(null);
         break;
       case 'step':
@@ -455,7 +473,9 @@ export class PlayScene extends Phaser.Scene {
       p.gold += w.roundGold + bonus;
       if (firstClear) p.cleared.push(this.level);
       p.unlocked = Math.max(p.unlocked, Math.min(LEVEL_COUNT, this.level + 1));
-      if (w.info.reward && w.rewardTaken) {
+      if (w.info.reward && w.rewardTaken && this.rewardShown) {
+        reward = this.rewardShown;
+      } else if (w.info.reward && w.rewardTaken) {
         const had = p.owned.includes(w.info.reward);
         grantSpecial(p, w.info.reward);
         if (!had) reward = w.info.reward;

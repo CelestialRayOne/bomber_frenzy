@@ -294,8 +294,9 @@ export function updatePickups(w: World, dt: number): void {
     const d = Math.hypot(pk.x - p.x, pk.y - p.y);
     if (pk.age > 0.25 && d < 0.6) {
       if (pk.kind === 'special') {
+        // Unlocked on the spot; the level still ends through the portal (owner).
         w.rewardTaken = true;
-        winLevel(w);
+        w.events.push({ e: 'rewardTaken' });
         continue;
       }
       if (pk.kind === 'upgrade') {

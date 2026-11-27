@@ -98,14 +98,17 @@ export function webAudio(): AudioService {
     loading = true;
     // Frequent sounds first.
     const order = [...SFX_URLS.keys()].sort((a, b) => (PRIORITY.includes(b) ? 1 : 0) - (PRIORITY.includes(a) ? 1 : 0));
-    for (const id of order) {
-      const list: AudioBuffer[] = [];
-      for (const url of SFX_URLS.get(id) ?? []) {
-        const b = await decode(url);
-        if (b) list.push(b);
+    // Several at a time: one by one, sounds late in the list (the death clips...) stayed silent for half a minute.
+    let next = 0;
+    const worker = async () => {
+      while (next < order.length) {
+        const id = order[next++]!;
+        const files = SFX_URLS.get(id) ?? [];
+        const list = (await Promise.all(files.map((url) => decode(url)))).filter((b): b is AudioBuffer => !!b);
+        if (list.length) buffers.set(id, list);
       }
-      if (list.length) buffers.set(id, list);
-    }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
   }
 
   async function ensureMusic(id: MusicId): Promise<AudioBuffer | null> {

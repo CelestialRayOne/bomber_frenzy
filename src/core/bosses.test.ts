@@ -103,21 +103,24 @@ describe('bosses', () => {
       if (def.reward) {
         const pk = w.pickups.find((p) => p.kind === 'special');
         expect(pk, 'special drop').toBeTruthy();
-        // Robots may still be alive: the special wins regardless (spec).
+        // Grab the special: unlocked, but the level still ends through the portal (owner).
         w.player.x = pk!.x;
         w.player.y = pk!.y;
-        w.player.mvx = w.player.mvy = w.player.kbLeft = 0; // no leftover momentum or knockback after the teleport
+        w.player.mvx = w.player.mvy = w.player.kbLeft = 0;
+        run(w, 1);
+        expect(w.rewardTaken, 'special taken').toBe(true);
+        expect(w.status).toBe('play');
       } else {
         expect(w.pickups.some((p) => p.kind === 'goldBig')).toBe(true);
-        for (const r of w.robots) if (r.state !== 'dying') damageRobot(w, r, 1e9);
-        run(w, 2);
-        if (!w.portal.revealed) breakBrick(w, w.portal.x, w.portal.y);
-        run(w, 0.5);
-        expect(w.portal.open).toBe(true);
-        w.player.x = w.portal.x;
-        w.player.y = w.portal.y;
-        w.player.mvx = w.player.mvy = w.player.kbLeft = 0;
       }
+      for (const r of w.robots) if (r.state !== 'dying') damageRobot(w, r, 1e9);
+      run(w, 2);
+      if (!w.portal.revealed) breakBrick(w, w.portal.x, w.portal.y);
+      run(w, 0.5);
+      expect(w.portal.open).toBe(true);
+      w.player.x = w.portal.x;
+      w.player.y = w.portal.y;
+      w.player.mvx = w.player.mvy = w.player.kbLeft = 0;
       // Walking onto the drop: no more trains (the drop may lie on a track).
       if (w.hazards.trains) {
         w.hazards.trains.list = [];

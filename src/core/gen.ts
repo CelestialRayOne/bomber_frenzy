@@ -546,7 +546,8 @@ export function generate(info: LevelInfo, load: Loadout): World {
   const hidden = new Uint8Array(N);
   const bricks: number[] = [];
   for (let i = 0; i < N; i++) if (tiles[i] === Tile.Soft) bricks.push(i);
-  const needPortal = !info.boss || !info.reward;
+  // Every level ends through the portal, boss levels included (owner).
+  const needPortal = true;
   let portal = { x: W - 3, y: 6, revealed: false, open: false };
   if (needPortal) {
     const far = bricks.filter((i) => (i % W) >= Math.floor(W * 0.45) && (i % W) < (info.boss ? bossArenaX : W));
@@ -565,7 +566,8 @@ export function generate(info: LevelInfo, load: Loadout): World {
   // One brick per level hides a permanent basic upgrade (owner).
   const free = bricks.filter((i) => !hidden[i] && (i % W) >= 4);
   if (free.length) hidden[rng.pick(free)] = 3;
-  for (const i of bricks) if (!hidden[i] && rng.chance(0.25)) hidden[i] = 1;
+  // Owner: half the bricks hide scraps (was a quarter), each worth a quarter as much (brickGold).
+  for (const i of bricks) if (!hidden[i] && rng.chance(0.5)) hidden[i] = 1;
 
   const player: Player = {
     x: START_X, y: START_Y, hp: load.maxHp, maxHp: load.maxHp, facing: 1, moving: false, moveDir: null, mvx: 0, mvy: 0, vel: 0,
@@ -581,7 +583,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
     bombs: [], explosions: [], lingers: [], robots: [], boss: null, pickups: [], projectiles: [], telegraphs: [],
     hazards: hz, time: 0, status: 'play', events: [], rng, nextId: 1, roundGold: 0,
     field: new Int16Array(N), fieldGhost: new Int16Array(N), fieldT: 0, viewX0: 0, viewX1: 20, kills: 0,
-    bricksBroken: 0, goldScale: 1, collapse: new Map(), collapseTotal: 0.7, rewardTaken: false, startX: START_X, startY: START_Y,
+    bricksBroken: 0, goldScale: 1, collapse: new Map(), collapseTotal: 0.7, rewardTaken: false, rewardOwned: false, startX: START_X, startY: START_Y,
   };
   for (let i = 0; i < N; i++) if (tiles[i] === Tile.Quantum) world.qSolid[i] = 1;
   for (const s of spawnList) world.robots.push(makeRobot(world, s.kind, s.x, s.y, false));

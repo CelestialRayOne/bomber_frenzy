@@ -41,7 +41,8 @@ export function step(w: World, input: Input = NO_INPUT, dt = STEP): void {
   updatePickups(w, dt);
 
   // Portal: unlocks when every enemy is gone; a portal found early stays locked (owner).
-  const portalLevel = !w.info.boss || !w.info.reward;
+  // Every level, boss levels included, is finished through the portal (owner).
+  const portalLevel = true;
   if (portalLevel && !w.portal.open && enemiesCleared(w)) {
     w.portal.open = true;
     w.portal.openedAt = w.time;

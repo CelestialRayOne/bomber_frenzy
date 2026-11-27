@@ -199,11 +199,10 @@ function slideBomb(w: World, b: Bomb, dt: number): void {
             b.slideSpeed = belt.speed;
           }
         } else {
-          // Across a belt: turned with it, keeping part of the kick.
+          // Across a belt: turned with it, keeping all of the kick's speed (owner).
           b.slideDir = bd as Dir;
           b.kickDir = bd as Dir;
-          b.kickSpeed = k * 0.6;
-          b.slideSpeed = belt.speed + k * 0.6;
+          b.slideSpeed = belt.speed + k;
         }
       }
       const sd = b.slideDir as Dir;

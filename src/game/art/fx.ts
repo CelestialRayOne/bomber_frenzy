@@ -141,14 +141,15 @@ export function paintDot(ctx: C2D, c: RGB, s: number): void {
 export function paintCoin(ctx: C2D, big: boolean): void {
   const cx = T / 2;
   const cy = T / 2;
+  // Owner: twice the size they were.
   ctx.fillStyle = 'rgba(0,0,16,0.35)';
-  ellipse(ctx, cx, cy + (big ? 26 : 18), big ? 30 : 18, big ? 9 : 6);
+  ellipse(ctx, cx, cy + (big ? 34 : 30), big ? 42 : 34, big ? 11 : 10);
   ctx.fill();
-  glow(ctx, cx, cy, big ? 34 : 22, [200, 220, 255], 0.35);
-  if (big) scrapPile(ctx, cx, cy + 4, 34);
+  glow(ctx, cx, cy, big ? 46 : 40, [200, 220, 255], 0.35);
+  if (big) scrapPile(ctx, cx, cy + 2, 46);
   else {
-    scrapNut(ctx, cx - 4, cy + 2, 12);
-    scrapGear(ctx, cx + 9, cy - 7, 8);
+    scrapNut(ctx, cx - 8, cy + 4, 24);
+    scrapGear(ctx, cx + 18, cy - 14, 16);
   }
 }
 

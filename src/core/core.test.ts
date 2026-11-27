@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { breakBrick, explode, playerLayBomb } from './bombs';
 import { damageRobot } from './combat';
+import { damageBoss } from './boss';
 import { makeRobot } from './robots';
 import { isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
 import { moveAlong, moveAxis, PLAYER_R } from './physics';
@@ -524,5 +525,22 @@ describe('hidden level upgrade', () => {
     step(w, NO_INPUT);
     expect(w.events.some((e) => e.e === 'upgrade')).toBe(true);
     expect(w.pickups.some((q) => q.kind === 'upgrade')).toBe(false);
+  });
+});
+
+describe('boss rewards', () => {
+  it('a boss whose special you already own drops extra scraps instead', () => {
+    const fresh = createLevel(20, loadoutOf(defaultProgress()));
+    const owned = createLevel(20, loadoutOf(defaultProgress()));
+    owned.rewardOwned = true;
+    for (const w of [fresh, owned]) {
+      w.boss!.invulnerable = false;
+      w.boss!.visible = true;
+      damageBoss(w, 1e9);
+    }
+    const total = (w: World) => w.pickups.filter((p) => p.kind !== 'special').reduce((a, p) => a + p.amount, 0);
+    expect(fresh.pickups.some((p) => p.kind === 'special')).toBe(true);
+    expect(owned.pickups.some((p) => p.kind === 'special')).toBe(false);
+    expect(total(owned)).toBeGreaterThan(total(fresh) * 2);
   });
 });

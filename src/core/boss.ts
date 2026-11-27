@@ -168,16 +168,17 @@ function killBoss(w: World): void {
   // Minions die with their master.
   for (const r of w.robots) if (r.minion && r.state !== 'dying') { r.hp = 0; r.state = 'dying'; r.timer = 0; w.events.push({ e: 'robotDie', id: r.id, kind: r.kind, x: r.x, y: r.y, dir: r.dir }); }
   const spot = nearestCell(w, cx, cy, (x, y) => !isWall(w, x, y) && !isSoft(w, x, y)) ?? [cx, cy];
-  if (w.info.reward) {
+  const special = !!w.info.reward && !w.rewardOwned;
+  if (special) {
     spawnPickup(w, 'special', spot[0], spot[1], 0);
     w.events.push({ e: 'special', x: spot[0], y: spot[1] });
   }
-  // Gold shower around the wreck.
-  const total = bossGold(w.info.level, w.info.bossIndex) * w.goldScale;
-  const n = w.info.reward ? 6 : 14;
+  // Scrap shower around the wreck; a beaten boss on a replay drops extra scraps instead of its special (owner).
+  const total = bossGold(w.info.level, w.info.bossIndex) * w.goldScale * (w.info.reward && !special ? 2.5 : 1);
+  const n = special ? 6 : 14;
   for (let k = 0; k < n; k++) {
     const c = nearestCell(w, cx + w.rng.int(-2, 2), cy + w.rng.int(-2, 2), (x, y) => !isWall(w, x, y) && !isSoft(w, x, y) && !(x === spot[0] && y === spot[1])) ?? spot;
-    spawnPickup(w, k === 0 && !w.info.reward ? 'goldBig' : 'gold', c[0], c[1], Math.round(total / n));
+    spawnPickup(w, k === 0 && !special ? 'goldBig' : 'gold', c[0], c[1], Math.round(total / n));
   }
 }
 

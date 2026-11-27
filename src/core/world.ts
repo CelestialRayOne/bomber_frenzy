@@ -349,6 +349,8 @@ export type GameEvent =
   | { e: 'bossDie'; x: number; y: number }
   | { e: 'bossShot' }
   | { e: 'special'; x: number; y: number }
+  /** The cadet picked up the boss's special (the level still ends through the portal). */
+  | { e: 'rewardTaken' }
   | { e: 'win' }
   | { e: 'step' }
   | { e: 'toxic' }
@@ -405,6 +407,8 @@ export interface World {
   collapseTotal: number;
   /** Boss reward picked up. */
   rewardTaken: boolean;
+  /** The boss's special is already owned (a replay): it drops extra scraps instead (owner). Set by the game layer. */
+  rewardOwned: boolean;
   startX: number;
   startY: number;
 }
