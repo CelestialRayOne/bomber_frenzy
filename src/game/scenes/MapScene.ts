@@ -36,22 +36,26 @@ export class MapScene extends Phaser.Scene {
     const c = ctx();
     const p = c.progress;
     const { width, height } = this.scale;
+    // Short screens (phone landscape): tighter header and pager so the nodes keep room for their labels.
+    const compact = height < 560;
     menuBackdrop(this);
-    text(this, width / 2, 40, 'LEVEL MAP', 40, CSS.ink, { title: true }).setOrigin(0.5);
-    button(this, 70, 40, 110, 46, 'BACK', () => this.scene.start('Title'), { icon: 'icon_back', iconScale: 0.5 });
-    button(this, width - 90, 40, 150, 46, 'WORKSHOP', () => this.scene.start('Workshop', { next: p.unlocked }), { accent: UI.gold });
-    text(this, width - 170, 76, `Gold: ${formatGold(p.gold)}`, 18, CSS.gold).setOrigin(1, 0);
+    const titleY = compact ? 30 : 40;
+    text(this, width / 2, titleY, 'LEVEL MAP', compact ? 32 : 40, CSS.ink, { title: true }).setOrigin(0.5);
+    button(this, 70, titleY, 110, compact ? 42 : 46, 'BACK', () => this.scene.start('Title'), { icon: 'icon_back', iconScale: 0.5 });
+    button(this, width - 90, titleY, 150, compact ? 42 : 46, 'WORKSHOP', () => this.scene.start('Workshop', { next: p.unlocked }), { accent: UI.gold });
+    if (compact) text(this, width - 170, titleY, `Gold: ${formatGold(p.gold)}`, 16, CSS.gold).setOrigin(1, 0.5);
+    else text(this, width - 170, 76, `Gold: ${formatGold(p.gold)}`, 18, CSS.gold).setOrigin(1, 0);
 
     const pages = Math.ceil(LEVEL_COUNT / PER_PAGE);
     const first = this.page * PER_PAGE + 1;
     const cols = 5;
     const rows = 5;
     const areaW = Math.min(width - 160, 900);
-    const areaH = height - 190;
+    const y0 = compact ? 74 : 110;
+    const areaH = height - (compact ? 74 + 62 : 190);
     const cw = areaW / cols;
     const ch = areaH / rows;
     const x0 = (width - areaW) / 2;
-    const y0 = 110;
     const g = this.add.graphics();
     drawPanel(g, x0 - 16, y0 - 14, areaW + 32, areaH + 28, UI.edge, 20, UI.panel, 0.6);
     const unlockAll = c.services.flags.unlockAll || (c.debug && c.services.flags.debug);
@@ -78,9 +82,11 @@ export class MapScene extends Phaser.Scene {
       node.lineStyle(lv === p.unlocked ? 4 : 2.5, open ? accent : UI.mute, open ? 1 : 0.5);
       chamferStroke(node, cx - nw / 2, cy - nh / 2, nw, nh, 12);
       if (lv === p.unlocked && !done) this.tweens.add({ targets: node, alpha: 0.6, duration: 600, yoyo: true, repeat: -1 });
-      text(this, cx, cy - 8, `${lv}`, 28, open ? CSS.ink : CSS.mute, { title: true }).setOrigin(0.5);
       const sub = boss ? 'BOSS' : info.type === 'regular' ? '' : TYPE_NAMES[info.type].replace(' Level', '').toUpperCase();
-      if (sub) text(this, cx, cy + 20, sub, 13, open ? CSS.dim : CSS.mute).setOrigin(0.5);
+      const small = nh < 56;
+      const numY = sub ? cy - (small ? 6 : 8) : cy;
+      text(this, cx, numY, `${lv}`, small ? 20 : 28, open ? CSS.ink : CSS.mute, { title: true }).setOrigin(0.5);
+      if (sub) text(this, cx, cy + (small ? 11 : 20), sub, small ? 10 : 13, open ? CSS.dim : CSS.mute).setOrigin(0.5);
       if (done) this.add.image(cx + nw / 2 - 14, cy - nh / 2 + 14, 'icon_check').setScale(0.42);
       if (!open) this.add.image(cx + nw / 2 - 14, cy - nh / 2 + 14, 'icon_lock').setScale(0.38);
       if (boss) this.add.image(cx - nw / 2 + 16, cy - nh / 2 + 14, 'icon_boss').setScale(0.4);
@@ -92,9 +98,10 @@ export class MapScene extends Phaser.Scene {
         });
       }
     }
-    const py = height - 44;
-    const prev = button(this, width / 2 - 170, py, 120, 46, '◀ PREV', () => this.scene.restart({ page: this.page - 1 }));
-    const nextB = button(this, width / 2 + 170, py, 120, 46, 'NEXT ▶', () => this.scene.restart({ page: this.page + 1 }));
+    const py = height - (compact ? 28 : 44);
+    const ph = compact ? 40 : 46;
+    const prev = button(this, width / 2 - 170, py, 120, ph, '◀ PREV', () => this.scene.restart({ page: this.page - 1 }));
+    const nextB = button(this, width / 2 + 170, py, 120, ph, 'NEXT ▶', () => this.scene.restart({ page: this.page + 1 }));
     prev.setEnabled(this.page > 0);
     nextB.setEnabled(this.page < pages - 1);
     text(this, width / 2, py, `${first}–${Math.min(LEVEL_COUNT, first + PER_PAGE - 1)}`, 22, CSS.dim).setOrigin(0.5);

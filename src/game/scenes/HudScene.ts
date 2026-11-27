@@ -140,10 +140,20 @@ export class HudScene extends Phaser.Scene {
     const g = this.add.graphics();
     drawPanel(g, px, py, pw, ph, color, 22);
     cont.add(g);
-    cont.add(text(this, width / 2, py + 34, title, 30, CSS.ink, { title: true }).setOrigin(0.5));
-    art(cont, width / 2, py + ph * 0.43);
-    cont.add(text(this, width / 2, py + ph - 110, body, 19, CSS.dim, { style: { align: 'center', wordWrap: { width: pw - 60 } } }).setOrigin(0.5, 0));
-    const b = button(this, width / 2, py + ph - 36, 200, 50, 'GOT IT', () => this.closeCard(seenKey), { accent: color });
+    const compact = ph < 340;
+    cont.add(text(this, width / 2, py + 34, title, compact ? 26 : 30, CSS.ink, { title: true }).setOrigin(0.5));
+    // Body sits just above the button; the art is centred in whatever space is left and shrunk to fit.
+    const bh = compact ? 44 : 50;
+    const btnY = py + ph - bh / 2 - 12;
+    const bodyText = text(this, width / 2, btnY - bh / 2 - 10, body, compact ? 16 : 19, CSS.dim, { style: { align: 'center', wordWrap: { width: pw - 60 } } }).setOrigin(0.5, 1);
+    cont.add(bodyText);
+    const artTop = py + 60;
+    const artBottom = bodyText.y - bodyText.height - 8;
+    const artC = this.add.container(width / 2, (artTop + artBottom) / 2);
+    art(artC, 0, 0);
+    artC.setScale(Phaser.Math.Clamp((artBottom - artTop) / 150, 0.5, 1));
+    cont.add(artC);
+    const b = button(this, width / 2, btnY, 200, bh, 'GOT IT', () => this.closeCard(seenKey), { accent: color });
     cont.add(b.root);
     this.overlay = cont;
     const once = (e: KeyboardEvent) => {
@@ -300,34 +310,38 @@ export class HudScene extends Phaser.Scene {
     const cont = this.add.container(0, 0);
     cont.add(dimmer(this, 0.72));
     const pw = Math.min(560, width - 40);
-    const ph = Math.min(r.reward ? 470 : 400, height - 30);
+    const ph = Math.min(r.reward ? 470 : r.won ? 400 : 330, height - 30);
     const px = (width - pw) / 2;
     const py = (height - ph) / 2;
     const g = this.add.graphics();
     drawPanel(g, px, py, pw, ph, r.won ? UI.lime : UI.red, 22);
     cont.add(g);
     const title = r.won ? (r.level === LEVEL_COUNT ? 'CAMPAIGN COMPLETE!' : 'LEVEL CLEAR!') : 'MISSION FAILED';
-    const t = text(this, width / 2, py + 44, title, 40, r.won ? CSS.lime : CSS.red, { title: true }).setOrigin(0.5).setScale(0.5);
+    // Short screens: tighter rows so the unlock panel, gold line and buttons never overlap.
+    const k = ph < 440;
+    const t = text(this, width / 2, py + (k ? 34 : 44), title, k ? 32 : 40, r.won ? CSS.lime : CSS.red, { title: true }).setOrigin(0.5).setScale(0.5);
     this.tweens.add({ targets: t, scale: 1, duration: 350, ease: 'Back.easeOut' });
     cont.add(t);
-    let y = py + 100;
+    let y = py + (k ? 74 : 100);
     if (r.won) {
-      cont.add(text(this, width / 2, y, `Gold collected: ${formatGold(r.gold)}`, 22, CSS.gold).setOrigin(0.5));
-      y += 34;
-      cont.add(text(this, width / 2, y, `${r.firstClear ? 'First clear bonus' : 'Clear bonus'}: +${formatGold(r.bonus)}`, 20, CSS.gold).setOrigin(0.5));
-      y += 34;
-      cont.add(text(this, width / 2, y, `Robots destroyed: ${r.kills}   Time: ${Math.floor(r.time / 60)}:${String(Math.floor(r.time % 60)).padStart(2, '0')}`, 18, CSS.dim).setOrigin(0.5));
-      y += 30;
+      cont.add(text(this, width / 2, y, `Gold collected: ${formatGold(r.gold)}`, k ? 19 : 22, CSS.gold).setOrigin(0.5));
+      y += k ? 26 : 34;
+      cont.add(text(this, width / 2, y, `${r.firstClear ? 'First clear bonus' : 'Clear bonus'}: +${formatGold(r.bonus)}`, k ? 17 : 20, CSS.gold).setOrigin(0.5));
+      y += k ? 25 : 34;
+      cont.add(text(this, width / 2, y, `Robots destroyed: ${r.kills}   Time: ${Math.floor(r.time / 60)}:${String(Math.floor(r.time % 60)).padStart(2, '0')}`, k ? 15 : 18, CSS.dim).setOrigin(0.5));
+      y += k ? 20 : 30;
       if (r.reward) {
         const s = SPECIALS[r.reward as SpecialId];
+        const rh = k ? 84 : 108;
         const cg = this.add.graphics();
-        drawPanel(cg, px + 30, y, pw - 60, 108, UI.gold, 14, UI.panel2);
+        drawPanel(cg, px + 30, y, pw - 60, rh, UI.gold, 14, UI.panel2);
         cont.add(cg);
-        const icon = this.add.image(px + 80, y + 54, `icon_sp_${s.id}`).setScale(1.2);
-        this.tweens.add({ targets: icon, scale: 1.35, duration: 500, yoyo: true, repeat: -1 });
+        const icon = this.add.image(px + (k ? 72 : 80), y + rh / 2, `icon_sp_${s.id}`).setScale(k ? 0.95 : 1.2);
+        this.tweens.add({ targets: icon, scale: icon.scale * 1.12, duration: 500, yoyo: true, repeat: -1 });
         cont.add(icon);
-        cont.add(text(this, px + 130, y + 16, `UNLOCKED: ${s.name.toUpperCase()}`, 20, CSS.gold, { title: true }));
-        cont.add(text(this, px + 130, y + 46, `${CATEGORY_NAMES[SPECIAL_CATEGORY[s.id]]}. ${s.describe(ctx().progress.cat[SPECIAL_CATEGORY[s.id]])}`, 15, CSS.dim, { style: { wordWrap: { width: pw - 180 } } }));
+        const tx = px + (k ? 116 : 130);
+        cont.add(text(this, tx, y + (k ? 10 : 16), `UNLOCKED: ${s.name.toUpperCase()}`, k ? 17 : 20, CSS.gold, { title: true }));
+        cont.add(text(this, tx, y + (k ? 34 : 46), `${CATEGORY_NAMES[SPECIAL_CATEGORY[s.id]]}. ${s.describe(ctx().progress.cat[SPECIAL_CATEGORY[s.id]])}`, k ? 13 : 15, CSS.dim, { style: { wordWrap: { width: pw - (k ? 160 : 180) } } }));
       }
     } else {
       cont.add(text(this, width / 2, y, r.cause ? `Destroyed by ${r.cause}` : 'Destroyed', 22, CSS.ink).setOrigin(0.5));
@@ -336,14 +350,15 @@ export class HudScene extends Phaser.Scene {
       y += 34;
       cont.add(text(this, width / 2, y, 'Upgrades in the Workshop can help.', 18, CSS.dim).setOrigin(0.5));
     }
-    cont.add(text(this, width / 2, py + ph - 108, `Gold: ${formatGold(ctx().progress.gold)}`, 20, CSS.gold).setOrigin(0.5));
-    const by = py + ph - 50;
+    cont.add(text(this, width / 2, py + ph - (k ? 82 : 108), `Gold: ${formatGold(ctx().progress.gold)}`, k ? 18 : 20, CSS.gold).setOrigin(0.5));
+    const by = py + ph - (k ? 38 : 50);
+    const bh = k ? 46 : 54;
     const bw = Math.min(160, (pw - 60) / 3);
     const primary = r.won
-      ? (r.level < LEVEL_COUNT ? button(this, width / 2 + bw + 10, by, bw, 54, 'NEXT', () => this.play.restart(r.level + 1), { accent: UI.lime }) : null)
-      : button(this, width / 2 + bw + 10, by, bw, 54, 'RETRY', () => this.play.restart(), { accent: UI.lime });
-    const shop = button(this, width / 2, by, bw, 54, 'WORKSHOP', () => this.goWorkshop(r), { accent: UI.gold });
-    const map = button(this, width / 2 - bw - 10, by, bw, 54, 'MAP', () => this.quit());
+      ? (r.level < LEVEL_COUNT ? button(this, width / 2 + bw + 10, by, bw, bh, 'NEXT', () => this.play.restart(r.level + 1), { accent: UI.lime }) : null)
+      : button(this, width / 2 + bw + 10, by, bw, bh, 'RETRY', () => this.play.restart(), { accent: UI.lime });
+    const shop = button(this, width / 2, by, bw, bh, 'WORKSHOP', () => this.goWorkshop(r), { accent: UI.gold });
+    const map = button(this, width / 2 - bw - 10, by, bw, bh, 'MAP', () => this.quit());
     for (const b of [primary, shop, map]) if (b) cont.add(b.root);
     this.overlay = cont;
     const keyNext = (e: KeyboardEvent) => {

@@ -64,28 +64,31 @@ export class ControlsScene extends Phaser.Scene {
     const py = (height - ph) / 2;
     const g = this.add.graphics();
     drawPanel(g, px, py, pw, ph, UI.cyan, 22);
-    text(this, width / 2, py + 34, 'CONTROLS & SETTINGS', 30, CSS.ink, { title: true }).setOrigin(0.5);
+    // Short screens (phone landscape) get tighter spacing so everything fits without scrolling.
+    const compact = height < 560;
+    text(this, width / 2, py + (compact ? 28 : 34), 'CONTROLS & SETTINGS', compact ? 24 : 30, CSS.ink, { title: true }).setOrigin(0.5);
     // Keyboard bindings (left column).
     const lx = px + 30;
-    let y = py + 80;
-    text(this, lx, y, 'KEYBOARD (click a key to rebind)', 16, CSS.cyan);
-    y += 30;
-    const rowH = Math.min(46, (ph - 200) / ACTIONS.length);
+    const colTop = py + (compact ? 58 : 80);
+    let y = colTop;
+    text(this, lx, y, 'KEYBOARD (click a key to rebind)', compact ? 14 : 16, CSS.cyan);
+    y += compact ? 24 : 30;
+    const rowH = Math.min(46, (ph - (compact ? 140 : 200)) / ACTIONS.length);
     for (const a of ACTIONS) {
-      text(this, lx, y + rowH / 2, ACTION_NAMES[a], 17, CSS.ink).setOrigin(0, 0.5);
+      text(this, lx, y + rowH / 2, ACTION_NAMES[a], compact ? 15 : 17, CSS.ink).setOrigin(0, 0.5);
       for (let slot = 0; slot < 2; slot++) {
         const code = s.keys[a]?.[slot];
         const isL = this.listening?.action === a && this.listening.slot === slot;
         const b = button(this, lx + 240 + slot * 110, y + rowH / 2, 100, rowH - 8, isL ? '...' : code ? keyLabel(code) : '—', () => {
           this.scene.restart({ returnTo: this.returnTo, listening: { action: a, slot } });
-        }, { size: 16, accent: isL ? UI.gold : UI.edge });
+        }, { size: compact ? 14 : 16, accent: isL ? UI.gold : UI.edge });
         void b;
       }
       y += rowH;
     }
     // Keep listening state across the restart.
-    if (this.listening) text(this, lx, py + ph - 60, `Press a key for "${ACTION_NAMES[this.listening.action]}" (Esc to cancel)`, 16, CSS.gold);
-    button(this, lx + 120, py + ph - 30, 220, 40, 'RESET KEYS', () => {
+    if (this.listening) text(this, lx, py + ph - (compact ? 52 : 60), `Press a key for "${ACTION_NAMES[this.listening.action]}" (Esc to cancel)`, 16, CSS.gold);
+    button(this, lx + 120, py + ph - (compact ? 28 : 30), 220, compact ? 36 : 40, 'RESET KEYS', () => {
       s.keys = defaultKeys();
       c.commit();
       this.scene.restart({ returnTo: this.returnTo });
@@ -93,32 +96,41 @@ export class ControlsScene extends Phaser.Scene {
 
     // Right column: touch + audio + misc.
     const rx = px + pw / 2 + 30;
-    y = py + 80;
-    text(this, rx, y, 'TOUCH', 16, CSS.cyan);
-    y += 26;
-    text(this, rx, y, 'Drag anywhere on the left half to move.\nBomb and special buttons are on the right.', 15, CSS.dim);
-    y += 56;
-    y = this.slider(rx, y, pw / 2 - 60, 'Joystick size', (s.stick - 0.6) / 1.0, (v) => {
+    const colW = pw / 2 - 60;
+    y = colTop;
+    text(this, rx, y, 'TOUCH', compact ? 14 : 16, CSS.cyan);
+    y += compact ? 20 : 26;
+    if (compact) text(this, rx, y, 'Drag the left half to move. Buttons on the right.', 13, CSS.dim, { style: { wordWrap: { width: colW } } });
+    else text(this, rx, y, 'Drag anywhere on the left half to move.\nBomb and special buttons are on the right.', 15, CSS.dim);
+    y += compact ? 24 : 56;
+    y = this.slider(rx, y, colW, 'Joystick size', (s.stick - 0.6) / 1.0, (v) => {
       s.stick = 0.6 + v * 1.0;
     });
-    text(this, rx, y + 4, 'AUDIO', 16, CSS.cyan);
-    y += 30;
-    y = this.slider(rx, y, pw / 2 - 60, 'Sound effects', s.sfx, (v) => {
+    text(this, rx, y + 4, 'AUDIO', compact ? 14 : 16, CSS.cyan);
+    y += compact ? 24 : 30;
+    // Compact: the two volume sliders share one row.
+    const half = (colW - 16) / 2;
+    const afterSfx = this.slider(rx, y, compact ? half : colW, 'Sound effects', s.sfx, (v) => {
       s.sfx = v;
       c.applyVolumes();
     }, () => c.sfx('explode'));
-    y = this.slider(rx, y, pw / 2 - 60, 'Music', s.music, (v) => {
+    y = this.slider(compact ? rx + half + 16 : rx, compact ? y : afterSfx, compact ? half : colW, 'Music', s.music, (v) => {
       s.music = v;
       c.applyVolumes();
     });
-    const shake = button(this, rx + 110, y + 20, 220, 42, `SCREEN SHAKE: ${s.shake ? 'ON' : 'OFF'}`, () => {
+    // Compact: screen shake and reset progress share one row.
+    const bw = compact ? (colW - 12) / 2 : 220;
+    const bh = compact ? 38 : 42;
+    const shakeLabel = () => `${compact ? 'SHAKE' : 'SCREEN SHAKE'}: ${s.shake ? 'ON' : 'OFF'}`;
+    const shake = button(this, rx + bw / 2, y + 20, bw, bh, shakeLabel(), () => {
       s.shake = !s.shake;
       c.commit();
-      shake.setText(`SCREEN SHAKE: ${s.shake ? 'ON' : 'OFF'}`);
-    }, { size: 15 });
-    y += 70;
+      shake.setText(shakeLabel());
+    }, { size: compact ? 13 : 15 });
+    const resetX = compact ? rx + bw + 12 + bw / 2 : rx + 110;
+    const resetY = compact ? y + 20 : y + 80;
     if (this.returnTo === 'Title') {
-      const reset = button(this, rx + 110, y + 10, 220, 42, this.confirmReset ? 'TAP AGAIN TO ERASE' : 'RESET PROGRESS', () => {
+      const reset = button(this, resetX, resetY, bw, bh, this.confirmReset ? 'TAP AGAIN TO ERASE' : 'RESET PROGRESS', () => {
         if (!this.confirmReset) {
           this.confirmReset = true;
           reset.setText('TAP AGAIN TO ERASE');
@@ -131,9 +143,9 @@ export class ControlsScene extends Phaser.Scene {
         c.commit();
         this.confirmReset = false;
         reset.setText('PROGRESS ERASED');
-      }, { size: 15, accent: UI.red });
+      }, { size: compact ? 13 : 15, accent: UI.red });
     }
-    button(this, px + pw - 110, py + ph - 34, 180, 46, 'DONE', () => this.close(), { accent: UI.lime });
+    button(this, px + pw - 110, py + ph - (compact ? 28 : 34), 180, compact ? 40 : 46, 'DONE', () => this.close(), { accent: UI.lime });
   }
 
   private slider(x: number, y: number, w: number, label: string, v0: number, set: (v: number) => void, onRelease?: () => void): number {

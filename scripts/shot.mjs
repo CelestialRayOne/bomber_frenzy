@@ -1,7 +1,7 @@
 // Dev helper: screenshots of the running dev server (port 5190).
 // Usage: node scripts/shot.mjs [path-query] [outName] [waitMs]
 //   e.g. node scripts/shot.mjs "?debug=1&level=13" lvl13 2500
-// Env: SIZES=desktop,phone  KEYS="ArrowRight:600,Space:50" (key:holdMs, run in order after the wait)
+// Env: SIZES=desktop,phone  PRE=js (before keys)  EVAL=js (after keys)  KEYS="ArrowRight:600,Space:50" (key:holdMs, run in order after the wait)
 import { chromium } from '@playwright/test';
 
 const query = process.argv[2] ?? '?debug=1';
@@ -19,6 +19,7 @@ for (const s of sizes) {
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`${m.type()}: ${m.text()}`); });
   await page.goto(`http://localhost:5190/${query}`);
   await page.waitForTimeout(wait);
+  if (process.env.PRE) await page.evaluate(process.env.PRE);
   for (const step of (process.env.KEYS ?? '').split(',').filter(Boolean)) {
     const [key, ms] = step.split(':');
     if (key === 'wait') { await page.waitForTimeout(Number(ms)); continue; }
