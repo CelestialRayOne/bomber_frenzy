@@ -225,6 +225,11 @@ export class WorldView {
         this.shake(ev.golden ? 0.012 : 0.006, ev.golden ? 260 : 150);
         break;
       }
+      case 'split':
+        // A splitter breaking in two: a bright pop so the minis are noticed.
+        this.ring(wx(ev.x), wy(ev.y) - 20, 0xdfe7f5, 110);
+        this.sparks.explode(12, wx(ev.x), wy(ev.y) - 30);
+        break;
       case 'robotDie': {
         const rig = this.robots.get(ev.id);
         if (rig) {
@@ -346,16 +351,23 @@ export class WorldView {
       from: 0, to: 1, duration: 560,
       onUpdate: (tw) => {
         const t = tw.getValue() ?? 0;
-        // Full square at first, then shrinking evenly in all directions while it fades.
-        const k = t < 0.3 ? 1 : 1 - ((t - 0.3) / 0.7) ** 1.2;
-        // Stays fully bright while it shrinks; only the last bit fades.
-        const a = (t < 0.8 ? 1 : 1 - (t - 0.8) / 0.2) * (0.92 + Math.random() * 0.08);
-        const sw = w * (0.35 + 0.65 * k);
-        const sh = h * (0.35 + 0.65 * k);
+        // Full white-hot square, then it evaporates outwards (owner): a hole opens at the centre and grows to the
+        // edges, the hot rim thinning as it goes. Never past the square.
+        const k = t < 0.25 ? 0 : ((t - 0.25) / 0.75) ** 0.9;
+        const a = (t < 0.85 ? 1 : 1 - (t - 0.85) / 0.15) * (0.92 + Math.random() * 0.08);
+        const hw = (w / 2) * k;
+        const hh = (h / 2) * k;
+        const ox = cx - w / 2;
+        const oy = my - h / 2;
         g.clear();
-        g.fillStyle(col(t), a).fillRect(cx - sw / 2, my - sh / 2, sw, sh);
-        // A hotter, whiter core.
-        g.fillStyle(0xffffff, a).fillRect(cx - sw * 0.34, my - sh * 0.34, sw * 0.68, sh * 0.68);
+        g.fillStyle(col(t), a);
+        g.fillRect(ox, oy, w, h / 2 - hh); // top
+        g.fillRect(ox, my + hh, w, h / 2 - hh); // bottom
+        g.fillRect(ox, my - hh, w / 2 - hw, hh * 2); // left
+        g.fillRect(cx + hw, my - hh, w / 2 - hw, hh * 2); // right
+        // White inner edge of the rim.
+        if (k > 0) g.lineStyle(Math.max(2, 8 * (1 - k)), 0xffffff, a).strokeRect(cx - hw, my - hh, hw * 2, hh * 2);
+        else g.fillStyle(0xffffff, a).fillRect(cx - w * 0.34, my - h * 0.34, w * 0.68, h * 0.68);
       },
       onComplete: () => g.destroy(),
     });

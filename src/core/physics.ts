@@ -46,7 +46,8 @@ export function playerBlocked(w: World, x: number, y: number): boolean {
 export function robotBlocked(w: World, x: number, y: number, kind: RobotKind): boolean {
   if (isWall(w, x, y)) return true;
   if ((isSoft(w, x, y) || collapsing(w, x, y)) && kind !== 'phantom') return true;
-  return !!bombAt(w, x, y);
+  // Phantoms float through bombs too (owner).
+  return kind !== 'phantom' && !!bombAt(w, x, y);
 }
 
 const EPS = 1e-6;

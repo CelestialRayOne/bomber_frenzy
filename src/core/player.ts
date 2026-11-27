@@ -158,6 +158,10 @@ function tryKick(w: World, d: Dir): boolean {
   if (horiz ? Math.abs(p.y - b.y) > 0.5 : Math.abs(p.x - b.x) > 0.5) return false;
   // A bomb with a wall, brick, bomb or robot right behind it can't move: no kick at all (owner).
   if (!kickable(w, b, d)) return false;
+  // A bomb riding a belt sits between cells: snap it to its cell first, or a sideways kick never lines up with the
+  // grid again and slides through walls.
+  b.x = Math.round(b.x);
+  b.y = Math.round(b.y);
   b.slideDir = d;
   b.slideSpeed = SPECIAL_NUMBERS.kickSpeed(w.load.cat.util);
   b.kicked = true;

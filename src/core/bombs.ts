@@ -380,6 +380,7 @@ function applyFlames(w: World, ex: Explosion): void {
     if (onCell(Math.round(r.x), Math.round(r.y))) {
       ex.hit.add(r.id);
       damageRobot(w, r, ex.damage);
+      if (r.kind === 'phantom') r.boostT = 0.5;
     }
   }
   const boss = w.boss;

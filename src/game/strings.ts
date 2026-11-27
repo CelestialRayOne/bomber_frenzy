@@ -32,9 +32,9 @@ export const ROBOT_INTRO: Readonly<Record<RobotKind, string>> = {
   walker: 'Slow and clumsy, but it never stops coming for you.',
   laser: 'Fires a laser when it lines up with you. Walls and bricks block the beam, bombs don\'t.',
   hunter: 'Wanders around until it spots you or gets hit, then rushes in. Tougher than most.',
-  charger: 'Revs up when it lines up with you, then charges in a straight line. Dodge sideways!',
-  phantom: 'Floats right through bricks. It can come from anywhere.',
-  splitter: 'Splits into two fast mini bots when destroyed.',
+  charger: 'Revs up when it lines up with you, then charges in a straight line, fast and hard. Dodge sideways!',
+  phantom: 'Floats right through bricks and bombs. Hitting it with a blast makes it dash for a moment.',
+  splitter: 'A chrome bot that kicks bombs back at you when you line up with it. Splits into two mini bots when destroyed.',
   mini: 'Small and fast.',
 };
 

@@ -12,8 +12,9 @@ export const ROBOT_COLORS: Readonly<Record<RobotKind, RGB>> = {
   hunter: hex('#3dff7a'),
   charger: hex('#ff8a1f'),
   phantom: hex('#b46bff'),
-  splitter: hex('#ff5fc0'),
-  mini: hex('#ff8fd4'),
+  // Owner: the splitter is silver now (a chrome bomb-kicker); its minis a lighter chrome.
+  splitter: hex('#c3cddf'),
+  mini: hex('#dfe7f5'),
 };
 
 const DARK: RGB = hex('#2a2f45');
@@ -359,38 +360,80 @@ export function robotParts(kind: RobotKind): PartSpec[] {
     }
     case 'splitter':
     case 'mini': {
+      // Chrome bomb-kicker: a rounded steel torso with a dark visor band, shoulder plates, a seam down the middle
+      // where it splits in two, and heavy kicking boots.
       const big = kind === 'splitter';
-      const s = big ? 1 : 0.62;
+      const s = big ? 1 : 0.72;
       const body = (f: 'front' | 'back' | 'side') => (ctx: C2D, w: number, h: number) => {
-        // Jelly cube with a glowing seam where it splits.
-        rr(ctx, 5, 6, w - 10, h - 12, 18 * s);
-        fillLine(ctx, radial(ctx, w * 0.35, h * 0.3, 2, w * 0.75, [[0, shade(c, 0.55)], [0.6, c], [1, shade(c, -0.4)]]), INK, LW);
-        ctx.fillStyle = 'rgba(255,255,255,0.35)';
-        ellipse(ctx, w * 0.32, h * 0.26, 10 * s, 6 * s, -0.5);
+        const bw = f === 'side' ? w - 16 : w - 10;
+        const x0 = (w - bw) / 2;
+        // Shoulder plates.
+        if (f !== 'side') {
+          for (const k of [-1, 1]) {
+            rr(ctx, w / 2 + k * bw * 0.42 - 9 * s, 10 * s, 18 * s, 14 * s, 5 * s);
+            fillLine(ctx, lgrad(ctx, 0, 8, 0, 26 * s, [[0, shade(c, 0.35)], [1, shade(c, -0.45)]]), INK, 2.5);
+          }
+        }
+        rr(ctx, x0, 6 * s, bw, h - 10 * s, 16 * s);
+        fillLine(ctx, lgrad(ctx, x0, 0, x0 + bw, h, [[0, [255, 255, 255]], [0.35, c], [0.7, shade(c, -0.25)], [1, shade(c, -0.55)]]), INK, LW);
+        // Chrome glint.
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        rr(ctx, x0 + 6 * s, 10 * s, bw * 0.18, h * 0.5, 4 * s);
         ctx.fill();
         if (big && f !== 'side') {
-          ctx.strokeStyle = 'rgba(255,240,250,0.9)';
-          ctx.lineWidth = 3;
-          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = rgba(shade(c, -0.55));
+          ctx.lineWidth = 2.5;
           ctx.beginPath();
-          ctx.moveTo(w / 2, 8);
-          ctx.lineTo(w / 2, h - 8);
+          ctx.moveTo(w / 2, 10 * s);
+          ctx.lineTo(w / 2, h - 8 * s);
           ctx.stroke();
-          ctx.setLineDash([]);
+          for (let k = 0; k < 4; k++) {
+            ctx.fillStyle = rgba(shade(c, -0.4));
+            ctx.beginPath();
+            ctx.arc(w / 2 + (k % 2 ? 4 : -4), 18 * s + k * 9 * s, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
-        if (f === 'back') return;
-        if (f === 'side') eye(ctx, w * 0.66, h * 0.45, 8 * s + 2, CYAN);
-        else for (const k of big ? [-1, 1] : [0]) eye(ctx, w / 2 + k * 13, h * 0.45, 8 * s + 2, CYAN);
+        if (f === 'back') {
+          rr(ctx, w / 2 - 12 * s, h * 0.38, 24 * s, 12 * s, 4);
+          fillLine(ctx, rgba(shade(c, -0.35)), INK, 2);
+          return;
+        }
+        // Visor band with eyes.
+        const vx = f === 'side' ? x0 + bw * 0.45 : x0 + 6 * s;
+        const vw = f === 'side' ? bw * 0.55 : bw - 12 * s;
+        rr(ctx, vx, h * 0.3, vw, 14 * s + 4, 6 * s);
+        fillLine(ctx, '#121a30', INK, 2.5);
+        glow(ctx, vx + vw / 2, h * 0.3 + 7 * s + 2, vw * 0.6, [90, 220, 255], 0.35);
+        ctx.fillStyle = 'rgba(140,240,255,0.95)';
+        if (f === 'side') {
+          rr(ctx, vx + vw - 14 * s, h * 0.3 + 4 * s, 9 * s, 6 * s + 2, 3);
+          ctx.fill();
+        } else {
+          for (const k of big ? [-1, 1] : [0]) {
+            rr(ctx, w / 2 + k * 11 * s - 5 * s, h * 0.3 + 4 * s, 10 * s, 6 * s + 2, 3);
+            ctx.fill();
+          }
+        }
       };
       const W = Math.round(64 * s + 8);
       const H = Math.round(60 * s + 8);
       add('body_front', W, H, 0.5, 0.92, body('front'));
       add('body_back', W, H, 0.5, 0.92, body('back'));
       add('body_side', W, H, 0.5, 0.92, body('side'));
-      add('leg', Math.round(16 * s + 4), Math.round(18 * s + 4), 0.5, 0.05, leg(false));
-      add('core', Math.round(26 * s + 6), Math.round(26 * s + 6), 0.5, 0.5, (ctx, w, h) => {
-        glow(ctx, w / 2, h / 2, w / 2, [255, 255, 255], 0.55);
-        glow(ctx, w / 2, h / 2, w / 3, shade(c, 0.5), 0.9);
+      // Heavy kicking boot on a short steel leg.
+      add('leg', Math.round(22 * s + 4), Math.round(22 * s + 4), 0.5, 0.05, (ctx, w, h) => {
+        rr(ctx, w / 2 - 4, 0, 8, h - 9, 3);
+        fillLine(ctx, rgba(shade(DARK, 0.4)), INK, 2.5);
+        rr(ctx, 1, h - 12, w - 2, 11, 5);
+        fillLine(ctx, lgrad(ctx, 0, h - 12, 0, h, [[0, shade(c, 0.3)], [1, shade(c, -0.5)]]), INK, 2.5);
+        ctx.fillStyle = 'rgba(140,240,255,0.9)';
+        ctx.fillRect(w / 2 - 3, h - 6, 6, 2);
+      });
+      // Small chest light (pulses; brighter just before a kick).
+      add('core', Math.round(18 * s + 6), Math.round(18 * s + 6), 0.5, 0.5, (ctx, w, h) => {
+        glow(ctx, w / 2, h / 2, w / 2, [255, 255, 255], 0.5);
+        glow(ctx, w / 2, h / 2, w / 3, [120, 230, 255], 0.9);
       });
       break;
     }

@@ -3,6 +3,7 @@
 import { damagePlayer } from './combat';
 import { bombAt, blocksFire, clearLine, isSoft, isWall, lineOfSight, robotBlocked } from './physics';
 import { DX, DY, type Dir, type RobotKind } from './types';
+import { kickable } from './bombs';
 import type { Robot, RobotAi, World } from './world';
 
 export interface RobotDef {
@@ -39,7 +40,11 @@ const AIS: readonly RobotAi[] = ['chaser', 'chaser', 'flanker', 'ambusher', 'dri
 const DODGE_TILES = 1.3;
 const DODGE_CHANCE = 0.7;
 export const HUNTER_CHASE = 1.5 * ROBOT_SPEED;
-export const CHARGER_DASH = 7;
+/** Charger dash speed at level 1, faster with the level's pace (owner: was 7). */
+export const CHARGER_DASH = 10;
+/** Splitter bomb kick: cooldown and kick speed at level 1 (owner: kicks bombs at you). */
+export const ROBOT_KICK_CD = 4.5;
+export const ROBOT_KICK_SPEED = 7;
 export const LASER_RANGE = 10;
 export const LASER_CHARGE = 0.8;
 export const LASER_FIRE = 0.3;
@@ -56,6 +61,7 @@ export function makeRobot(w: World, kind: RobotKind, x: number, y: number, minio
     wanderT: w.rng.range(1, 3), minion,
     // The green hunter is always the careful one (owner: smarter); everyone else gets a random personality.
     // Green hunters lean careful, but not always (owner: they waited for bombs too much).
+    boostT: 0, kickCd: w.rng.range(1, 3), kickT: 0,
     ai: kind === 'hunter' && w.rng.chance(0.35) ? 'cautious' : w.rng.pick(AIS), aggro: minion ? Infinity : 0,
   };
 }
@@ -83,7 +89,7 @@ export function computeField(w: World, out: Int16Array, ghost: boolean): void {
       const ny = y + DY[d]!;
       const n = ny * w.W + nx;
       if (nx < 0 || ny < 0 || nx >= w.W || ny >= w.H || (out[n] as number) >= 0) continue;
-      if (isWall(w, nx, ny) || (!ghost && isSoft(w, nx, ny)) || bombAt(w, nx, ny)) continue;
+      if (isWall(w, nx, ny) || (!ghost && (isSoft(w, nx, ny) || bombAt(w, nx, ny)))) continue;
       out[n] = dist + 1;
       q[tail++] = n;
     }
@@ -114,7 +120,7 @@ function fieldFrom(w: World, sx: number, sy: number, ghost: boolean): Int16Array
       const ny = y + DY[d]!;
       const n = ny * w.W + nx;
       if (nx < 0 || ny < 0 || nx >= w.W || ny >= w.H || out[n]! >= 0) continue;
-      if (isWall(w, nx, ny) || (!ghost && isSoft(w, nx, ny)) || bombAt(w, nx, ny)) continue;
+      if (isWall(w, nx, ny) || (!ghost && (isSoft(w, nx, ny) || bombAt(w, nx, ny)))) continue;
       out[n] = out[c]! + 1;
       q.push(n);
     }
@@ -241,6 +247,37 @@ function chooseStep(w: World, r: Robot, cx: number, cy: number, homing: boolean,
   return w.rng.pick(forward.length ? forward : opts);
 }
 
+/**
+ * Splitter (owner): a bomb right next to it, with the cadet further along that line (roughly in lane, a clear run
+ * up to 10 tiles): it kicks the bomb at the cadet.
+ */
+function robotKick(w: World, r: Robot, cx: number, cy: number): boolean {
+  const p = w.player;
+  if (p.dead) return false;
+  for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
+    const bx = cx + DX[d]!;
+    const by = cy + DY[d]!;
+    const b = bombAt(w, bx, by);
+    if (!b || b.kicked || b.slideDir !== null) continue;
+    const horiz = d === 1 || d === 3;
+    const along = horiz ? (p.x - bx) * DX[d]! : (p.y - by) * DY[d]!;
+    const off = horiz ? Math.abs(p.y - by) : Math.abs(p.x - bx);
+    if (along < 1 || along > 10 || off > 0.6) continue;
+    if (!clearLine(bx, by, Math.round(p.x), Math.round(p.y), (x, y) => isWall(w, x, y) || isSoft(w, x, y))) continue;
+    if (!kickable(w, b, d)) continue;
+    b.x = bx;
+    b.y = by;
+    b.slideDir = d;
+    b.kicked = true;
+    b.kickDir = d;
+    b.kickSpeed = b.slideSpeed = ROBOT_KICK_SPEED * w.info.speedScale;
+    r.dir = d;
+    w.events.push({ e: 'kick', x: b.x, y: b.y });
+    return true;
+  }
+  return false;
+}
+
 function playerDist(w: World, r: Robot): number {
   return Math.hypot(w.player.x - r.x, w.player.y - r.y);
 }
@@ -313,6 +350,9 @@ export function updateRobots(w: World, dt: number): void {
     // Faster on later levels: walking, animations and every ability (owner).
     const pace = w.info.speedScale;
     r.anim += dt * pace;
+    r.boostT = Math.max(0, r.boostT - dt);
+    r.kickCd -= dt;
+    r.kickT = Math.max(0, r.kickT - dt);
     r.flash = Math.max(0, r.flash - dt);
     if (r.state === 'dying') {
       r.timer += dt;
@@ -386,15 +426,15 @@ export function updateRobots(w: World, dt: number): void {
       continue;
     }
     if (r.state === 'dash') {
-      let dist = CHARGER_DASH * dt;
+      let dist = CHARGER_DASH * pace * dt;
       while (dist > 1e-6) {
         const cx = Math.round(r.x);
         const cy = Math.round(r.y);
         const at = Math.abs(r.x - cx) < 1e-6 && Math.abs(r.y - cy) < 1e-6;
         if (at && robotBlocked(w, cx + DX[r.dir]!, cy + DY[r.dir]!, r.kind)) {
-          r.state = 'stun';
-          r.timer = r.stateTotal = 1.2 / pace;
-          r.cooldown = 2.5 / pace;
+          // No stun after the dash any more (owner); 2 s before it can charge again.
+          r.state = 'walk';
+          r.cooldown = 2 / pace;
           r.tx = cx;
           r.ty = cy;
           w.events.push({ e: 'bump', x: cx, y: cy });
@@ -412,7 +452,7 @@ export function updateRobots(w: World, dt: number): void {
       }
       if (!r.dashHit && !p.dead && playerDist(w, r) < 0.65) {
         r.dashHit = true;
-        damagePlayer(w, Math.round(r.melee * 1.6), 'a charger bot');
+        damagePlayer(w, Math.round(r.melee * 2.5), 'a charger bot');
       }
       if (r.state !== 'dash') {
         r.tx = Math.round(r.x);
@@ -445,6 +485,11 @@ export function updateRobots(w: World, dt: number): void {
           w.events.push({ e: 'laserCharge', id: r.id });
           continue;
         }
+      }
+      if (r.kind === 'splitter' && r.kickCd <= 0 && robotKick(w, r, cx, cy)) {
+        r.kickCd = ROBOT_KICK_CD / pace;
+        r.kickT = 0.35;
+        continue;
       }
       if (r.kind === 'charger' && r.cooldown <= 0) {
         // Charges from far down a clear lane (owner: not only up close); an off-centre cadet still counts.
@@ -479,6 +524,7 @@ export function updateRobots(w: World, dt: number): void {
     }
     let speed = r.speed;
     if (r.kind === 'hunter' && r.alert > 0) speed = HUNTER_CHASE * w.info.speedScale;
+    if (r.boostT > 0) speed *= 2; // phantom hit by a blast: double speed for 0.5 s (owner)
     if (r.slowed > 0) speed *= 1 - slimeSlow(w);
     const dist = speed * dt;
     const dx = r.tx - r.x;

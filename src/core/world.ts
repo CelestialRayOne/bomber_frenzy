@@ -106,6 +106,11 @@ export interface Robot {
   wanderT: number;
   /** Robot spawned by a boss or a split (no gold bonus). */
   minion: boolean;
+  /** Phantom: seconds of double speed left after a blast hit it (owner). */
+  boostT: number;
+  /** Splitter: time until it can kick a bomb again, and the kick animation timer (owner). */
+  kickCd: number;
+  kickT: number;
   /** How it hunts you (owner: varied, randomised personalities). */
   ai: RobotAi;
   /** Seconds it keeps chasing after losing you; Infinity once you have damaged it (owner). */
@@ -134,6 +139,7 @@ export interface Pickup {
   slideDir: Dir | null;
   /** Scraps flying to the cadet once in pickup range. */
   homing?: boolean;
+  homeT?: number;
 }
 
 export interface Projectile {

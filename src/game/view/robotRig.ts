@@ -396,17 +396,20 @@ export class RobotRig {
       case 'splitter':
       case 'mini': {
         const mini = this.kind === 'mini';
-        const s = mini ? 0.6 : 1;
-        // Jelly: squash and stretch with each step, lean into the walk, the glowing core sloshes behind.
-        const jig = Math.sin(time * (mini ? 14 : 8) + id);
-        const step = Math.abs(Math.sin(ph)) * mv;
-        B.y += -12 * s;
-        B.rotation = side ? 0.08 * mv + 0.12 * strike : Math.sin(ph) * 0.07 * mv;
-        p.body!.setPosition(0, 0).setScale(1 + jig * 0.04 - step * 0.05 + wind * 0.12 - strike * 0.1, 1 - jig * 0.04 + step * 0.07 - wind * 0.12 + strike * 0.12);
-        this.coreX += ((side ? -3 * mv : -Math.sin(ph) * 3 * mv) - this.coreX) * Math.min(1, dt * 6);
-        p.core!.setPosition(this.coreX * s + (side ? 6 * s : 0), -26 * s + Math.sin(time * 5 + id) * 1.5).setScale(0.9 + Math.sin(time * 6 + id) * 0.1);
-        p.legL!.setPosition(-12 * s, -14 * s - Math.max(0, sw) * 4);
-        p.legR!.setPosition(12 * s, -14 * s - Math.max(0, -sw) * 4);
+        const s = mini ? 0.72 : 1;
+        // Chrome kicker: a stiff waddle, body tipping onto the planted boot; a big swing of one boot to kick bombs.
+        const kick = r.kickT > 0 ? Math.sin((1 - r.kickT / 0.35) * Math.PI) : 0;
+        B.y += -12 * s - Math.abs(sw) * 0.8;
+        B.rotation = side ? 0.07 * mv + 0.12 * strike - 0.15 * kick : Math.sin(ph) * 0.07 * mv;
+        p.body!.setPosition(0, 0).setScale(1);
+        p.core!.setVisible(f !== 'back').setPosition(side ? 10 * s : 0, -17 * s).setScale(0.8 + Math.sin(time * 6 + id) * 0.12 + kick * 0.5);
+        if (side) {
+          p.legL!.setPosition(5 * s, -14 * s).setRotation(sw * 0.6 - kick * 1.4);
+          p.legR!.setPosition(-5 * s, -14 * s).setRotation(-sw * 0.6);
+        } else {
+          p.legL!.setPosition(-12 * s, -14 * s - Math.max(0, sw) * 4).setRotation(0);
+          p.legR!.setPosition(12 * s, -14 * s - Math.max(0, -sw) * 4 - kick * 10).setScale(1 + kick * 0.25, 1 - kick * 0.2);
+        }
         this.root.sendToBack(p.legL!);
         this.root.sendToBack(p.legR!);
         break;

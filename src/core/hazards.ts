@@ -303,7 +303,9 @@ export function updatePickups(w: World, dt: number): void {
       const dx = p.x - pk.x;
       const dy = p.y - pk.y;
       const d = Math.hypot(dx, dy);
-      const step = Math.min(d, (6 + pk.age * 6) * dt);
+      // Visibly floats over: slow at first, speeding up (owner: not instant).
+      pk.homeT = (pk.homeT ?? 0) + dt;
+      const step = Math.min(d, (2.5 + pk.homeT * 14) * dt);
       if (d > 1e-6) {
         pk.x += (dx / d) * step;
         pk.y += (dy / d) * step;

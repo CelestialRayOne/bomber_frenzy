@@ -70,7 +70,7 @@ building, tunable at any time; change this file when a choice changes.
 - A brick swallows the flame that breaks it: no fire and no damage on its cell, for anyone **(owner)**. While it
   collapses it keeps absorbing the flames of any number of other bombs **(owner)**. It burns away white-hot as it
   breaks, the classic bomber look **(owner)**: very bright, almost white, filling exactly its own square and never
-  spilling past it, then burning away evenly from every side toward its centre **(owner)** (visual only; the cell still never hurts anyone). It visibly crumbles and blocks
+  spilling past it, then evaporating outwards: a hole opens at its centre and grows to the edges **(owner)** (visual only; the cell still never hurts anyone). It visibly crumbles and blocks
   the way for about 0.3 s before anyone can walk through **(owner)**.
 - Flames hit each unit once per explosion, with no invulnerability frames for anyone **(owner)**. Your own flames
   hurt you as much as they hurt robots **(owner)**, minus Flame Shield.
@@ -127,9 +127,9 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 | Walker | yellow **(owner)** | 1 | 0.85 **(owner: a bit faster)** | 20 | Walks towards the player on a slightly random, clumsy path **(owner)** |
 | Laser | red **(owner)** | 3 | 0.85, same as the walker **(owner)** | 20 | Lined up with the player and ready: charges up (visible), then fires a laser. The beam is blocked by walls and bricks, passes bombs, damages nothing but the player **(owner)**. Creeps towards the player during cooldown **(owner)** |
 | Hunter | green **(owner)** | 6 | wander 0.75, chase 1.5 (1/2) **(owner)** | 32 | Wanders until it sees the player (shorter sight than other bots) or takes damage **(owner)**, then rushes in |
-| Charger | orange | 16 | 1.0, dash 7 | 28 | Lined up with the player with nothing in between, from up to 12 tiles away (owner: from a distance, not just up close): revs up, then dashes in a straight line until it hits something. Stunned afterwards |
-| Phantom | purple | 31 | 1.0 | 24 | Floats through soft bricks. Fades nearly invisible while inside them |
-| Splitter | pink | 51 | 1.2 | 30 | Splits into two Minis when destroyed (Minis: 1.75 tiles/s, 10 HP, never split) |
+| Charger | orange | 16 | 1.0, dash 10 (faster with the level) **(owner)** | 28 | Lined up with the player with nothing in between, from up to 12 tiles away (owner: from a distance, not just up close): revs up, then dashes in a straight line until it hits something. Dash hit = 2.5x melee (25 base) **(owner)**. No stun after the dash; 2 s before it can charge again **(owner)** |
+| Phantom | purple | 31 | 1.0 | 24 | Floats through bricks and bombs **(owner)**. Fades nearly invisible inside bricks. A blast hit gives it double speed for 0.5 s **(owner)** |
+| Splitter | silver **(owner)** | 51 | 1.2 | 30 | A chrome bomb-kicker **(owner)**: a bomb right next to it with the cadet further along that line (in lane, clear run up to 10 tiles) gets kicked at the cadet at 7 tiles/s (faster with the level); 4.5 s cooldown (choice). Splits into two silver Minis when destroyed (Minis: 1.75 tiles/s, 10 HP, never split, don't kick) |
 
 - Robot AI is idle while the robot is off screen (plus a 1-tile margin) **(owner)**.
 - Robots overlap each other and the player **(owner)**. Bombs block them. Melee attacks have a wind-up animation
@@ -198,8 +198,8 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
   moment after each hit, hidden at full health.
 - The top bar shows the level's hidden upgrade: a faint "?" until it is found, then its icon (a check mark on a
   replay where it was found before) **(owner)**.
-- Scraps are picked up from the cadet's tile plus 2 tiles in every direction, diagonals too (they fly to the
-  cadet) **(owner)**. Nothing is collected automatically at the portal **(owner)**. Robots scatter their scraps
+- Scraps are picked up from the cadet's tile plus 2 tiles in every direction, diagonals too (they visibly float over:
+  slow at first, speeding up) **(owner)**. Nothing is collected automatically at the portal **(owner)**. Robots scatter their scraps
   over their tile and the tiles right around it (up to 3 pieces); bosses over up to 2 tiles around **(owner)**.
 - Scrap drops are drawn twice as big as the first version **(owner)**.
 - Pickups show what they are (owner: no vague orbs): the hidden upgrade shows its upgrade's icon (decided when

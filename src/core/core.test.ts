@@ -4,7 +4,7 @@ import { damageRobot } from './combat';
 import { damageBoss } from './boss';
 import { makeRobot } from './robots';
 import { isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
-import { moveAlong, moveAxis, PLAYER_R } from './physics';
+import { moveAlong, moveAxis, PLAYER_R, robotBlocked } from './physics';
 import { BASIC, defaultProgress, loadoutOf, pickHiddenUpgrade } from './progress';
 import { Rng } from './rng';
 import { createLevel, step } from './sim';
@@ -569,5 +569,52 @@ describe('scrap pickups', () => {
     const drops = w.pickups.filter((p) => p.kind === 'gold');
     expect(drops.length).toBeGreaterThan(1);
     for (const p of drops) expect(Math.max(Math.abs(p.x - 10), Math.abs(p.y - 6))).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('robot rework (round 10)', () => {
+  const open = () => {
+    const w = createLevel(1, loadoutOf(defaultProgress()));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.player.hp = w.player.maxHp = 1e6;
+    return w;
+  };
+  const bomb = (id: number, x: number, y: number) => ({ id, x, y, fuse: 9, maxFuse: 9, kind: 'normal' as const, golden: false, range: 2, damage: 1, owner: 'player' as const, slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+  it('phantoms float through bombs; other robots do not', () => {
+    const w = open();
+    w.bombs.push(bomb(1, 5, 5));
+    expect(robotBlocked(w, 5, 5, 'phantom')).toBe(false);
+    expect(robotBlocked(w, 5, 5, 'walker')).toBe(true);
+  });
+  it('a splitter kicks an adjacent bomb at the cadet when lined up', () => {
+    const w = open();
+    w.player.x = 12;
+    w.player.y = 5;
+    const r = makeRobot(w, 'splitter', 4, 5, false);
+    r.kickCd = 0;
+    r.aggro = 0;
+    w.robots.push(r);
+    w.bombs.push(bomb(1, 5, 5));
+    w.viewX0 = 0;
+    w.viewX1 = w.W;
+    step(w, NO_INPUT);
+    expect(w.bombs[0]!.slideDir).toBe(1);
+    expect(r.kickCd).toBeGreaterThan(0);
+  });
+  it('kicking a bomb that rides a belt between cells snaps it to its cell (no sliding through walls)', () => {
+    const w = createLevel(1, { ...loadoutOf(defaultProgress()), specials: { util: 'kick' } });
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    const b = bomb(1, 4, 5.4);
+    w.bombs.push(b);
+    w.player.x = 5;
+    w.player.y = 5.4;
+    const left: Input = { dir: 3, mx: -1, my: 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false, ability: false };
+    for (let i = 0; i < 10 && b.slideDir === null; i++) step(w, left);
+    expect(b.slideDir).toBe(3);
+    for (let i = 0; i < 120; i++) step(w, NO_INPUT);
+    expect(b.x).toBe(1);
+    expect(Number.isInteger(b.y)).toBe(true);
   });
 });
