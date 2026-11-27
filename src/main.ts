@@ -32,7 +32,10 @@ provideServices({
 
 // Audio may only start inside a user gesture (iOS).
 const unlock = () => audio.unlock();
-for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) window.addEventListener(type, unlock, { capture: true });
+for (const type of ['pointerdown', 'pointerup', 'mousedown', 'click', 'touchstart', 'touchend', 'keydown']) window.addEventListener(type, unlock, { capture: true });
+// Try right away too: browsers that allow autoplay (an engaged site, a portal that already had a click) start the
+// menu music immediately; the others keep the context suspended until the first click or key press anywhere.
+unlock();
 
 // Portal input hygiene: no page scrolling from keys or wheel, no context menu.
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Spacebar', 'PageUp', 'PageDown']);

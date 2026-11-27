@@ -24,7 +24,9 @@ export const ROBOT_DEFS: Readonly<Record<RobotKind, RobotDef>> = {
   mini: { hp: 10, speed: 1.6, clumsy: 0.3, melee: 6 },
 };
 
-export const HUNTER_CHASE = 1.5;
+/** Owner: robots a bit faster than the original fractions (choice: +15%). */
+export const ROBOT_SPEED = 1.15;
+export const HUNTER_CHASE = 1.5 * ROBOT_SPEED;
 export const CHARGER_DASH = 7;
 export const LASER_RANGE = 10;
 export const LASER_CHARGE = 0.8;
@@ -36,7 +38,7 @@ export function makeRobot(w: World, kind: RobotKind, x: number, y: number, minio
   const hp = Math.round(def.hp * w.info.hpScale);
   const dir = w.rng.int(0, 3) as Dir;
   return {
-    id: w.nextId++, kind, x, y, hp, maxHp: hp, speed: def.speed, dir, tx: x, ty: y, state: 'walk', timer: 0,
+    id: w.nextId++, kind, x, y, hp, maxHp: hp, speed: def.speed * ROBOT_SPEED, dir, tx: x, ty: y, state: 'walk', timer: 0,
     cooldown: w.rng.range(0.5, 2), meleeCd: 0.5, awake: false, alert: 0, flash: 0, beam: null, dashHit: false,
     anim: w.rng.range(0, 10), slowed: 0, melee: Math.round(def.melee * w.info.dmgScale), wanderDir: dir,
     wanderT: w.rng.range(1, 3), minion,
@@ -120,10 +122,13 @@ function playerDist(w: World, r: Robot): number {
   return Math.hypot(w.player.x - r.x, w.player.y - r.y);
 }
 
-/** Melee (choice): wind-up time; reach covers the whole next tile, so a cadet standing on a bomb can be hit. */
+/**
+ * Melee (choice): wind-up time and reach. A robot stopped by a bomb sits a full tile away, so a cadet standing on
+ * its bomb is out of reach (owner: the bomb is threat enough).
+ */
 export const MELEE_WINDUP = 0.22;
-const MELEE_START = 1.1;
-const MELEE_HIT = 1.3;
+const MELEE_START = 0.72;
+const MELEE_HIT = 0.9;
 
 /** The player is within `reach` and no wall or brick stands between (bombs don't shield you). */
 function inReach(w: World, r: Robot, reach: number): boolean {
@@ -139,7 +144,7 @@ function inReach(w: World, r: Robot, reach: number): boolean {
 }
 
 /** Aligned with the player on a row or column with a clear line (bombs pass when `bombsPass`). */
-function alignedDir(w: World, r: Robot, maxRange: number, bombsPass: boolean): Dir | null {
+function alignedDir(w: World, r: Robot, maxRange: number, bombsPass: boolean, laneTol = 0.45): Dir | null {
   const p = w.player;
   if (p.dead) return null;
   const rx = Math.round(r.x);
@@ -147,10 +152,10 @@ function alignedDir(w: World, r: Robot, maxRange: number, bombsPass: boolean): D
   const px = Math.round(p.x);
   const py = Math.round(p.y);
   const blocks = (x: number, y: number) => blocksFire(w, x, y) || (!bombsPass && !!bombAt(w, x, y));
-  if (ry === py && Math.abs(p.y - ry) < 0.45 && Math.abs(px - rx) <= maxRange && px !== rx) {
+  if (ry === py && Math.abs(p.y - ry) < laneTol && Math.abs(px - rx) <= maxRange && px !== rx) {
     if (clearLine(rx, ry, px, py, blocks) && !blocks(px, py)) return px > rx ? 1 : 3;
   }
-  if (rx === px && Math.abs(p.x - rx) < 0.45 && Math.abs(py - ry) <= maxRange && py !== ry) {
+  if (rx === px && Math.abs(p.x - rx) < laneTol && Math.abs(py - ry) <= maxRange && py !== ry) {
     if (clearLine(rx, ry, px, py, blocks) && !blocks(px, py)) return py > ry ? 2 : 0;
   }
   return null;
@@ -309,8 +314,10 @@ export function updateRobots(w: World, dt: number): void {
         }
       }
       if (r.kind === 'charger' && r.cooldown <= 0) {
-        const d = alignedDir(w, r, 8, false);
-        if (d !== null && !robotBlocked(w, cx + DX[d]!, cy + DY[d]!, r.kind)) {
+        // Charges from far down a clear lane (owner: not only up close); an off-centre cadet still counts.
+        // Right next to you there's no run-up: it swings instead.
+        const d = alignedDir(w, r, 12, false, 0.5);
+        if (d !== null && playerDist(w, r) >= 1.6 && !robotBlocked(w, cx + DX[d]!, cy + DY[d]!, r.kind)) {
           r.dir = d;
           r.state = 'rev';
           r.timer = 0.7;

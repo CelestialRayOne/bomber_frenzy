@@ -1,6 +1,6 @@
 // Bombs, flames, pickups, portal, hazards, projectiles and particles.
 import { T } from '../config';
-import { type C2D, type RGB, chamfer, ellipse, fillLine, glow, hex, lgrad, radial, rgba, rng, rr, shade, star } from './paint';
+import { type C2D, type RGB, chamfer, ellipse, fillLine, glow, hex, lgrad, radial, rng, rr, shade, star } from './paint';
 
 const INK = 'rgba(6,8,22,0.95)';
 
@@ -33,26 +33,7 @@ export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'clus
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   fillLine(ctx, radial(ctx, cx - r * 0.35, cy - r * 0.4, 2, r * 1.3, [[0, shade(body, 0.55)], [0.5, body], [1, shade(body, -0.6)]]), INK, 3.5);
-  // Riveted steel band around the middle (no glow: owner).
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.clip();
-  const band = kind === 'golden' ? hex('#b07a12') : hex('#7d869f');
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = kind === 'child' ? 8 : 11;
-  ellipse(ctx, cx, cy + r * 0.12, r * 1.02, r * 0.3);
-  ctx.stroke();
-  ctx.strokeStyle = rgba(band);
-  ctx.lineWidth = kind === 'child' ? 5 : 7;
-  ctx.stroke();
-  ctx.fillStyle = rgba(shade(band, 0.5));
-  for (const k of [-0.62, -0.22, 0.22, 0.62]) {
-    ctx.beginPath();
-    ctx.arc(cx + k * r, cy + r * 0.12 + Math.sqrt(1 - k * k) * r * 0.3, kind === 'child' ? 1.6 : 2.3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
+  // Plain sphere: no ring or band around it (owner).
   void core;
   if (kind === 'cluster') {
     for (const s of [-1, 1]) {

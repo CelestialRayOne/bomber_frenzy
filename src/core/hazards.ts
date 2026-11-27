@@ -131,10 +131,11 @@ function updateAsteroids(w: World, dt: number): void {
   let target: [number, number] | null = null;
   const px = Math.round(p.x);
   const py = Math.round(p.y);
-  if (w.rng.chance(0.35) && ok(px, py)) target = [px, py];
+  // Owner: rarer, but closer to the player. Choice: half the time on your tile, otherwise within 2 tiles.
+  if (w.rng.chance(0.5) && ok(px, py)) target = [px, py];
   for (let t = 0; t < 30 && !target; t++) {
-    const x = px + w.rng.int(-7, 7);
-    const y = w.rng.int(1, w.H - 2);
+    const x = px + w.rng.int(-2, 2);
+    const y = py + w.rng.int(-2, 2);
     if (ok(x, y)) target = [x, y];
   }
   if (!target) return;
@@ -239,6 +240,8 @@ function updatePads(w: World): void {
     p.y = to.y;
     p.padLock = to.id;
     p.vel = 0;
+    p.mvx = 0;
+    p.mvy = 0;
     p.kbLeft = 0;
     p.lastCell = to.y * w.W + to.x;
     return;

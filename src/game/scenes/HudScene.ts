@@ -98,7 +98,8 @@ export class HudScene extends Phaser.Scene {
     const cards: (() => void)[] = [];
     const seen = c.progress.seen;
     if (c.debug && new URLSearchParams(location.search).get('nointro') === '1') return;
-    if (info.introducesType && !seen.includes(`type:${info.type}`)) cards.push(() => this.typeCard(info.type));
+    // Explain a special type the first time the player meets it, whichever level that is (owner).
+    if (info.type !== 'regular' && !seen.includes(`type:${info.type}`)) cards.push(() => this.typeCard(info.type));
     if (info.newRobot && !seen.includes(`robot:${info.newRobot}`)) cards.push(() => this.robotCard(info.newRobot!));
     if (info.level === 1 && !seen.includes('howto')) cards.unshift(() => this.howToCard());
     const next = () => {

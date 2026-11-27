@@ -92,5 +92,7 @@ export function knockPlayer(w: World, fromX: number, fromY: number, radius: numb
   p.kbDir = dir;
   p.kbLeft = Math.max(p.kbLeft, dist);
   p.vel = 0;
+  p.mvx = 0;
+  p.mvy = 0;
   w.events.push({ e: 'knock', power });
 }

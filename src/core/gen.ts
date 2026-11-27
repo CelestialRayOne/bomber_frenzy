@@ -121,6 +121,77 @@ export function generate(info: LevelInfo, load: Loadout): World {
     return count === open;
   };
 
+  /** Cells that must keep their tile (teleport pocket walls). */
+  const protect = new Uint8Array(N);
+  const goalX = info.boss ? bossArenaX : W - 3;
+  const solid = (i: number) => {
+    const t = tiles[i] as number;
+    return t === Tile.Hard || t === Tile.Border || t === Tile.Emitter || t === Tile.Quantum;
+  };
+  /** BFS from the start to any cell at x >= goalX, avoiding `block`. Returns the path (start excluded) or null. */
+  const route = (block: (i: number) => boolean): number[] | null => {
+    const prev = new Int32Array(N).fill(-1);
+    const s0 = idx(START_X, START_Y);
+    prev[s0] = s0;
+    const q = [s0];
+    for (let h = 0; h < q.length; h++) {
+      const c = q[h]!;
+      const x = c % W;
+      if (x >= goalX) {
+        const path: number[] = [];
+        for (let k = c; k !== s0; k = prev[k]!) path.push(k);
+        return path.reverse();
+      }
+      const y = (c - x) / W;
+      for (let d = 0; d < 4; d++) {
+        const nx = x + [0, 1, 0, -1][d]!;
+        const ny = y + [-1, 0, 1, 0][d]!;
+        if (!interior(nx, ny)) continue;
+        const n = idx(nx, ny);
+        if (prev[n] !== -1 || block(n)) continue;
+        prev[n] = c;
+        q.push(n);
+      }
+    }
+    return null;
+  };
+  /**
+   * A cell every route from the start to the far end must pass through (owner: at least two ways across, never a
+   * single 1x1 gap in the steel), or -1. Bricks count as passable: they can be blasted.
+   */
+  const chokepoint = (block: (i: number) => boolean): number => {
+    const path = route(block);
+    if (!path) return -2;
+    for (const c of path.slice(0, -1)) {
+      if (Math.abs((c % W) - START_X) + Math.abs(Math.floor(c / W) - START_Y) <= 1) continue;
+      if (!route((i) => i === c || block(i))) return c;
+    }
+    return -1;
+  };
+  /** Opens steel around chokepoints (to floor; bricks may land there later) until there are two ways across. */
+  const openChokepoints = (): void => {
+    for (let iter = 0; iter < 120; iter++) {
+      const c = chokepoint(solid);
+      if (c < 0) return;
+      const cx = c % W;
+      const cy = Math.floor(c / W);
+      let changed = false;
+      for (let r = 1; r <= 2 && !changed; r++) {
+        for (let y = cy - r; y <= cy + r; y++) {
+          for (let x = cx - r; x <= cx + r; x++) {
+            if (!interior(x, y)) continue;
+            const n = idx(x, y);
+            if ((tiles[n] === Tile.Hard || tiles[n] === Tile.Quantum) && !protect[n]) {
+              tiles[n] = Tile.Floor;
+              changed = true;
+            }
+          }
+        }
+      }
+      if (!changed) return;
+    }
+  };
+
   const interiorCells = (W - 2) * (H - 2);
   const target = Math.round(interiorCells * info.wallDensity);
   let placed = 0;
@@ -138,6 +209,8 @@ export function generate(info: LevelInfo, load: Loadout): World {
     }
     placed += cells.length;
   }
+
+  openChokepoints();
 
   // ---- Type features that need walls ----
   const hz: Hazards = {
@@ -321,6 +394,9 @@ export function generate(info: LevelInfo, load: Loadout): World {
         featureCell[centre] = 1;
         featureCell[outside] = 1;
         used.push(centre, outside);
+        for (const i of ring) protect[i] = 1;
+        for (const i of inside) protect[i] = 1;
+        openChokepoints();
         return;
       }
     };
@@ -328,35 +404,72 @@ export function generate(info: LevelInfo, load: Loadout): World {
   }
 
   if (info.type === 'toxic') {
+    // Owner: more and bigger pools, spread over the whole level, and never in the way: every open cell stays
+    // reachable without wading, and there are still two ways across.
     const toxic = new Uint8Array(N);
-    const pools = 3 + Math.floor(W / 12) + Math.round(info.intensity * 4);
-    const cand = rng.shuffle(freeFloor(5, bossArenaX - 1));
-    let made = 0;
-    for (const seed of cand) {
-      if (made >= pools) break;
-      if (toxic[seed]) continue;
-      const size = rng.int(2, 4 + Math.round(info.intensity * 3));
-      const blob = [seed];
-      toxic[seed] = 1;
-      for (let k = 0; k < size * 3 && blob.length < size; k++) {
-        const c = rng.pick(blob);
-        const d = rng.int(0, 3);
-        const nx = (c % W) + [0, 1, 0, -1][d]!;
-        const ny = Math.floor(c / W) + [-1, 0, 1, 0][d]!;
-        const n = idx(nx, ny);
-        if (!interior(nx, ny) || tiles[n] !== Tile.Floor || reserved[n] || featureCell[n] || toxic[n]) continue;
-        if (Math.abs(nx - START_X) + Math.abs(ny - START_Y) <= 3) continue;
-        toxic[n] = 1;
-        blob.push(n);
+    const pools = 4 + Math.floor(W / 8) + Math.round(info.intensity * 4);
+    const x0 = 5;
+    const x1 = bossArenaX - 2;
+    const sealsOff = (): boolean => {
+      const block = (i: number) => solid(i) || toxic[i] === 1;
+      if (chokepoint(block) !== -1) return true;
+      // Every dry open cell must be reachable without stepping in a pool.
+      const seen = new Uint8Array(N);
+      const s0 = idx(START_X, START_Y);
+      seen[s0] = 1;
+      const q = [s0];
+      for (let h = 0; h < q.length; h++) {
+        const c = q[h]!;
+        const x = c % W;
+        const y = (c - x) / W;
+        for (let d = 0; d < 4; d++) {
+          const n = idx(x + [0, 1, 0, -1][d]!, y + [-1, 0, 1, 0][d]!);
+          if (!interior(n % W, Math.floor(n / W)) || seen[n] || block(n)) continue;
+          seen[n] = 1;
+          q.push(n);
+        }
       }
-      for (const c of blob) featureCell[c] = 1;
-      made++;
+      for (let i = 0; i < N; i++) if (!block(i) && interior(i % W, Math.floor(i / W)) && !seen[i]) return true;
+      return false;
+    };
+    for (let k = 0; k < pools; k++) {
+      // One pool per slice of the level, so they are spread out.
+      const sx0 = x0 + Math.floor((k * (x1 - x0)) / pools);
+      const sx1 = x0 + Math.floor(((k + 1) * (x1 - x0)) / pools);
+      const cand = rng.shuffle(freeFloor(sx0, sx1)).filter((c) => !toxic[c] && Math.abs((c % W) - START_X) + Math.abs(Math.floor(c / W) - START_Y) > 3);
+      for (const seed of cand.slice(0, 6)) {
+        const size = rng.int(4, 7 + Math.round(info.intensity * 4));
+        const blob = [seed];
+        toxic[seed] = 1;
+        for (let t = 0; t < size * 4 && blob.length < size; t++) {
+          const c = rng.pick(blob);
+          const d = rng.int(0, 3);
+          const nx = (c % W) + [0, 1, 0, -1][d]!;
+          const ny = Math.floor(c / W) + [-1, 0, 1, 0][d]!;
+          const n = idx(nx, ny);
+          if (!interior(nx, ny) || tiles[n] !== Tile.Floor || reserved[n] || featureCell[n] || toxic[n]) continue;
+          if (Math.abs(nx - START_X) + Math.abs(ny - START_Y) <= 3) continue;
+          toxic[n] = 1;
+          blob.push(n);
+          if (sealsOff()) {
+            toxic[n] = 0;
+            blob.pop();
+          }
+        }
+        if (sealsOff()) {
+          for (const c of blob) toxic[c] = 0;
+          continue;
+        }
+        for (const c of blob) featureCell[c] = 1;
+        break;
+      }
     }
     hz.toxic = toxic;
   }
 
   if (info.type === 'water') hz.water = { total: Math.round(55 + W * 4.2), left: Math.round(55 + W * 4.2) };
-  if (info.type === 'asteroid') hz.asteroids = { next: 4, interval: 3.2 - 1.8 * info.intensity };
+  // Owner: rarer asteroids (choice: about half as often as before).
+  if (info.type === 'asteroid') hz.asteroids = { next: 5, interval: 6.5 - 2.5 * info.intensity };
   if (info.type === 'train') {
     const lo = 9 - 4 * info.intensity;
     hz.trains = {
@@ -416,6 +529,16 @@ export function generate(info: LevelInfo, load: Loadout): World {
       if (tiles[n] === Tile.Floor) cleared++;
       if (cleared >= 2) break;
     }
+  }
+
+  // Every teleport pad gets at least one free tile next to it, so you can always step off (owner).
+  for (const pd of hz.pads) {
+    const nb = [0, 1, 2, 3].map((d) => [pd.x + [0, 1, 0, -1][d]!, pd.y + [-1, 0, 1, 0][d]!] as const).filter(([x, y]) => interior(x, y));
+    if (nb.some(([x, y]) => tiles[idx(x, y)] === Tile.Floor)) continue;
+    const soft = nb.filter(([x, y]) => tiles[idx(x, y)] === Tile.Soft);
+    const hard = nb.filter(([x, y]) => tiles[idx(x, y)] === Tile.Hard && !protect[idx(x, y)]);
+    const pick = soft.length ? rng.pick(soft) : hard.length ? rng.pick(hard) : null;
+    if (pick) tiles[idx(pick[0], pick[1])] = Tile.Floor;
   }
 
   // ---- Hidden items: the portal, then gold under 25% of bricks ----

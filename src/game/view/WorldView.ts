@@ -56,6 +56,9 @@ export class WorldView {
   private portalHint: Img;
   readonly cadet: CadetRig;
   private boss: BossRig | null = null;
+  /** Outline of the floor cells under the boss (owner: show exactly which squares it stands on). */
+  private bossFloor: Phaser.GameObjects.Graphics | null = null;
+  private bossMarks: Phaser.GameObjects.Graphics | null = null;
   private bossGone = false;
   private sparks: Phaser.GameObjects.Particles.ParticleEmitter;
   private smoke: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -685,7 +688,46 @@ export class WorldView {
 
   private syncBoss(time: number): void {
     const b = this.w.boss;
-    if (!b || !this.boss || this.bossGone) return;
+    if (!b || !this.boss || this.bossGone) {
+      this.bossFloor?.clear();
+      this.bossMarks?.clear();
+      return;
+    }
+    if (!this.bossFloor) this.bossFloor = this.scene.add.graphics().setDepth(D_OVER + 0.6);
+    if (!this.bossMarks) this.bossMarks = this.scene.add.graphics().setDepth(9250);
+    const g = this.bossFloor.clear();
+    const m = this.bossMarks.clear();
+    if (b.visible && !b.dead) {
+      // Cells it covers (the same test the flames use).
+      const xs: number[] = [];
+      const ys: number[] = [];
+      for (let x = Math.floor(b.x) - 1; x <= Math.ceil(b.x) + 1; x++) if (Math.abs(x - b.x) < 1) xs.push(x);
+      for (let y = Math.floor(b.y) - 1; y <= Math.ceil(b.y) + 1; y++) if (Math.abs(y - b.y) < 1) ys.push(y);
+      if (xs.length && ys.length) {
+        const x0 = wx(xs[0]!) - T / 2;
+        const y0 = wy(ys[0]!) - T / 2;
+        const w = xs.length * T;
+        const h = ys.length * T;
+        const a = 0.55 + Math.sin(time * 5) * 0.25;
+        g.fillStyle(0xff3fa4, 0.22).fillRect(x0, y0, w, h);
+        g.lineStyle(4, 0xff3fa4, 0.9).strokeRect(x0 + 2, y0 + 2, w - 4, h - 4);
+        // Corner brackets drawn over the boss, so the squares it occupies stay readable.
+        const L = 26;
+        m.lineStyle(7, 0x1a0010, 0.8);
+        const corners = (lw: number, col: number, al: number) => {
+          m.lineStyle(lw, col, al);
+          for (const [cx, cy, sx, sy] of [[x0, y0, 1, 1], [x0 + w, y0, -1, 1], [x0, y0 + h, 1, -1], [x0 + w, y0 + h, -1, -1]] as const) {
+            m.beginPath();
+            m.moveTo(cx + sx * L, cy);
+            m.lineTo(cx, cy);
+            m.lineTo(cx, cy + sy * L);
+            m.strokePath();
+          }
+        };
+        corners(9, 0x1a0010, 0.7);
+        corners(5, 0xff3fa4, a + 0.2);
+      }
+    }
     this.boss.root.setPosition(wx(b.x), wy(b.y) + T * 0.55).setDepth(row(b.y + 0.5) - 5);
     this.boss.update(b, time);
     if (b.dead) {

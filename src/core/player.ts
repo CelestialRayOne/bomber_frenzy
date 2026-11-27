@@ -3,7 +3,7 @@ import { playerLayBomb, playerSpecial } from './bombs';
 import { killPlayer } from './combat';
 import { bombAt, isSoft, moveAxis, nearestCell, playerBlocked } from './physics';
 import { SPECIAL_NUMBERS } from './progress';
-import { DX, DY, type Dir, opposite } from './types';
+import { DX, DY, type Dir } from './types';
 import type { Input, World } from './world';
 
 /** Corner sliding: how far (tiles, from the player's centre) a lane may be and still pull the player into it. */
@@ -204,42 +204,49 @@ function movement(w: World, input: Input, dt: number): void {
     return;
   }
 
-  // Ice: momentum along the current direction, slow braking, turns only near a lane.
-  const cur = p.moveDir;
-  if (dirIn === null) {
-    p.vel = Math.max(0, p.vel - ice.decel * dt);
-  } else if (cur === null || p.vel <= 0.05 || dirIn === cur) {
-    if (cur !== dirIn && p.vel <= 0.05) p.vel = 0;
-    p.moveDir = dirIn;
-    p.vel = Math.min(max, p.vel + ice.accel * dt);
-  } else if (dirIn === opposite(cur)) {
-    p.vel -= (ice.accel + ice.decel) * dt;
-    if (p.vel <= 0) {
-      p.moveDir = dirIn;
-      p.vel = -p.vel;
+  // Ice: momentum in any direction, diagonals included (owner). Velocity is a 2D vector that eases towards the held
+  // direction and slowly bleeds off when nothing is held; hitting a wall kills that axis's speed.
+  let ix = input.mx ?? (dirIn !== null ? DX[dirIn]! : 0);
+  let iy = input.my ?? (dirIn !== null ? DY[dirIn]! : 0);
+  if (ix === 0 && iy === 0 && dirIn !== null) {
+    ix = DX[dirIn]!;
+    iy = DY[dirIn]!;
+  }
+  let vx = p.mvx;
+  let vy = p.mvy;
+  if (ix !== 0 || iy !== 0) {
+    const len = Math.hypot(ix, iy);
+    const dx = (ix / len) * max - vx;
+    const dy = (iy / len) * max - vy;
+    const dl = Math.hypot(dx, dy);
+    const stepV = ice.accel * dt;
+    if (dl <= stepV) {
+      vx += dx;
+      vy += dy;
+    } else {
+      vx += (dx / dl) * stepV;
+      vy += (dy / dl) * stepV;
     }
   } else {
-    // Perpendicular: keep sliding, try to catch the lane.
-    p.vel = Math.max(0, p.vel - ice.decel * 1.4 * dt);
-    const horizNew = dirIn === 1 || dirIn === 3;
-    const off = horizNew ? p.y - Math.round(p.y) : p.x - Math.round(p.x);
-    const lx = horizNew ? Math.round(p.x) + DX[dirIn]! : Math.round(p.x);
-    const ly = horizNew ? Math.round(p.y) : Math.round(p.y) + DY[dirIn]!;
-    if (Math.abs(off) < ICE_ASSIST && !blocked(horizNew ? lx : Math.round(p.x), horizNew ? Math.round(p.y) : ly)) {
-      p.moveDir = dirIn;
-      p.vel = Math.max(p.vel * 0.55, 0.6);
-    }
+    const sp = Math.hypot(vx, vy);
+    const k = sp > 0 ? Math.max(0, sp - ice.decel * dt) / sp : 0;
+    vx *= k;
+    vy *= k;
   }
-  if (p.moveDir !== null && p.vel > 0) {
-    const want = p.vel * dt;
-    const horiz = p.moveDir === 1 || p.moveDir === 3;
-    const moved = moveAxis(p, horiz ? 'x' : 'y', (horiz ? DX[p.moveDir]! : DY[p.moveDir]!) * want, ICE_ASSIST, blocked);
-    if (moved < want * 0.3) {
-      if (dirIn !== null) tryKick(w, p.moveDir);
-      p.vel = 0;
-    }
-    p.moving = moved > 1e-4;
-  }
+  const x0 = p.x;
+  const y0 = p.y;
+  if (Math.abs(vx) > 1e-4) moveAxis(p, 'x', vx * dt, ICE_ASSIST, blocked, Math.sign(iy));
+  if (Math.abs(vy) > 1e-4) moveAxis(p, 'y', vy * dt, ICE_ASSIST, blocked, Math.sign(ix));
+  const mx = p.x - x0;
+  const my = p.y - y0;
+  // Keep the momentum that actually happened (a wall stops that axis).
+  p.mvx = Math.abs(mx) < Math.abs(vx * dt) * 0.3 ? 0 : vx;
+  p.mvy = Math.abs(my) < Math.abs(vy * dt) * 0.3 ? 0 : vy;
+  p.vel = Math.hypot(p.mvx, p.mvy);
+  p.moving = Math.abs(mx) + Math.abs(my) > 1e-4;
+  if (p.moving) p.facing = Math.abs(mx) >= Math.abs(my) * 0.8 ? (mx > 0 ? 1 : 3) : (my > 0 ? 2 : 0);
+  p.moveDir = p.facing;
+  if (!p.moving && dirIn !== null) tryKick(w, dirIn);
 }
 
 /** Quantum wall reappearing on the player (owner: instant death). */

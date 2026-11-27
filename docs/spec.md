@@ -27,7 +27,7 @@ building, tunable at any time; change this file when a choice changes.
 - Blocks **(owner)**: exactly one look for hard walls and one for breakable blocks, unmistakable at a glance.
   Choice: hard walls are bolted grey steel blocks (the level palette only tints them); breakable blocks are lower,
   cracked bricks in the level's colour. Every special level type has its own palette **(owner: distinct art)**.
-- Bombs **(owner)**: no glowing ring; a fuse that is long at first and burns down to nothing as the timer runs out.
+- Bombs **(owner)**: a plain sphere, no ring or band around it; a fuse that is long at first and burns down to nothing as the timer runs out.
 - Regular floor: dark teal hex-panel deck with soft glowing seams.
 - Death animations: robots break apart and their debris disappears after a short time **(owner)**. The cadet's
   suit bursts into metal parts that scatter and crumple on the floor **(owner)**.
@@ -84,15 +84,22 @@ building, tunable at any time; change this file when a choice changes.
 
 - 150 levels, 15 bosses (every 10th level) **(owner)**. Bosses 1-13 each unlock one special **(owner)**, bosses
   14-15 give gold only **(owner)**. Kick is the first unlock, at level 10 **(owner)**.
-- Level types: levels 1-10 are regular **(owner)**. After that the pattern is regular, regular, special **(owner)**,
-  and boss levels are always special **(owner)**. Ice is introduced at level 13, the first special slot after
-  level 10 (choice: level 10 must stay regular). From level 20 every boss level introduces the next type, in the
-  owner's order: 20 conveyor, 30 teleport, 40 quantum, 50 laser, 60 water, 70 asteroid, 80 train, 90 toxic. Once
-  introduced, a type is mixed into later special slots **(owner)**. Levels 100-150 reuse existing types **(owner)**.
-  Boss levels 10, 100-150 use a type from the mix.
+- Level types: levels 1-9 are regular **(owner)**. Every boss level is a special type, level 10 included: level 10
+  is ice **(owner)**. After level 10 every other level is special **(owner: one in two)**, and now and then three
+  specials come in a row **(owner)**; choice: about one decade in four gets such a run, never two runs back to back.
+  Every boss level introduces the next type, in the owner's order: 10 ice, 20 conveyor, 30 teleport, 40 quantum,
+  50 laser, 60 water, 70 asteroid, 80 train, 90 toxic. Once introduced, a type is mixed into later special slots
+  **(owner)**. Levels 100-150 reuse existing types **(owner)**. Boss levels 100-150 use a type from the mix.
+- A special type is explained with its own card the first time the player meets it, whichever level that is
+  **(owner)**.
 - No worlds, one continuous level list **(owner)**.
 - Difficulty ramps with width, robot count, robot HP and damage, robot variety, and the intensity of special
   types. The exception is water: its oxygen lasts longer on wider maps **(owner)**.
+- Busy levels **(owner)**: plenty of robots all the way, boss levels included on the way to the arena. Choice:
+  6 robots on the narrowest map rising to about 33 on the widest; boss levels keep 85% of that in their maze.
+- Layout **(owner)**: more bricks, fewer steel walls, and always at least two ways from one end to the other: steel
+  never leaves a single one-tile gap as the only way across. Choice: steel ~11-14% of cells, bricks 56-68% of the
+  rest; the generator opens steel around any such gap, and a test checks every level.
 
 ## Units
 
@@ -103,15 +110,15 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 | Walker | yellow **(owner)** | 1 | 0.75 (1/4 of player) **(owner)** | 20 | Walks towards the player on a slightly random, clumsy path **(owner)** |
 | Laser | red **(owner)** | 3 | 0.375 (1/8) **(owner)** | 20 | Lined up with the player and ready: charges up (visible), then fires a laser. The beam is blocked by walls and bricks, passes bombs, damages nothing but the player **(owner)**. Creeps towards the player during cooldown **(owner)** |
 | Hunter | green **(owner)** | 6 | wander 0.75, chase 1.5 (1/2) **(owner)** | 32 | Wanders until it sees the player (shorter sight than other bots) or takes damage **(owner)**, then rushes in |
-| Charger | orange | 16 | 0.9, dash 7 | 28 | Lined up with the player with nothing in between: revs up, then dashes in a straight line until it hits something. Stunned afterwards |
+| Charger | orange | 16 | 0.9, dash 7 | 28 | Lined up with the player with nothing in between, from up to 12 tiles away (owner: from a distance, not just up close): revs up, then dashes in a straight line until it hits something. Stunned afterwards |
 | Phantom | purple | 31 | 0.9 | 24 | Floats through soft bricks. Fades nearly invisible while inside them |
 | Splitter | pink | 51 | 1.1 | 30 | Splits into two Minis when destroyed (Minis: 1.6 tiles/s, 10 HP, never split) |
 
 - Robot AI is idle while the robot is off screen (plus a 1-tile margin) **(owner)**.
 - Robots overlap each other and the player **(owner)**. Bombs block them. Melee attacks have a wind-up animation
-  **(owner)**, kept quick **(owner: faster)**, and reach from a tile's centre into the whole next tile, so a cadet
-  standing on its own bomb can still be hit **(owner)**. Choice: 0.22 s wind-up, starts within 1.1 tiles, lands
-  within 1.3 tiles, never through a wall.
+  **(owner)**, kept quick **(owner: faster)**. A cadet standing on its bomb is out of reach: the bomb is threat
+  enough **(owner)**. Choice: 0.22 s wind-up, starts within 0.72 tiles, lands within 0.9.
+- Robots move a bit faster than the fractions in the table **(owner)**; choice: x1.15.
 - HP and damage scale with the level number **(owner)**.
 - Tuning (choice): robot HP grows 7% of base per level, robot damage 3%. Bosses grow 5% of base per level from 220
   base HP. Upgrades give +4 flame damage and +20 max HP per level. Prices are set so a player who spends as they go
@@ -142,6 +149,8 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 | 13 | 130 | Solar Tyrant | asteroid | Golden Flame |
 | 14 | 140 | Void Reaper | teleport | gold |
 | 15 | 150 | Omega Prime | quantum | gold |
+
+- The floor squares under a boss are outlined, so you can see exactly which squares it is on **(owner)**.
 
 ## Workshop
 
@@ -187,7 +196,8 @@ levels, pricier than basic upgrades **(owner)**.
 - **Conveyor**: a rectangular belt loop around the level, 2-3 tiles in from the edges **(owner)**. It carries the
   player when standing still, speeds them up going with it and slows them going against it. Bombs and gold ride it
   too, like Atomic **(owner)**. Robots are unaffected **(owner)**. The belt gets faster on later levels.
-- **Teleport**: colour-coded pad pairs, player only, step off before a pad works again **(owner)**. Some pockets of
+- **Teleport**: colour-coded pad pairs, player only, step off before a pad works again **(owner)**. Every pad has
+  at least one free tile next to it, so you can always step off **(owner)**. Some pockets of
   the map can only be reached through a pad.
 - **Quantum**: some hard walls flicker slowly in and out of existence, with a warning before they reappear
   **(owner)**. A wall reappearing on the player kills them **(owner)**. Robots are pushed out instead **(owner)**.
@@ -197,12 +207,16 @@ levels, pricier than basic upgrades **(owner)**.
 - **Water**: an oxygen bar that runs out; when it's empty the player dies **(owner)**. It lasts longer on wider
   maps **(owner)**.
 - **Asteroid**: impacts on floor tiles only (never on walls or bricks), announced by a flashing circle **(owner)**.
+  Rarer, but close to the player **(owner)**. Choice: one every 4-6.5 s; half on the player's tile, the rest within
+  2 tiles.
   Heavy damage (45% of max HP, never a one-shot from full) **(owner)** plus knockback. They detonate bombs
   **(owner)** and leave robots unhurt **(owner)**.
 - **Train**: full-width horizontal tracks. Trains come out of tunnels on the far right **(owner)**. A "!" warning and
   the track flashing red 3 s before a train passes **(owner)**. Very fast, but not instant **(owner)**. A hit kills
   the player instantly **(owner)**, destroys bombs **(owner)** and pushes robots aside unhurt **(owner)**.
 - **Toxic**: fixed pools **(owner)** that slow and damage the player **(owner)**. Robots are unaffected **(owner)**.
+  Many big pools spread over the whole level, never in the way: every dry tile can be reached without wading, and
+  there are still two ways across **(owner)**.
 
 ## Menus and onboarding
 
@@ -218,7 +232,12 @@ levels, pricier than basic upgrades **(owner)**.
 ## Audio
 
 - Sound effects and music are CC0 recordings from public libraries, picked by the owner from 20 candidates each
-  at `/dev/preview.html` **(owner)**. Credits go in CREDITS.md.
+  at `/dev/preview.html` **(owner)**.
+- Menu music starts as soon as the browser allows audio (a first click or key press anywhere if it blocks
+  autoplay). Boss levels play level music until the boss comes on screen, then the boss track **(owner)**.
+- Special-level hazard sounds (belts, beams, trains, asteroids, quantum walls...) are positional: silent far
+  away, louder as you approach, at most 70% of their earlier loudness **(owner)**. The train rumble loops while a
+  train is moving **(owner)**. Robot sounds fade with distance too (choice). Credits go in CREDITS.md.
 
 ## Out of scope for the MVP (owner)
 

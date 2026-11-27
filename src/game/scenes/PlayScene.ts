@@ -29,6 +29,16 @@ export interface LevelResult {
   firstClear: boolean;
 }
 
+/** Special-level hazard sounds peak at 70% of their old loudness (owner). */
+const HAZARD_MAX = 0.7;
+
+/** 1 within ~1.5 tiles, fading to silence at `range` tiles. */
+function falloff(d: number, range = 8): number {
+  if (!Number.isFinite(d)) return 0;
+  const k = Math.max(0, Math.min(1, 1 - (d - 1.5) / (range - 1.5)));
+  return k * k;
+}
+
 export class PlayScene extends Phaser.Scene {
   static readonly KEY = 'Play';
   world!: World;
@@ -41,6 +51,9 @@ export class PlayScene extends Phaser.Scene {
   private settled = false;
   private loops: LoopHandle[] = [];
   private beamLoop: LoopHandle | null = null;
+  private beltLoop: LoopHandle | null = null;
+  private trainLoop: LoopHandle | null = null;
+  private beltCells: [number, number][] = [];
   private fuseLoopT = 0;
   hudHeight = 0;
 
@@ -55,6 +68,9 @@ export class PlayScene extends Phaser.Scene {
     this.settled = false;
     this.loops = [];
     this.beamLoop = null;
+    this.beltLoop = null;
+    this.trainLoop = null;
+    this.beltCells = [];
   }
 
   create(): void {
@@ -78,11 +94,18 @@ export class PlayScene extends Phaser.Scene {
 
     // Music and ambience.
     const info = this.world.info;
-    c.music(info.boss ? 'musicBoss' : info.type === 'regular' ? 'musicLevel' : 'musicLevel2');
-    if (info.type === 'conveyor') this.loops.push(c.services.audio.loop('conveyor', 0.6));
-    if (info.type === 'water') this.loops.push(c.services.audio.loop('bubbles', 0.5));
+    // Boss levels play the level music until the boss comes on screen (owner), then the boss track.
+    c.music(info.type === 'regular' ? 'musicLevel' : 'musicLevel2');
+    // Hazard ambience is positional (owner): silent far away, louder as you approach, at most 70% of the old level.
+    const belt = this.world.hazards.belt;
+    if (belt) {
+      for (let i = 0; i < belt.dirs.length; i++) if (belt.dirs[i]! >= 0) this.beltCells.push([i % this.world.W, Math.floor(i / this.world.W)]);
+      this.beltLoop = c.services.audio.loop('conveyor', 0);
+    }
+    if (info.type === 'water') this.loops.push(c.services.audio.loop('bubbles', 0.5 * HAZARD_MAX));
     if (info.type === 'laser') this.beamLoop = c.services.audio.loop('beamHum', 0);
-    if (this.beamLoop) this.loops.push(this.beamLoop);
+    if (info.type === 'train') this.trainLoop = c.services.audio.loop('trainPass', 0);
+    for (const l of [this.beamLoop, this.beltLoop, this.trainLoop]) if (l) this.loops.push(l);
 
     c.inPlay = true;
     c.services.platform.gameplayStart();
@@ -172,9 +195,37 @@ export class PlayScene extends Phaser.Scene {
         const d = b.y0 === b.y1 ? Math.abs(p.y - b.y0) + Math.max(0, Math.min(b.x0, b.x1) - p.x, p.x - Math.max(b.x0, b.x1)) : Math.abs(p.x - b.x0) + Math.max(0, Math.min(b.y0, b.y1) - p.y, p.y - Math.max(b.y0, b.y1));
         near = Math.max(near, 1 - Math.min(1, d / 5));
       }
-      this.beamLoop.setVolume(this.paused ? 0 : near);
+      this.beamLoop.setVolume(this.paused ? 0 : near * HAZARD_MAX);
+    }
+    if (this.beltLoop) {
+      let d = Infinity;
+      for (const [x, y] of this.beltCells) d = Math.min(d, Math.hypot(x - w.player.x, y - w.player.y));
+      this.beltLoop.setVolume(this.paused ? 0 : falloff(d) * 0.6 * HAZARD_MAX);
+    }
+    if (this.trainLoop) {
+      // Rumble on repeat while any train is moving; follows the nearest car (owner: until the train has passed).
+      let d = Infinity;
+      for (const t of w.hazards.trains?.list ?? []) {
+        if (t.warn > 0) continue;
+        const x0 = t.x - 0.5;
+        const x1 = t.x + t.length - 0.5;
+        const dx = Math.max(0, x0 - w.player.x, w.player.x - x1);
+        d = Math.min(d, Math.hypot(dx, t.row - w.player.y));
+      }
+      this.trainLoop.setVolume(this.paused ? 0 : falloff(d, 10) * HAZARD_MAX);
     }
     this.fuseLoopT -= dt;
+  }
+
+  /** A sound from a point in the arena: only heard nearby, louder as the cadet gets closer. */
+  private sfxAt(id: SfxId, vol: number, x: number, y: number, range = 8): void {
+    const k = falloff(Math.hypot(x - this.world.player.x, y - this.world.player.y), range);
+    if (k > 0.02) this.sfx(id, vol * k, x);
+  }
+
+  private robotAt(id: number): { x: number; y: number } | null {
+    const r = this.world.robots.find((q) => q.id === id);
+    return r ? { x: r.x, y: r.y } : null;
   }
 
   private sfx(id: SfxId, vol = 1, x?: number): void {
@@ -215,9 +266,11 @@ export class PlayScene extends Phaser.Scene {
       case 'robotDie':
         this.sfx('robotDeath', 0.9, ev.x);
         break;
-      case 'robotAttack':
-        this.sfx('robotAttack', 0.8);
+      case 'robotAttack': {
+        const r = this.robotAt(ev.id);
+        if (r) this.sfxAt('robotAttack', 0.8, r.x, r.y);
         break;
+      }
       case 'playerHurt':
         this.sfx('playerHurt');
         break;
@@ -231,18 +284,27 @@ export class PlayScene extends Phaser.Scene {
       case 'bump':
         this.sfx('bombBump', 0.7, ev.x);
         break;
-      case 'laserCharge':
-        this.sfx('laserCharge', 0.8);
+      case 'laserCharge': {
+        const r = this.robotAt(ev.id);
+        if (r) this.sfxAt('laserCharge', 0.8, r.x, r.y, 11);
         break;
-      case 'laserFire':
-        this.sfx('laserFire');
+      }
+      case 'laserFire': {
+        const r = this.robotAt(ev.id);
+        if (r) this.sfxAt('laserFire', 1, r.x, r.y, 11);
         break;
-      case 'rev':
-        this.sfx('chargerRev', 0.9);
+      }
+      case 'rev': {
+        const r = this.robotAt(ev.id);
+        if (r) this.sfxAt('chargerRev', 0.9, r.x, r.y, 11);
         break;
-      case 'phase':
-        this.sfx('phantomPhase', 0.5);
+      }
+      case 'phase': {
+        // Phantoms phase constantly: only audible close by.
+        const r = this.robotAt(ev.id);
+        if (r) this.sfxAt('phantomPhase', 0.5, r.x, r.y, 5);
         break;
+      }
       case 'split':
         this.sfx('splitterSplit', 1, ev.x);
         break;
@@ -253,36 +315,45 @@ export class PlayScene extends Phaser.Scene {
         this.sfx('wallPass', ev.on ? 1 : 0.6);
         break;
       case 'teleport':
-        this.sfx('teleport');
+        this.sfx('teleport', HAZARD_MAX);
         break;
       case 'quantum':
-        if (ev.solid) this.sfx('quantum', 0.7);
+        if (ev.solid) {
+          const q = this.world.hazards.quantum;
+          const p = this.world.player;
+          let d = Infinity;
+          if (q) for (let i = 0; i < q.group.length; i++) if (q.group[i] === ev.group) d = Math.min(d, Math.hypot((i % this.world.W) - p.x, Math.floor(i / this.world.W) - p.y));
+          this.sfx('quantum', 0.7 * HAZARD_MAX * falloff(d));
+        }
         break;
       case 'asteroidWarn':
-        this.sfx('asteroidWarn', 0.6, ev.x);
+        this.sfxAt('asteroidWarn', 0.6 * HAZARD_MAX, ev.x, ev.y);
         break;
       case 'impact':
-        if (ev.style === 'asteroid' || ev.style === 'meteor') this.sfx('asteroidImpact', 1, ev.x);
+        if (ev.style === 'asteroid') this.sfxAt('asteroidImpact', HAZARD_MAX, ev.x, ev.y, 10);
+        else if (ev.style === 'meteor') this.sfx('asteroidImpact', 1, ev.x);
         else if (ev.style === 'stomp') this.sfx('bossStomp');
         else if (ev.style === 'beam') this.sfx('laserFire', 0.9);
         else this.sfx('explode', 0.5, ev.x);
         break;
       case 'trainWarn':
-        this.sfx('trainWarn', 0.8);
+        this.sfxAt('trainWarn', 0.8 * HAZARD_MAX, this.world.player.x, ev.row, 10);
         break;
       case 'trainGo':
-        this.sfx('trainPass');
         break;
       case 'toxic':
-        this.sfx('toxic', 0.6);
+        this.sfx('toxic', 0.6 * HAZARD_MAX);
         break;
       case 'slime':
         this.sfx('slime', 0.4);
         break;
       case 'oxygenLow':
-        this.sfx('oxygenAlarm', 0.8);
+        this.sfx('oxygenAlarm', 0.8 * HAZARD_MAX);
         break;
       case 'bossWake':
+        ctx().music('musicBoss');
+        this.sfx('bossRoar');
+        break;
       case 'bossEnrage':
         this.sfx('bossRoar');
         break;

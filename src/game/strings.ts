@@ -8,15 +8,15 @@ export const TYPE_NAMES: Readonly<Record<LevelType, string>> = {
 
 export const TYPE_INTRO: Readonly<Record<LevelType, string>> = {
   regular: 'Blast every robot, then find the portal hidden under a brick.',
-  ice: 'The floor is frozen! You slide and keep your momentum, so brake early before corners.',
-  conveyor: 'Conveyor belts carry you, your bombs and your gold. Walking against the belt slows you down.',
-  teleport: 'Step on a pad to warp to the pad of the same colour. Step off before you can use it again.',
-  quantum: 'Glowing walls flicker in and out of existence. Get out of the way when they flash, or they crush you!',
-  laser: 'Laser beams link the red emitters. Crossing a beam hurts, so cross quickly.',
-  water: 'Underwater! Watch your oxygen bar. Finish the level before it runs out.',
-  asteroid: 'Asteroids are falling! A flashing circle marks where each one will land. Impacts set off bombs.',
-  train: 'Trains race along the tracks. When a track flashes red, get off it. A train hit is fatal!',
-  toxic: 'Toxic pools slow you down and burn. Robots don\'t mind them.',
+  ice: 'Frozen floor! You slide and keep your speed, diagonals too. Let go early to slow down: you cannot stop on a dime.',
+  conveyor: 'Belts carry you, your bombs and your gold along the arrows. With the belt you are faster, against it slower. Stand still and it carries you.',
+  teleport: 'Step on a glowing pad to warp to the pad of the same colour. Step off before you can warp again. Some pads lead into sealed rooms.',
+  quantum: 'Crystal walls flicker in and out of existence. They flash before they come back: get out of the way, or you are crushed!',
+  laser: 'Red emitters link laser beams. Crossing a beam hurts, so cross quickly. Bricks and walls are safe, beams never move.',
+  water: 'Underwater! Your oxygen bar drains for the whole level. Clear the level before it runs out.',
+  asteroid: 'Asteroids fall close to you. A flashing target shows where each lands: step out of it! Impacts hurt badly and set off bombs.',
+  train: 'Trains race along the tracks. When a track flashes red, a train is coming: get off it. A train hit is fatal!',
+  toxic: 'Green pools slow you down and burn while you stand in them. There is always a dry way around. Robots do not mind them.',
 };
 
 export const ROBOT_NAMES: Readonly<Record<RobotKind, string>> = {

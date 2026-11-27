@@ -51,23 +51,26 @@ function reachable(w: World): Set<number> {
 }
 
 describe('level table', () => {
-  it('first 10 levels are regular, boss every 10th, types introduced in order', () => {
-    for (let l = 1; l <= 10; l++) expect(levelType(l)).toBe('regular');
+  it('levels 1-9 are regular, level 10 is ice, boss every 10th, types introduced in order', () => {
+    for (let l = 1; l <= 9; l++) expect(levelType(l)).toBe('regular');
+    expect(levelType(10)).toBe('ice');
     for (let l = 1; l <= LEVEL_COUNT; l++) expect(levelInfo(l).boss !== null).toBe(isBossLevel(l));
     for (const t of SPECIAL_TYPES) {
       const first = Array.from({ length: LEVEL_COUNT }, (_, i) => i + 1).find((l) => levelType(l) === t);
       expect(first).toBe(TYPE_INTRO[t]);
     }
   });
-  it('after level 10: regular, regular, special', () => {
-    for (let l = 11; l <= LEVEL_COUNT; l++) {
-      if (isBossLevel(l)) {
-        if (l >= 20) expect(levelType(l)).not.toBe('regular');
-        continue;
-      }
-      const special = (l - 10) % 3 === 0;
-      expect(levelType(l) !== 'regular').toBe(special);
+  it('after level 10: every other level special, some runs of three, bosses always special', () => {
+    let runs = 0;
+    let streak = 0;
+    for (let l = 10; l <= LEVEL_COUNT; l++) {
+      const special = levelType(l) !== 'regular';
+      if (isBossLevel(l) || l % 2 === 0) expect(special, `level ${l}`).toBe(true);
+      streak = special ? streak + 1 : 0;
+      if (streak === 3) runs++;
+      expect(streak, `level ${l}`).toBeLessThanOrEqual(3);
     }
+    expect(runs).toBeGreaterThanOrEqual(4);
   });
   it('special slots rotate types: no back-to-back repeats, every type returns in 101-150', () => {
     let prev: string | null = null;
@@ -240,4 +243,48 @@ describe('fuzz: every level runs with a random player', () => {
       }
     });
   }
+});
+
+describe('level layout (owner rules)', () => {
+  const blocks = (w: World, i: number, toxic: boolean) => {
+    const t = w.tiles[i];
+    return t === Tile.Hard || t === Tile.Border || t === Tile.Emitter || t === Tile.Quantum || (toxic && w.hazards.toxic?.[i] === 1);
+  };
+  const reach = (w: World, block: (i: number) => boolean, goalX: number): boolean => {
+    const seen = new Uint8Array(w.W * w.H);
+    const s0 = w.startY * w.W + w.startX;
+    seen[s0] = 1;
+    const q = [s0];
+    for (let h = 0; h < q.length; h++) {
+      const c = q[h]!;
+      const x = c % w.W;
+      if (x >= goalX) return true;
+      const y = (c - x) / w.W;
+      for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
+        const n = (y + dy) * w.W + x + dx;
+        if (seen[n] || block(n)) continue;
+        seen[n] = 1;
+        q.push(n);
+      }
+    }
+    return false;
+  };
+  it('every level: two ways across (no single-cell chokepoint), pads can be stepped off, pools block nothing', () => {
+    for (let l = 1; l <= LEVEL_COUNT; l++) {
+      const w = createLevel(l, loadoutOf(defaultProgress()));
+      const goalX = w.info.boss ? w.W - 14 : w.W - 3;
+      const block = (i: number) => blocks(w, i, true);
+      expect(reach(w, block, goalX), `level ${l} reachable`).toBe(true);
+      for (let i = 0; i < w.W * w.H; i++) {
+        const x = i % w.W;
+        const y = Math.floor(i / w.W);
+        if (block(i) || x >= goalX || Math.abs(x - w.startX) + Math.abs(y - w.startY) <= 1) continue;
+        expect(reach(w, (k) => k === i || block(k), goalX), `level ${l}: (${x},${y}) is the only way across`).toBe(true);
+      }
+      for (const pd of w.hazards.pads) {
+        const free = [[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) => w.tiles[(pd.y + dy!) * w.W + pd.x + dx!] === Tile.Floor);
+        expect(free, `level ${l} pad ${pd.id}`).toBe(true);
+      }
+    }
+  }, 120_000);
 });

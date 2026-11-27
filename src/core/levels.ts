@@ -3,7 +3,7 @@ import { hashSeed } from './rng';
 import { type BossKind, LEVEL_COUNT, type LevelInfo, type LevelType, type RobotKind, SPECIAL_TYPES, type SpecialId } from './types';
 
 export const BOSSES: readonly { kind: BossKind; name: string; type: LevelType; reward: SpecialId | null }[] = [
-  { kind: 'gearhead', name: 'Gearhead', type: 'regular', reward: 'kick' },
+  { kind: 'gearhead', name: 'Gearhead', type: 'ice', reward: 'kick' },
   { kind: 'hauler', name: 'Hauler', type: 'conveyor', reward: 'magnet' },
   { kind: 'weaver', name: 'Warp Weaver', type: 'teleport', reward: 'remote' },
   { kind: 'flicker', name: 'Flicker', type: 'quantum', reward: 'shield' },
@@ -20,9 +20,9 @@ export const BOSSES: readonly { kind: BossKind; name: string; type: LevelType; r
   { kind: 'omega', name: 'Omega Prime', type: 'quantum', reward: null },
 ];
 
-/** Level at which each special type first appears (spec: ice in the first special slot, then one per boss). */
+/** Level at which each special type first appears: one per boss level, starting with ice at level 10 (owner). */
 export const TYPE_INTRO: Readonly<Record<LevelType, number>> = {
-  regular: 1, ice: 13, conveyor: 20, teleport: 30, quantum: 40, laser: 50, water: 60, asteroid: 70, train: 80, toxic: 90,
+  regular: 1, ice: 10, conveyor: 20, teleport: 30, quantum: 40, laser: 50, water: 60, asteroid: 70, train: 80, toxic: 90,
 };
 
 /** Level at which each robot first appears. */
@@ -39,10 +39,21 @@ export function isBossLevel(level: number): boolean {
   return level % 10 === 0;
 }
 
-/** True when this non-boss level is a special-type slot (after level 10: regular, regular, special). */
+let extraCache: boolean[] | null = null;
+
+/**
+ * True when this non-boss level is a special-type slot. After level 10 every other level is special (owner: one in
+ * two), and now and then the odd level between two specials is special too, making a run of three (owner). Choice:
+ * about one decade in four gets such a run, never two runs back to back.
+ */
 export function isSpecialSlot(level: number): boolean {
   if (level <= 10 || isBossLevel(level)) return false;
-  return (level - 10) % 3 === 0;
+  if (level % 2 === 0) return true;
+  if (!extraCache) {
+    extraCache = [];
+    for (let l = 11; l <= LEVEL_COUNT; l += 2) extraCache[l] = !extraCache[l - 2] && hashSeed(l, 4242) % 100 < 13;
+  }
+  return !!extraCache[level];
 }
 
 function typesAvailable(level: number): LevelType[] {
@@ -132,8 +143,9 @@ export function levelInfo(level: number): LevelInfo {
   const baseWidth = levelWidth(lv);
   // Boss levels: a shorter maze plus a 13-column arena on the right.
   const width = boss ? Math.max(46, Math.round(baseWidth * 0.7) + 13) : baseWidth;
-  const robotsBase = Math.round(4 + (baseWidth - 17) * 0.45);
-  const robots = boss ? Math.max(2, Math.round(robotsBase * 0.4)) : robotsBase;
+  // Busier mazes (owner: levels felt empty); boss levels keep most of them on the way to the arena (owner).
+  const robotsBase = Math.round(6 + (baseWidth - 17) * 0.62);
+  const robots = boss ? Math.max(5, Math.round(robotsBase * 0.85)) : robotsBase;
   return {
     level: lv,
     width,
@@ -149,8 +161,9 @@ export function levelInfo(level: number): LevelInfo {
     // (walkers stay one hit, sturdier robots two or three). Bosses use their own gentler curve (boss.ts).
     hpScale: 1 + (lv - 1) * 0.07,
     dmgScale: 1 + (lv - 1) * 0.03,
-    brickDensity: Math.min(0.62, 0.48 + lv * 0.001),
-    wallDensity: 0.17 + Math.min(0.05, lv * 0.0004),
+    // Owner: more bricks, fewer steel walls.
+    brickDensity: Math.min(0.68, 0.56 + lv * 0.001),
+    wallDensity: 0.11 + Math.min(0.03, lv * 0.0003),
     seed: hashSeed(lv, 0xb0b),
     reward: boss?.reward ?? null,
   };
