@@ -65,7 +65,8 @@ building, tunable at any time; change this file when a choice changes.
 - The flame is a cross. Each arm stops at a hard wall, and destroys and stops at the first soft brick. Bombs in the
   path chain-detonate after 0.1 s **(owner)**. Flames pass through robots **(owner)**, gold and pickups.
 - A brick swallows the flame that breaks it: no fire and no damage on its cell, for anyone **(owner)**. While it
-  collapses it keeps absorbing the flames of any number of other bombs **(owner)**.
+  collapses it keeps absorbing the flames of any number of other bombs **(owner)**. It visibly crumbles and blocks
+  the way for about 0.3 s before anyone can walk through **(owner)**.
 - Flames hit each unit once per explosion, with no invulnerability frames for anyone **(owner)**. Your own flames
   hurt you as much as they hurt robots **(owner)**, minus Flame Shield.
 - Knockback **(owner)**: only the flames push the player, never standing near a blast **(owner)**. The closer the
@@ -131,7 +132,9 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
   after losing you. Damaging a robot in any way makes it chase you for good **(owner)**.
 - AI personalities, given at random **(owner)**: chaser (shortest path, no hesitation), flanker (comes at you
   from behind), ambusher (heads for where you are going), drifter (clumsy, a bit random), cautious (keeps out of
-  bomb blast lines and waits at a safe distance). The green hunter is always cautious **(owner: smarter, no pacing
+  bomb blast lines and waits at a safe distance), dodger **(owner: clever, dodges bombs, but still killable)**:
+  chases hard and escapes a blast line when a bomb is about to go off; choice: it only notices bombs that will go off
+  within the time it needs to walk ~1.3 tiles, only at a cell centre, 70% of the time. The green hunter is always cautious **(owner: smarter, no pacing
   back and forth when you stand on a bomb)**. Choice: chasers are twice as common as each of the others.
 - HP and damage scale with the level number **(owner)**.
 - Tuning (choice): robot HP grows 7% of base per level, robot damage 3%. Bosses grow 5% of base per level from 220
@@ -259,6 +262,10 @@ levels, pricier than basic upgrades **(owner)**.
 - Special-level hazard sounds (belts, beams, trains, asteroids, quantum walls...) are positional: silent far
   away, louder as you approach, at most 70% of their earlier loudness **(owner)**. The train rumble loops while a
   train is moving **(owner)**. Robot sounds fade with distance too (choice). Credits go in CREDITS.md.
+- Robot melee: a swing sound every time an attack starts and a hit sound only when it lands **(owner)**. The
+  charger's rev is cut the instant the dash starts, then a dash sound **(owner)**. A splitter plays its split sound
+  once per robot spawned, in quick succession **(owner)**. Each boss fight plays one of three boss tracks at random
+  **(owner)**. The conveyor belt is very quiet and positional **(owner)**.
 
 ## Out of scope for the MVP (owner)
 
