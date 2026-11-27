@@ -58,6 +58,7 @@ export class WorldView {
   private boss: BossRig | null = null;
   /** Outline of the floor cells under the boss (owner: show exactly which squares it stands on). */
   private bossFloor: Phaser.GameObjects.Graphics | null = null;
+  private pickupIcons = new Map<number, Img>();
   private bossMarks: Phaser.GameObjects.Graphics | null = null;
   private bossGone = false;
   private sparks: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -571,21 +572,31 @@ export class WorldView {
       let img = this.pickups.get(pk.id);
       if (!img) {
         img = this.scene.add.image(0, 0, pk.kind === 'special' || pk.kind === 'upgrade' ? 'orb' : pk.kind === 'goldBig' ? 'coin_big' : 'coin');
-        // The hidden upgrade: a gold orb (the special drop stays white).
-        if (pk.kind === 'upgrade') img.setTint(0xffd23a);
+        // Specials and upgrades show what they are (owner): the icon over a soft glow.
+        if (pk.kind === 'upgrade') img.setTint(0xffd23a).setAlpha(0.55);
+        if (pk.kind === 'special') img.setAlpha(0.55);
         this.pickups.set(pk.id, img);
       }
       const pop = Math.min(1, pk.age / 0.25);
       const hop = pk.age < 0.4 ? -Math.sin((pk.age / 0.4) * Math.PI) * 30 : 0;
       const big = pk.kind === 'special' || pk.kind === 'upgrade';
       const bob = Math.sin(time * 4 + pk.id) * (big ? 8 : 3);
-      img.setPosition(wx(pk.x), wy(pk.y) + hop + bob - (big ? 20 : 0)).setDepth(row(pk.y) - 25).setScale(pop * (big ? (pk.kind === 'upgrade' ? 0.8 : 1) + Math.sin(time * 5) * 0.06 : 0.85));
+      img.setPosition(wx(pk.x), wy(pk.y) + hop + bob - (big ? 20 : 0)).setDepth(row(pk.y) - 25).setScale(pop * (big ? 1.15 + Math.sin(time * 5) * 0.06 : 0.85));
       if (big) img.rotation = Math.sin(time * 2) * 0.15;
+      const iconKey = pk.kind === 'special' && this.w.info.reward ? `icon_sp_${this.w.info.reward}` : pk.kind === 'upgrade' && pk.upgrade ? `icon_${pk.upgrade}` : null;
+      let icon = this.pickupIcons.get(pk.id);
+      if (iconKey && !icon) {
+        icon = this.scene.add.image(0, 0, iconKey);
+        this.pickupIcons.set(pk.id, icon);
+      }
+      if (icon) icon.setPosition(img.x, img.y).setDepth(img.depth + 0.1).setScale(pop * (1.7 + Math.sin(time * 5) * 0.07));
     }
     for (const [id, img] of this.pickups) {
       if (seen.has(id)) continue;
       img.destroy();
       this.pickups.delete(id);
+      this.pickupIcons.get(id)?.destroy();
+      this.pickupIcons.delete(id);
     }
     void (null as unknown as Pickup);
   }

@@ -9,7 +9,9 @@ mixed together (both credited); `beamHum-1.wav` keeps only the hum's harmonics (
 loop; `teleport-1.wav` is the author's dry upload of the picked sound (no reverb); the music files are re-cut to
 seamless loops (fade-in / fade-out removed), loudness-matched (`musicBoss3.mp3` also peak-limited) and re-encoded as gapless 160 kbps MP3;
 `musicBoss2.mp3` and `musicBoss3.mp3` come from the musicBoss candidate set; `footstep-3.wav` is from an earlier candidate
-set ("old#6"); `conveyor-1.wav` is 3.5 dB quieter than the other clips.
+set ("old#6"); `conveyor-1.wav` is 3.5 dB quieter than the other clips; `playerDeath-1.wav` is three recordings mixed
+to play at once (all credited); `bombPlace-3.wav` is turned down to sit a little under the other two; `explode-2.wav` is cut
+to the length of `explode-1.wav`.
 
 This file is rewritten by `node scripts/use-sound.mjs <id> <n>` (pick candidates at /dev/preview.html in the dev server).
 Only the table below is kept between runs.
@@ -18,9 +20,12 @@ Only the table below is kept between runs.
 
 | Id | File | Source | Author | Licence |
 |---|---|---|---|---|
-| `bombPlace` | `sfx/bombPlace-1.wav` | [comp_cover_02.wav](https://freesound.org/people/Noisehag/sounds/110548/) | Noisehag | CC0 |
+| `bombPlace` | `sfx/bombPlace-1.wav` | [Loud Thud](https://freesound.org/people/SnowblindSoundDepot/sounds/464896/) | SnowblindSoundDepot | CC0 |
+| `bombPlace` | `sfx/bombPlace-2.wav` | [thud.wav](https://freesound.org/people/OtisJames/sounds/215162/) | OtisJames | CC0 |
+| `bombPlace` | `sfx/bombPlace-3.wav` | [Setting Down a Keg](https://freesound.org/people/zembacraftworks/sounds/427394/) | zembacraftworks | CC0 |
 | `fuse` | `sfx/fuse-1.wav` | [Cigarette Sizzle](https://freesound.org/people/RealSquink/sounds/787406/) | RealSquink | CC0 |
 | `explode` | `sfx/explode-1.wav` | [Retro Small Bomb Explosion](https://freesound.org/people/modusmogulus/sounds/792520/) | modusmogulus | CC0 |
+| `explode` | `sfx/explode-2.wav` | [Pipe Bomb](https://freesound.org/people/modusmogulus/sounds/737321/) | modusmogulus | CC0 |
 | `explodeBig` | `sfx/explodeBig-1.wav` | [Explosion](https://freesound.org/people/tgerginov/sounds/665092/) | tgerginov | CC0 |
 | `brickBreak` | `sfx/brickBreak-1.wav` | [Rock destroy](https://freesound.org/people/Bertsz/sounds/524312/) | Bertsz (cut as in Brick Rush) | CC0 |
 | `gold` | `sfx/gold-1.wav` | [Real Coin Drop](https://freesound.org/people/Rocotilos/sounds/343462/) | Rocotilos | CC0 |
@@ -29,17 +34,27 @@ Only the table below is kept between runs.
 | `levelWin` | `sfx/levelWin-1.wav` | [Win Jingle](https://freesound.org/people/Qvantor/sounds/878610/) | Qvantor | CC0 |
 | `levelLose` | `sfx/levelLose-1.wav` | [Arcade Game Over](https://freesound.org/people/Poligonstudio/sounds/412168/) | Poligonstudio | CC0 |
 | `playerHurt` | `sfx/playerHurt-1.wav` | [Retro, Hit.wav](https://freesound.org/people/LilMati/sounds/523769/) | LilMati | CC0 |
-| `playerDeath` | `sfx/playerDeath-1.wav` | [Power Down](https://freesound.org/people/noirenex/sounds/159399/) | noirenex | CC0 |
-| `robotHurt` | `sfx/robotHurt-1.wav` | [High Clank.aif](https://freesound.org/people/R_mac/sounds/241156/) | R_mac | CC0 |
+| `playerHurt` | `sfx/playerHurt-2.wav` | [Tennis smash](https://freesound.org/people/gprosser/sounds/412863/) | gprosser | CC0 |
+| `playerHurt` | `sfx/playerHurt-3.wav` | [Retro Hit Sound](https://freesound.org/people/BrickDeveloper171/sounds/610280/) | BrickDeveloper171 | CC0 |
+| `playerDeath` | `sfx/playerDeath-1.wav` | [snd_metal_smash.wav](https://freesound.org/people/gristi/sounds/562198/) | gristi | CC0 |
+| `playerDeath` | `sfx/playerDeath-1.wav` | [metallic crash.wav](https://freesound.org/people/BehanSean/sounds/422438/) | BehanSean | CC0 |
+| `playerDeath` | `sfx/playerDeath-1.wav` | [Metal Hit](https://freesound.org/people/NachtmahrTV/sounds/556708/) | NachtmahrTV | CC0 |
+| `robotHurt` | `sfx/robotHurt-1.wav` | [flame burst ignite bbq barbecue.flac](https://freesound.org/people/kyles/sounds/637533/) | kyles | CC0 |
+| `robotHurt` | `sfx/robotHurt-2.wav` | [Flame Burst](https://freesound.org/people/magnuswaker/sounds/592572/) | magnuswaker | CC0 |
+| `robotHurt` | `sfx/robotHurt-3.wav` | [Combust.wav](https://freesound.org/people/GrimGrum/sounds/412558/) | GrimGrum | CC0 |
 | `robotDeath` | `sfx/robotDeath-1.wav` | [Metal_Crash.wav](https://freesound.org/people/Feedbackdesignz/sounds/245714/) | Feedbackdesignz | CC0 |
 | `robotDeath` | `sfx/robotDeath-2.wav` | [Car Crash (with Glass)](https://freesound.org/people/magnuswaker/sounds/592388/) | magnuswaker | CC0 |
 | `robotDeath` | `sfx/robotDeath-3.wav` | [Droid falls over (messy).mp3](https://freesound.org/people/J.R.Mythical/sounds/589621/) | J.R.Mythical | CC0 |
 | `robotAttack` | `sfx/robotAttack-1.wav` | [Clank Car Crash Collision](https://freesound.org/people/qubodup/sounds/151624/) | qubodup | CC0 |
+| `robotSwing` | `sfx/robotSwing-1.wav` | [Servo 8](https://freesound.org/people/JoontheFloof/sounds/740246/) | JoontheFloof | CC0 |
+| `robotSwing` | `sfx/robotSwing-2.wav` | [MOTRSrvo_Robotic Servo Short Arm Movement](https://freesound.org/people/harrisonlace/sounds/875419/) | harrisonlace | CC0 |
+| `robotSwing` | `sfx/robotSwing-3.wav` | [Robotic Swish.wav](https://freesound.org/people/michael_grinnell/sounds/512477/) | michael_grinnell | CC0 |
 | `laserCharge` | `sfx/laserCharge-1.wav` | [Laser Charge Up (Stronger)](https://freesound.org/people/magnuswaker/sounds/592573/) | magnuswaker | CC0 |
 | `laserCharge` | `sfx/laserCharge-2.wav` | [Laser Charge Up](https://freesound.org/people/magnuswaker/sounds/588242/) | magnuswaker | CC0 |
 | `laserFire` | `sfx/laserFire-1.wav` | [laser shot](https://freesound.org/people/JoMungus/sounds/538721/) | JoMungus | CC0 |
 | `laserFire` | `sfx/laserFire-2.wav` | [Laser short 2.wav](https://freesound.org/people/Defunct3/sounds/77088/) | Defunct3 | CC0 |
 | `chargerRev` | `sfx/chargerRev-1.wav` | [Machine Charge.wav](https://freesound.org/people/Glitchedtones/sounds/375925/) | Glitchedtones | CC0 |
+| `chargerDash` | `sfx/chargerDash-1.wav` | [Missile Blast 3](https://freesound.org/people/magnuswaker/sounds/540068/) | magnuswaker | CC0 |
 | `phantomPhase` | `sfx/phantomPhase-1.wav` | [zoom up 1 (quicker delay).wav](https://freesound.org/people/MichellePamelaLyons/sounds/135517/) | MichellePamelaLyons | CC0 |
 | `splitterSplit` | `sfx/splitterSplit-1.wav` | [Stainless steel clatter.wav](https://freesound.org/people/EntoClash/sounds/569286/) | EntoClash | CC0 |
 | `kick` | `sfx/kick-1.wav` | [Kick - Heavy Electro.wav](https://freesound.org/people/TechGeekMusic/sounds/353397/) | TechGeekMusic | CC0 |

@@ -97,7 +97,9 @@ mixed together (both credited); \`beamHum-1.wav\` keeps only the hum's harmonics
 loop; \`teleport-1.wav\` is the author's dry upload of the picked sound (no reverb); the music files are re-cut to
 seamless loops (fade-in / fade-out removed), loudness-matched (\`musicBoss3.mp3\` also peak-limited) and re-encoded as gapless 160 kbps MP3;
 \`musicBoss2.mp3\` and \`musicBoss3.mp3\` come from the musicBoss candidate set; \`footstep-3.wav\` is from an earlier candidate
-set ("old#6"); \`conveyor-1.wav\` is 3.5 dB quieter than the other clips.
+set ("old#6"); \`conveyor-1.wav\` is 3.5 dB quieter than the other clips; \`playerDeath-1.wav\` is three recordings mixed
+to play at once (all credited); \`bombPlace-3.wav\` is turned down to sit a little under the other two; \`explode-2.wav\` is cut
+to the length of \`explode-1.wav\`.
 
 This file is rewritten by \`node scripts/use-sound.mjs <id> <n>\` (pick candidates at /dev/preview.html in the dev server).
 Only the table below is kept between runs.

@@ -129,23 +129,41 @@ export function updatePlayer(w: World, input: Input, dt: number): void {
   }
 }
 
-function tryKick(w: World, d: Dir): void {
-  if (w.load.specials.util !== 'kick') return;
+/** A bomb in the next cell ahead that a kick would move, or one already sliding away (kick equipped, in line). */
+function kickAhead(w: World, d: Dir): boolean {
+  if (w.load.specials.util !== 'kick') return false;
+  const p = w.player;
+  const horiz = d === 1 || d === 3;
+  const lead = Math.round((horiz ? p.x : p.y) + (horiz ? DX[d]! : DY[d]!) * (PLAYER_R - 1e-3));
+  const nx = horiz ? lead + DX[d]! : Math.round(p.x);
+  const ny = horiz ? Math.round(p.y) : lead + DY[d]!;
+  const b = bombAt(w, nx, ny);
+  if (!b || p.passBombs.has(b.id)) return false;
+  if (horiz ? Math.abs(p.y - b.y) > 0.5 : Math.abs(p.x - b.x) > 0.5) return false;
+  // Following a bomb you just kicked: don't slip round it either.
+  return b.kicked || kickable(w, b, d);
+}
+
+function tryKick(w: World, d: Dir): boolean {
+  if (w.load.specials.util !== 'kick') return false;
   const p = w.player;
   const horiz = d === 1 || d === 3;
   // The bomb in the cell the cadet is pressing into (just past its leading edge), roughly on the same lane.
   const lx = Math.round(p.x + DX[d]! * (PLAYER_R + 0.06));
   const ly = Math.round(p.y + DY[d]! * (PLAYER_R + 0.06));
   const b = bombAt(w, lx, ly);
-  if (!b || b.slideDir !== null || p.passBombs.has(b.id)) return;
-  if (horiz ? Math.abs(p.y - b.y) > 0.3 : Math.abs(p.x - b.x) > 0.3) return;
+  // Bombs riding a conveyor can be kicked too (owner); one already kicked is on its way.
+  if (!b || b.kicked || p.passBombs.has(b.id)) return false;
+  // Pressing into the bomb from anywhere along its side counts (owner: kick, don't glide round its corner).
+  if (horiz ? Math.abs(p.y - b.y) > 0.5 : Math.abs(p.x - b.x) > 0.5) return false;
   // A bomb with a wall, brick, bomb or robot right behind it can't move: no kick at all (owner).
-  if (!kickable(w, b, d)) return;
+  if (!kickable(w, b, d)) return false;
   b.slideDir = d;
   b.slideSpeed = SPECIAL_NUMBERS.kickSpeed(w.load.cat.util);
   b.kicked = true;
   p.kickT = 0.3;
   w.events.push({ e: 'kick', x: b.x, y: b.y });
+  return true;
 }
 
 function movement(w: World, input: Input, dt: number): void {
@@ -168,6 +186,12 @@ function movement(w: World, input: Input, dt: number): void {
     }
     const x0 = p.x;
     const y0 = p.y;
+    // Pressed straight against a kickable bomb: kick it rather than glide round its corner (owner).
+    if (dirIn !== null && (ix === 0 || iy === 0) && tryKick(w, dirIn)) {
+      p.moving = false;
+      p.vel = 0;
+      return;
+    }
     if (ix !== 0 || iy !== 0) {
       // Free 8-way movement; diagonals are normalised. Belts speed you up along them, slow you against them.
       const len = Math.hypot(ix, iy);
@@ -189,8 +213,12 @@ function movement(w: World, input: Input, dt: number): void {
           if (a < d * 0.35) moveAxis(p, 'y', Math.sign(iy) * left, ASSIST, blocked, Math.sign(ix));
           else if (b < d * 0.35) moveAxis(p, 'x', Math.sign(ix) * left, ASSIST, blocked, Math.sign(iy));
         }
-      } else if (ix !== 0) moveAxis(p, 'x', ix * d, ASSIST, blocked);
-      else moveAxis(p, 'y', iy * d, ASSIST, blocked);
+      } else {
+        // Heading for a kickable bomb: no corner glide round it, so the kick happens on contact (owner).
+        const a = dirIn !== null && kickAhead(w, dirIn) ? 0 : ASSIST;
+        if (ix !== 0) moveAxis(p, 'x', ix * d, a, blocked);
+        else moveAxis(p, 'y', iy * d, a, blocked);
+      }
       const mx = p.x - x0;
       const my = p.y - y0;
       p.moving = Math.abs(mx) + Math.abs(my) > 1e-4;

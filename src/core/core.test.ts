@@ -430,6 +430,24 @@ describe('kick and leaving your bomb', () => {
     expect(kicks).toBe(0);
     expect(w.bombs[0]!.slideDir).toBe(null);
   });
+  it('pressing into a bomb from off-centre kicks it instead of gliding round its corner', () => {
+    const w = setup();
+    w.player.y = 5.4;
+    w.bombs.push({ id: 9, x: 4, y: 5, fuse: 3, maxFuse: 3, kind: 'normal', golden: false, range: 2, damage: 1, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+    for (let i = 0; i < 12; i++) step(w, press(-1));
+    expect(w.bombs[0]!.slideDir).toBe(3);
+    expect(w.player.y).toBeCloseTo(5.4);
+  });
+  it('a bomb riding a belt can be kicked; a kicked bomb sliding into flames goes off', () => {
+    const w = setup();
+    w.bombs.push({ id: 9, x: 4, y: 5, fuse: 3, maxFuse: 3, kind: 'normal', golden: false, range: 2, damage: 1, owner: 'player', slideDir: 2, slideSpeed: 1, kicked: false, chained: false, age: 0 });
+    for (let i = 0; i < 4 && w.bombs[0]!.slideDir !== 3; i++) step(w, press(-1));
+    expect(w.bombs[0]!.kicked).toBe(true);
+    const b = w.bombs[0]!;
+    w.explosions.push({ id: 99, x: 2, y: Math.round(b.y), damage: 1, owner: 'player', golden: false, t: 5, life: 5, cells: [{ x: 2, y: Math.round(b.y), part: 'c', end: false, dir: -1, dist: 0 }], hit: new Set(), playerHit: true });
+    for (let i = 0; i < 30 && w.bombs.length; i++) step(w, NO_INPUT);
+    expect(w.bombs.length).toBe(0);
+  });
   it('a kicked bomb stops at a robot instead of exploding', () => {
     const w = setup();
     const r = makeRobot(w, 'walker', 9, 5, false);

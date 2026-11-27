@@ -9,7 +9,8 @@ import type { Bomb, BombKind, Explosion, FlameCell, World } from './world';
 export const FUSE = 2.2;
 /** Delay before a bomb hit by flames goes off (owner: 0.1 s). */
 export const CHAIN_DELAY = 0.1;
-export const FLAME_LIFE = 0.55;
+/** How long a blast's flames burn (owner: 0.1 s shorter than the first 0.55). */
+export const FLAME_LIFE = 0.45;
 
 export function playerBombCount(w: World): number {
   let n = 0;
@@ -208,6 +209,11 @@ function slideBomb(w: World, b: Bomb, dt: number): void {
     if (Math.abs(targetX - b.x) < 1e-6) b.x = targetX;
     if (Math.abs(targetY - b.y) < 1e-6) b.y = targetY;
     dist -= step;
+    // Sliding into live flames sets it off like any bomb caught in a blast (owner).
+    if (!b.chained && flameAt(w, Math.round(b.x), Math.round(b.y))) {
+      if (b.fuse > CHAIN_DELAY) b.fuse = CHAIN_DELAY;
+      b.chained = true;
+    }
     // A robot stepping into its path mid-cell stops it too (it settles on the cell it was leaving).
     if (b.kicked && robotNear(w, b.x + DX[sd]! * 0.5, b.y + DY[sd]! * 0.5, 0.5)) {
       b.slideDir = null;

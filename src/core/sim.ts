@@ -55,7 +55,7 @@ export function step(w: World, input: Input = NO_INPUT, dt = STEP): void {
       if (pk.kind === 'special') continue;
       // A revealed upgrade still lying there is taken too.
       if (pk.kind === 'upgrade') {
-        w.events.push({ e: 'upgrade', x: pk.x, y: pk.y });
+        w.events.push({ e: 'upgrade', x: pk.x, y: pk.y, ...(pk.upgrade ? { upgrade: pk.upgrade } : {}) });
         continue;
       }
       w.roundGold += pk.amount;

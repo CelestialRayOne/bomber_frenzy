@@ -61,6 +61,7 @@ building, tunable at any time; change this file when a choice changes.
 
 ## Bombs and flames
 
+- Flames burn for 0.45 s **(owner: 0.1 s shorter than before)**.
 - Fuse 2.2 s. Start with 1 bomb, max 10 **(owner)**. Flame range starts at 3 (centre + 2) **(owner)** and is a basic
   upgrade **(owner)**, max 8.
 - The flame is a cross. Each arm stops at a hard wall, and destroys and stops at the first soft brick. Bombs in the
@@ -171,6 +172,7 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 
 - Gearhead, the first boss, has no ranged attacks: only its stomp and its robot summons **(owner)**.
 
+- The boss warning is a slim strip near the top for about 1.7 s **(owner: it covered too much)**.
 - The floor squares under a boss are outlined, so you can see exactly which squares it is on **(owner)**.
 
 ## Gear Shop
@@ -180,6 +182,8 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
   bought, saved immediately. Flame range, speed and bomb capacity are rarer **(owner)**; choice: weights damage 4,
   HP 4, range 0.5, speed 0.7, bombs 0.7, maxed upgrades skipped, everything maxed = a gold pile. Found once per
   level, ever; on a replay that brick holds gold. Entering the portal also collects a revealed upgrade.
+- Pickups show what they are (owner: no vague orbs): the hidden upgrade shows its upgrade's icon (decided when
+  the brick breaks), a boss's special drop shows that special's icon.
 
 Basic upgrades (gold): flame damage, max HP, flame range, speed (capped, pricier), bombs (capped at 10, pricier)
 **(owner)**.
@@ -211,7 +215,10 @@ levels, pricier than basic upgrades **(owner)**.
     **(owner)**. Upgrades raise the damage **(owner)**.
 - **Utility** **(owner)**
   - Kick: walk into a bomb to kick it. A kicked bomb stops when it reaches a robot (owner: nerf; it used to
-    explode). A bomb with a wall, brick, bomb or robot right behind it can't be kicked: no kick, no sound **(owner)**. Upgrades make
+    explode). A bomb with a wall, brick, bomb or robot right behind it can't be kicked: no kick, no sound **(owner)**.
+    Pressing into a kickable bomb from anywhere along its side kicks it; there is no corner glide round it
+    **(owner)**. Bombs riding a conveyor can be kicked, and a kicked bomb ignores the belts while it slides
+    **(owner)**. A bomb sliding into live flames goes off like any bomb caught in a blast **(owner)**. Upgrades make
     kicks faster **(owner)**. Kicking has its own animation **(owner)**.
   - Flame shield: less damage from your own flames, 25% plus 10% per level **(owner)**.
   - Gold armor: more gold found, 25% plus 15% per level **(owner)**.

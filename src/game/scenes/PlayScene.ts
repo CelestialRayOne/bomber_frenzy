@@ -1,8 +1,8 @@
 // The level: runs the simulation at a fixed step, draws it, plays sounds, and settles results.
 import Phaser from 'phaser';
-import { completionGold, deathPenalty, grantSpecial, loadoutOf, pickHiddenUpgrade } from '../../core/progress';
+import { BASIC, completionGold, deathPenalty, grantSpecial, loadoutOf, pickHiddenUpgrade } from '../../core/progress';
 import { createLevel, enemiesCleared, step } from '../../core/sim';
-import { LEVEL_COUNT, STEP } from '../../core/types';
+import { type BasicUpgrade, LEVEL_COUNT, STEP } from '../../core/types';
 import type { GameEvent, World } from '../../core/world';
 import type { LoopHandle, SfxId } from '../../platform';
 import { registerTheme } from '../art/textures';
@@ -248,6 +248,12 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private onEvent(ev: GameEvent): void {
+    // The hidden upgrade's type is settled the moment it is revealed, so its icon shows on the floor (owner).
+    if (ev.e === 'reveal' && ev.what === 'upgrade') {
+      const pk = this.world.pickups.find((q) => q.kind === 'upgrade' && q.x === ev.x && q.y === ev.y);
+      const id = pickHiddenUpgrade(ctx().progress, Math.random());
+      if (pk && id) pk.upgrade = id;
+    }
     this.view.handle(ev);
     const hud = this.scene.get(HudScene.KEY) as HudScene | null;
     hud?.onEvent(ev);
@@ -335,7 +341,7 @@ export class PlayScene extends Phaser.Scene {
         break;
       }
       case 'upgrade':
-        this.grantUpgrade();
+        this.grantUpgrade(ev.upgrade ?? null);
         break;
       case 'split':
         // One split sound per robot spawned (owner): twice in quick succession.
@@ -470,12 +476,12 @@ export class PlayScene extends Phaser.Scene {
    * The level's hidden upgrade (owner): +1 level of a basic upgrade, permanent as if bought in the Gear Shop, saved
    * at once and applied to this run straight away. Everything maxed: a pile of gold instead.
    */
-  private grantUpgrade(): void {
+  private grantUpgrade(chosen: BasicUpgrade | null): void {
     const c = ctx();
     const p = c.progress;
     const w = this.world;
     if (!p.found.includes(this.level)) p.found.push(this.level);
-    const id = pickHiddenUpgrade(p, Math.random());
+    const id = chosen && p.basic[chosen] < BASIC[chosen].max ? chosen : pickHiddenUpgrade(p, Math.random());
     const hud = this.scene.get(HudScene.KEY) as HudScene | null;
     if (id) {
       p.basic[id]++;

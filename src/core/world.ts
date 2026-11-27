@@ -1,6 +1,6 @@
 // World state. Everything the simulation knows lives here; the renderer reads it and never writes.
 import type { Rng } from './rng';
-import type { BossKind, Dir, LevelInfo, Loadout, RobotKind, Tile } from './types';
+import type { BossKind, Dir, LevelInfo, Loadout, RobotKind, Tile, BasicUpgrade } from './types';
 
 export type BombKind = 'normal' | 'remote' | 'cluster' | 'child' | 'boss';
 
@@ -118,6 +118,8 @@ export interface Pickup {
   id: number;
   /** upgrade: the level's hidden permanent upgrade (owner). */
   kind: 'gold' | 'special' | 'goldBig' | 'upgrade';
+  /** The hidden upgrade's type, chosen by the game layer when it is revealed (drawn as its icon). */
+  upgrade?: BasicUpgrade;
   x: number;
   y: number;
   amount: number;
@@ -306,7 +308,7 @@ export type GameEvent =
   | { e: 'brick'; x: number; y: number }
   | { e: 'reveal'; what: 'gold' | 'portal' | 'upgrade'; x: number; y: number }
   /** The cadet picked up the level's hidden upgrade (the game layer applies it to the save). */
-  | { e: 'upgrade'; x: number; y: number }
+  | { e: 'upgrade'; x: number; y: number; upgrade?: BasicUpgrade }
   | { e: 'gold'; amount: number; x: number; y: number }
   | { e: 'portalOpen'; x: number; y: number }
   | { e: 'robotHurt'; id: number; x: number; y: number; dmg: number }

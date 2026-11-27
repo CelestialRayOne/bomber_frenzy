@@ -299,7 +299,7 @@ export function updatePickups(w: World, dt: number): void {
         continue;
       }
       if (pk.kind === 'upgrade') {
-        w.events.push({ e: 'upgrade', x: pk.x, y: pk.y });
+        w.events.push({ e: 'upgrade', x: pk.x, y: pk.y, ...(pk.upgrade ? { upgrade: pk.upgrade } : {}) });
         continue;
       }
       w.roundGold += pk.amount;

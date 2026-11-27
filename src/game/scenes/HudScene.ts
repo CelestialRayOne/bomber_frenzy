@@ -272,23 +272,26 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
   }
 
   private bossBanner(name: string): void {
-    const { width, height } = this.scale;
+    const { width } = this.scale;
     const kind = this.play.world.boss?.kind;
     const cont = this.add.container(0, 0);
+    // Owner: smaller and shorter. A slim strip near the top, out of the way of the arena.
+    const top = this.play.hudHeight + 8;
+    const sh = 70;
     const stripe = this.add.graphics();
-    stripe.fillStyle(0x200008, 0.85);
-    stripe.fillRect(0, height * 0.3, width, 130);
-    stripe.lineStyle(3, UI.red, 1);
-    stripe.lineBetween(0, height * 0.3, width, height * 0.3);
-    stripe.lineBetween(0, height * 0.3 + 130, width, height * 0.3 + 130);
+    stripe.fillStyle(0x200008, 0.8);
+    stripe.fillRect(0, top, width, sh);
+    stripe.lineStyle(2, UI.red, 1);
+    stripe.lineBetween(0, top, width, top);
+    stripe.lineBetween(0, top + sh, width, top + sh);
     cont.add(stripe);
-    cont.add(text(this, width / 2, height * 0.3 + 30, '⚠ WARNING ⚠', 22, CSS.red, { title: true }).setOrigin(0.5));
-    cont.add(text(this, width / 2, height * 0.3 + 70, name.toUpperCase(), 44, CSS.ink, { title: true }).setOrigin(0.5));
-    if (kind) cont.add(text(this, width / 2, height * 0.3 + 108, `"${BOSS_TAUNTS[kind]}"`, 18, CSS.dim).setOrigin(0.5));
+    cont.add(text(this, width / 2, top + 14, '⚠ WARNING ⚠', 14, CSS.red, { title: true }).setOrigin(0.5));
+    cont.add(text(this, width / 2, top + 36, name.toUpperCase(), 26, CSS.ink, { title: true }).setOrigin(0.5));
+    if (kind) cont.add(text(this, width / 2, top + 58, `"${BOSS_TAUNTS[kind]}"`, 13, CSS.dim).setOrigin(0.5));
     cont.setAlpha(0);
     const nameT = cont.list[2] as Phaser.GameObjects.Text;
-    this.tweens.add({ targets: nameT, scale: 1.06, duration: 480, yoyo: true, repeat: 3, ease: 'Sine.easeInOut' });
-    this.tweens.add({ targets: cont, alpha: 1, duration: 250, yoyo: true, hold: 2600, onComplete: () => cont.destroy() });
+    this.tweens.add({ targets: nameT, scale: 1.06, duration: 420, yoyo: true, repeat: 1, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: cont, alpha: 1, duration: 200, yoyo: true, hold: 1300, onComplete: () => cont.destroy() });
     this.bossShownAt = this.time.now;
   }
 
