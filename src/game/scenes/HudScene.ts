@@ -97,6 +97,7 @@ export class HudScene extends Phaser.Scene {
     const info = this.play.world.info;
     const cards: (() => void)[] = [];
     const seen = c.progress.seen;
+    if (c.debug && new URLSearchParams(location.search).get('nointro') === '1') return;
     if (info.introducesType && !seen.includes(`type:${info.type}`)) cards.push(() => this.typeCard(info.type));
     if (info.newRobot && !seen.includes(`robot:${info.newRobot}`)) cards.push(() => this.robotCard(info.newRobot!));
     if (info.level === 1 && !seen.includes('howto')) cards.unshift(() => this.howToCard());
@@ -327,7 +328,6 @@ export class HudScene extends Phaser.Scene {
         cont.add(icon);
         cont.add(text(this, px + 130, y + 16, `UNLOCKED: ${s.name.toUpperCase()}`, 20, CSS.gold, { title: true }));
         cont.add(text(this, px + 130, y + 46, `${CATEGORY_NAMES[SPECIAL_CATEGORY[s.id]]}. ${s.describe(ctx().progress.cat[SPECIAL_CATEGORY[s.id]])}`, 15, CSS.dim, { style: { wordWrap: { width: pw - 180 } } }));
-        y += 120;
       }
     } else {
       cont.add(text(this, width / 2, y, r.cause ? `Destroyed by ${r.cause}` : 'Destroyed', 22, CSS.ink).setOrigin(0.5));
@@ -335,7 +335,6 @@ export class HudScene extends Phaser.Scene {
       cont.add(text(this, width / 2, y, `Gold lost: ${formatGold(r.gold)} collected + ${formatGold(r.penalty)} (5% of savings)`, 18, CSS.red).setOrigin(0.5));
       y += 34;
       cont.add(text(this, width / 2, y, 'Upgrades in the Workshop can help.', 18, CSS.dim).setOrigin(0.5));
-      y += 30;
     }
     cont.add(text(this, width / 2, py + ph - 108, `Gold: ${formatGold(ctx().progress.gold)}`, 20, CSS.gold).setOrigin(0.5));
     const by = py + ph - 50;
@@ -477,7 +476,7 @@ export class HudScene extends Phaser.Scene {
 
   override update(): void {
     const w = this.play.world;
-    const { width, height } = this.scale;
+    const { width } = this.scale;
     const h = this.play.hudHeight;
     const g = this.g;
     g.clear();

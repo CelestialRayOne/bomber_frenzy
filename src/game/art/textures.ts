@@ -111,11 +111,16 @@ export function registerTheme(scene: Phaser.Scene, type: LevelType): void {
   add(scene, `sky_${type}`, 512, 512, (ctx, w, h) => {
     const r = rng(type.length * 977);
     const g = ctx.createLinearGradient(0, 0, 0, h);
+    // The tile repeats, so the gradient mirrors (top and bottom match) and glows wrap across edges.
     g.addColorStop(0, rgba(th.sky0));
-    g.addColorStop(1, rgba(th.sky1));
+    g.addColorStop(0.5, rgba(th.sky1));
+    g.addColorStop(1, rgba(th.sky0));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    for (let k = 0; k < 5; k++) glow(ctx, r() * w, r() * h, 80 + r() * 120, th.nebula, 0.12 + r() * 0.1);
+    for (let k = 0; k < 5; k++) {
+      const x = r() * w, y = r() * h, rad = 80 + r() * 120, a = 0.12 + r() * 0.1;
+      for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) glow(ctx, x + ox, y + oy, rad, th.nebula, a);
+    }
     for (let k = 0; k < 140; k++) {
       ctx.fillStyle = `rgba(255,255,255,${0.2 + r() * 0.8})`;
       const s = r() < 0.08 ? 2.5 : 1.3;

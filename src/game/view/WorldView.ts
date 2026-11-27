@@ -4,7 +4,6 @@ import { DX, DY, Tile } from '../../core/types';
 import type { Bomb, Explosion, GameEvent, Pickup, Projectile, Robot, Telegraph, World } from '../../core/world';
 import { BELT_FRAMES, CRATE_VARIANTS, FLAME_FRAMES, FLOOR_VARIANTS, WALL_VARIANTS } from '../art/textures';
 import { PAD_COLORS } from '../art/themes';
-import { CRATE_RISE } from '../art/tiles';
 import { toInt } from '../art/paint';
 import { CSS, FONT_UI, T, WALL_RISE } from '../config';
 import { BossRig, CadetRig, RobotRig } from './rigs';
@@ -160,6 +159,7 @@ export class WorldView {
     }
 
     this.cadet = new CadetRig(scene);
+    this.cadet.base = 1.18;
     if (w.boss) this.boss = new BossRig(scene, w.boss);
 
     this.sparks = scene.add.particles(0, 0, 'dot', {
@@ -531,6 +531,7 @@ export class WorldView {
       let rig = this.robots.get(r.id);
       if (!rig) {
         rig = new RobotRig(this.scene, r.kind);
+        rig.base = 1.12;
         this.robots.set(r.id, rig);
         if (r.minion) {
           rig.root.setScale(0.2);

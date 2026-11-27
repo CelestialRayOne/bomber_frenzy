@@ -165,6 +165,29 @@ export function generate(info: LevelInfo, load: Loadout): World {
         group[i] = (Math.floor(x / 5) + y) % nGroups;
       }
     }
+    // A quantum cell walled in on all sides would be an unreachable pocket when it flickers off: keep it hard.
+    const seen = new Uint8Array(N);
+    const q = [idx(START_X, START_Y)];
+    seen[q[0] as number] = 1;
+    while (q.length) {
+      const c = q.pop() as number;
+      const x = c % W;
+      const y = (c - x) / W;
+      for (let d = 0; d < 4; d++) {
+        const nx = x + [0, 1, 0, -1][d]!;
+        const ny = y + [-1, 0, 1, 0][d]!;
+        const n = idx(nx, ny);
+        if (!interior(nx, ny) || seen[n] || !isOpen(tiles[n] as number)) continue;
+        seen[n] = 1;
+        q.push(n);
+      }
+    }
+    for (let i = 0; i < N; i++) {
+      if (tiles[i] === Tile.Quantum && !seen[i]) {
+        tiles[i] = Tile.Hard;
+        group[i] = -1;
+      }
+    }
     const period = 8 - 3 * info.intensity;
     const groups = Array.from({ length: nGroups }, (_, g) => ({ period, phase: (g / nGroups) * period, solid: true, warning: false }));
     hz.quantum = { group, groups };

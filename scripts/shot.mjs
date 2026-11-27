@@ -1,4 +1,3 @@
-/* global window */
 // Dev helper: screenshots of the running dev server (port 5190).
 // Usage: node scripts/shot.mjs [path-query] [outName] [waitMs]
 //   e.g. node scripts/shot.mjs "?debug=1&level=13" lvl13 2500

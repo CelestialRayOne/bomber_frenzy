@@ -48,7 +48,7 @@ export const THEMES: Readonly<Record<LevelType, Theme>> = {
   ice: T({
     id: 'ice', pattern: 'ice',
     floorA: '#9fe3ff', floorB: '#b7ecff', seam: '#5fb2dd', glow: '#ffffff',
-    wallTop: '#e6f7ff', wallFront: '#6aa6d8', wallAccent: '#7df9ff', border: '#3f78b4',
+    wallTop: '#6f9fd8', wallFront: '#2c4f8a', wallAccent: '#7df9ff', border: '#3f78b4',
     crate: ['#ff5f9e', '#c264ff', '#ff7ab8'], crateTrim: '#3a2a6b',
     sky0: '#061528', sky1: '#12365c', nebula: '#4fb8ff',
   }),
@@ -84,14 +84,14 @@ export const THEMES: Readonly<Record<LevelType, Theme>> = {
     id: 'water', pattern: 'sand',
     floorA: '#1b6f8f', floorB: '#1f7a9c', seam: '#0d3e57', glow: '#7fffe0',
     wallTop: '#ff8f6e', wallFront: '#a33c4f', wallAccent: '#ffe27a', border: '#0e3a52',
-    crate: ['#ffd84a', '#ff9d3a', '#b6ff5a'], crateTrim: '#143a4a',
+    crate: ['#ffe14a', '#b6ff5a', '#f4f7ff'], crateTrim: '#143a4a',
     sky0: '#02172a', sky1: '#05395a', nebula: '#22c8c8',
   }),
   asteroid: T({
     id: 'asteroid', pattern: 'lunar',
     floorA: '#4b4760', floorB: '#544f6b', seam: '#23202f', glow: '#ffb46b',
     wallTop: '#b3a7c9', wallFront: '#5a4f75', wallAccent: '#ff8a3a', border: '#2a2438',
-    crate: ['#4ae0ff', '#5cff9e', '#a46bff'], crateTrim: '#1c1830',
+    crate: ['#4ae0ff', '#5cff9e', '#ff9a3c'], crateTrim: '#1c1830',
     sky0: '#030308', sky1: '#18102a', nebula: '#ff7a3a',
   }),
   train: T({

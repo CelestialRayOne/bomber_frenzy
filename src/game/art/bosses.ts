@@ -94,7 +94,7 @@ const P: Record<BossKind, { body: Painter; extra?: { key: string; w: number; h: 
     },
   },
   hauler: {
-    body: (ctx, w, h) => {
+    body: (ctx, w) => {
       const c = hex('#1fd1c1');
       const cx = w / 2;
       // Crate on the back.
@@ -207,7 +207,7 @@ const P: Record<BossKind, { body: Painter; extra?: { key: string; w: number; h: 
     },
   },
   prism: {
-    body: (ctx, w, h) => {
+    body: (ctx, w) => {
       const cx = w / 2;
       ctx.beginPath();
       ctx.moveTo(cx, 20);
@@ -336,7 +336,7 @@ const P: Record<BossKind, { body: Painter; extra?: { key: string; w: number; h: 
     },
   },
   locomotor: {
-    body: (ctx, w, h) => {
+    body: (ctx, w) => {
       const cx = w / 2;
       // Smokestack.
       rr(ctx, cx - 18, 10, 36, 50, 6);
@@ -377,7 +377,7 @@ const P: Record<BossKind, { body: Painter; extra?: { key: string; w: number; h: 
     },
   },
   sludge: {
-    body: (ctx, w, h) => {
+    body: (ctx, w) => {
       const cx = w / 2;
       // Barrel tank.
       rr(ctx, cx - 92, 70, 184, 150, 30);
@@ -449,7 +449,7 @@ const P: Record<BossKind, { body: Painter; extra?: { key: string; w: number; h: 
     },
   },
   hydra: {
-    body: (ctx, w, h) => {
+    body: (ctx, w) => {
       const cx = w / 2;
       // Base.
       chamfer(ctx, cx - 100, 150, 200, 80, 20);
@@ -531,7 +531,7 @@ const P: Record<BossKind, { body: Painter; extra?: { key: string; w: number; h: 
     },
   },
   reaper: {
-    body: (ctx, w, h) => {
+    body: (ctx, w) => {
       const cx = w / 2;
       // Scythe.
       ctx.strokeStyle = INK;
@@ -574,7 +574,7 @@ const P: Record<BossKind, { body: Painter; extra?: { key: string; w: number; h: 
     },
   },
   omega: {
-    body: (ctx, w, h) => {
+    body: (ctx, w) => {
       const cx = w / 2;
       // Shoulder cannons.
       for (const s of [-1, 1]) {

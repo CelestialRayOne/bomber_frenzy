@@ -52,6 +52,7 @@ export class CadetRig {
   private readonly p: Record<string, Img> = {};
   private facing: 'front' | 'back' | 'side' | null = null;
   private readonly prefix: string;
+  base = 1;
 
   constructor(scene: Phaser.Scene, prefix = 'cadet') {
     this.prefix = prefix;
@@ -92,7 +93,7 @@ export class CadetRig {
     }
     if (pose.won) f = pose.wonT < 0.3 ? f : 'front';
     this.arrange(f);
-    this.root.scaleX = f === 'side' && pose.dir === 3 ? -1 : 1;
+    this.root.scaleX = (f === 'side' && pose.dir === 3 ? -1 : 1) * this.base;
     const walk = pose.moving ? pose.anim * Math.PI * 2 * 1.7 : 0;
     const sw = Math.sin(walk);
     const bob = pose.moving ? -Math.abs(Math.cos(walk)) * 4 : Math.sin(pose.time * 2.2) * 1.2;
@@ -154,13 +155,13 @@ export class CadetRig {
       this.root.y += 0;
       const deflate = Phaser.Math.Clamp((t - 1.4) / 0.6, 0, 1);
       for (const img of all) if (img !== p.shadow) img.y += hop - fall * 10;
-      this.root.scaleY = 1 - deflate * 0.45;
+      this.root.scaleY = (1 - deflate * 0.45) * this.base;
       this.root.alpha = 1 - Phaser.Math.Clamp((t - 1.8) / 0.4, 0, 1) * 0.6;
       flashFill(all, t < 0.12 ? 0xffffff : t < 1.4 && Math.floor(t * 14) % 2 === 0 ? 0xff5a6a : null);
       p.shadow!.setVisible(true);
       return;
     }
-    this.root.scaleY = 1;
+    this.root.scaleY = this.base;
     this.root.alpha = pose.ghost ? 0.55 + Math.sin(pose.time * 18) * 0.12 : 1;
     if (pose.flash > 0.12) flashFill(all, 0xffffff);
     else if (pose.flash > 0) flashFill(all, 0xff6070);
@@ -198,6 +199,7 @@ export class RobotRig {
   private facing: 'front' | 'back' | 'side' | null = null;
   dying = false;
   deathT = 0;
+  base = 1;
   debris: Debris[] = [];
   private readonly scene: Phaser.Scene;
 
@@ -294,7 +296,8 @@ export class RobotRig {
     const p = this.p;
     const f = facingOf(r.dir);
     this.arrange(f);
-    this.root.scaleX = f === 'side' && r.dir === 3 ? -1 : 1;
+    this.root.scaleX = (f === 'side' && r.dir === 3 ? -1 : 1) * this.base;
+    this.root.scaleY = this.base;
     const a = r.anim;
     const walking = r.state === 'walk' && r.awake && (Math.abs(r.x - r.tx) + Math.abs(r.y - r.ty) > 1e-3);
     const ph = a * Math.PI * 2 * (r.kind === 'mini' ? 3 : r.kind === 'hunter' && r.alert > 0 ? 3.2 : 1.8);
@@ -309,7 +312,7 @@ export class RobotRig {
       img.rotation = 0;
       img.setScale(1);
     }
-    let bodyY = 0;
+    let bodyY: number;
     switch (this.kind) {
       case 'walker': {
         const b = this.body(f)!;

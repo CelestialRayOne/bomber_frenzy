@@ -101,7 +101,7 @@ export function levelInfo(level: number): LevelInfo {
   const type = levelType(lv);
   const baseWidth = levelWidth(lv);
   // Boss levels: a shorter maze plus a 13-column arena on the right.
-  const width = boss ? Math.max(29, Math.round(baseWidth * 0.55) + 13) : baseWidth;
+  const width = boss ? Math.max(46, Math.round(baseWidth * 0.7) + 13) : baseWidth;
   const robotsBase = Math.round(4 + (baseWidth - 17) * 0.45);
   const robots = boss ? Math.max(2, Math.round(robotsBase * 0.4)) : robotsBase;
   return {

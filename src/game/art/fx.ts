@@ -319,7 +319,6 @@ export function paintProjectile(ctx: C2D, style: 'bolt' | 'orb' | 'shard' | 'goo
 }
 
 export function paintSlime(ctx: C2D): void {
-  const w = T;
   const r = rng(9);
   ctx.fillStyle = 'rgba(255,225,60,0.75)';
   for (let k = 0; k < 4; k++) {

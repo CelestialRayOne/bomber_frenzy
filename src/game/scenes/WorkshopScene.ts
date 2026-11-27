@@ -43,28 +43,40 @@ export class WorkshopScene extends Phaser.Scene {
   private draw(): void {
     const c = ctx();
     const p = c.progress;
-    const { width, height } = this.scale;
+    const { width } = this.scale;
+    const compact = this.compact();
     menuBackdrop(this);
-    text(this, width / 2, 38, 'WORKSHOP', 40, CSS.gold, { title: true }).setOrigin(0.5);
-    button(this, 70, 38, 110, 46, 'BACK', () => this.scene.start('Map'), { icon: 'icon_back', iconScale: 0.5 });
+    const titleY = compact ? 30 : 38;
+    text(this, width / 2, titleY, 'WORKSHOP', compact ? 32 : 40, CSS.gold, { title: true }).setOrigin(0.5);
+    button(this, 70, titleY, 110, compact ? 42 : 46, 'BACK', () => this.scene.start('Map'), { icon: 'icon_back', iconScale: 0.5 });
     const lv = Math.min(LEVEL_COUNT, this.next);
-    button(this, width - 110, 38, 190, 50, `PLAY LEVEL ${lv}`, () => this.scene.start('Play', { level: lv }), { accent: UI.lime });
-    this.add.image(width / 2 - 70, 84, 'icon_gold').setScale(0.6);
-    text(this, width / 2 - 46, 84, formatGold(p.gold), 26, CSS.gold).setOrigin(0, 0.5);
+    button(this, width - 110, titleY, 190, compact ? 44 : 50, `PLAY LEVEL ${lv}`, () => this.scene.start('Play', { level: lv }), { accent: UI.lime });
+    // Short screens: gold sits under the title beside the tabs instead of on its own row.
+    const goldX = compact ? width / 2 - 260 : width / 2 - 70;
+    const goldY = compact ? 76 : 84;
+    this.add.image(goldX, goldY, 'icon_gold').setScale(compact ? 0.5 : 0.6);
+    text(this, goldX + 24, goldY, formatGold(p.gold), compact ? 22 : 26, CSS.gold).setOrigin(0, 0.5);
 
-    const tb = 220;
-    const t1 = button(this, width / 2 - tb / 2 - 6, 130, tb, 44, 'UPGRADES', () => {
+    const tb = compact ? 180 : 220;
+    const tabY = compact ? 76 : 130;
+    const tabH = compact ? 38 : 44;
+    const tabX = compact ? width / 2 + 40 : width / 2;
+    button(this, tabX - tb / 2 - 6, tabY, tb, tabH, 'UPGRADES', () => {
       this.tab = 'basic';
       this.redraw();
     }, { accent: this.tab === 'basic' ? UI.gold : UI.mute });
-    const t2 = button(this, width / 2 + tb / 2 + 6, 130, tb, 44, 'SPECIALS', () => {
+    button(this, tabX + tb / 2 + 6, tabY, tb, tabH, 'SPECIALS', () => {
       this.tab = 'special';
       this.redraw();
     }, { accent: this.tab === 'special' ? UI.magenta : UI.mute });
-    void t1;
-    void t2;
-    if (this.tab === 'basic') this.drawBasic(170);
-    else this.drawSpecials(170);
+    const top = compact ? 104 : 170;
+    if (this.tab === 'basic') this.drawBasic(top);
+    else this.drawSpecials(top);
+  }
+
+  /** Phone landscape and other short screens get a tighter layout. */
+  private compact(): boolean {
+    return this.scale.height < 560;
   }
 
   private drawBasic(top: number): void {
@@ -74,7 +86,10 @@ export class WorkshopScene extends Phaser.Scene {
     const load = loadoutOf(p);
     const n = BASIC_UPGRADES.length;
     const cw = Math.min(210, (width - 60) / n - 12);
-    const chh = Math.min(330, height - top - 30);
+    const compact = this.compact();
+    const chh = Math.min(330, height - top - (compact ? 12 : 30));
+    // Vertical positions inside a card: icon, name, level, value, pips.
+    const Y = compact ? [36, 74, 96, 124, 146] : [56, 112, 142, 178, 206];
     const total = n * cw + (n - 1) * 14;
     const x0 = (width - total) / 2;
     const value: Record<BasicUpgrade, (lvl: number) => string> = {
@@ -91,12 +106,12 @@ export class WorkshopScene extends Phaser.Scene {
       drawPanel(g, x, top, cw, chh, UI.edge, 16);
       const lvl = p.basic[id];
       const max = BASIC[id].max;
-      this.add.image(x + cw / 2, top + 56, BASIC_ICON[id]).setScale(1.3);
-      text(this, x + cw / 2, top + 112, BASIC_NAMES[id].toUpperCase(), 18, CSS.ink, { title: true }).setOrigin(0.5);
-      text(this, x + cw / 2, top + 142, `Level ${lvl} / ${max}`, 16, CSS.dim).setOrigin(0.5);
+      this.add.image(x + cw / 2, top + Y[0]!, BASIC_ICON[id]).setScale(compact ? 0.9 : 1.3);
+      text(this, x + cw / 2, top + Y[1]!, BASIC_NAMES[id].toUpperCase(), compact ? 16 : 18, CSS.ink, { title: true }).setOrigin(0.5);
+      text(this, x + cw / 2, top + Y[2]!, `Level ${lvl} / ${max}`, compact ? 14 : 16, CSS.dim).setOrigin(0.5);
       const cur = value[id](lvl);
       const nxt = lvl < max ? value[id](lvl + 1) : null;
-      text(this, x + cw / 2, top + 178, nxt ? `${cur}  →  ${nxt}` : `${cur}  (MAX)`, 24, nxt ? CSS.lime : CSS.gold).setOrigin(0.5);
+      text(this, x + cw / 2, top + Y[3]!, nxt ? `${cur}  →  ${nxt}` : `${cur}  (MAX)`, compact ? 20 : 24, nxt ? CSS.lime : CSS.gold).setOrigin(0.5);
       // Pips.
       const pg = this.add.graphics();
       const pips = Math.min(max, 10);
@@ -104,11 +119,11 @@ export class WorkshopScene extends Phaser.Scene {
       const pw = (cw - 40) / pips;
       for (let k = 0; k < pips; k++) {
         pg.fillStyle(k < filled ? UI.gold : 0x22305a, 1);
-        pg.fillRoundedRect(x + 20 + k * pw + 1, top + 206, pw - 3, 8, 3);
+        pg.fillRoundedRect(x + 20 + k * pw + 1, top + Y[4]!, pw - 3, 8, 3);
       }
       const cost = basicCost(id, lvl);
       const can = cost !== null && p.gold >= cost;
-      const b = button(this, x + cw / 2, top + chh - 44, cw - 30, 52, cost === null ? 'MAXED' : `${formatGold(cost)}`, () => {
+      const b = button(this, x + cw / 2, top + chh - (compact ? 32 : 44), cw - 30, compact ? 44 : 52,cost === null ? 'MAXED' : `${formatGold(cost)}`, () => {
         if (buyBasic(p, id)) {
           c.sfx('uiBuy');
           c.commit();
@@ -126,7 +141,8 @@ export class WorkshopScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const n = CATEGORIES.length;
     const cw = Math.min(260, (width - 50) / n - 12);
-    const chh = height - top - 20;
+    const compact = this.compact();
+    const chh = height - top - (compact ? 12 : 20);
     const total = n * cw + (n - 1) * 12;
     const x0 = (width - total) / 2;
     const unlockLevel = (s: SpecialId) => (BOSSES.findIndex((b) => b.reward === s) + 1) * 10;
@@ -139,6 +155,58 @@ export class WorkshopScene extends Phaser.Scene {
       const cl = p.cat[cat];
       text(this, x + 56, top + 42, `Category level ${cl} / ${CATEGORY_MAX}`, 13, CSS.dim);
       const items = SPECIAL_IDS.filter((s) => SPECIAL_CATEGORY[s] === cat);
+      const onTap = (s: SpecialId, eq: boolean) => {
+        equip(p, eq ? null : s, cat);
+        c.sfx('uiClick');
+        c.commit();
+        this.redraw();
+      };
+      const cost = categoryCost(cl);
+      const can = cost !== null && p.gold >= cost;
+      const upgrade = () => {
+        if (buyCategory(p, cat)) {
+          c.sfx('uiBuy');
+          c.commit();
+          this.redraw();
+        } else c.sfx('uiError');
+      };
+      const sel = p.equipped[cat];
+      const anyOwned = items.some((s) => p.owned.includes(s));
+
+      if (compact) {
+        // Items as a row of icon tiles; the equipped item's name and effect below.
+        const gap = 8;
+        const ts = Math.min(58, (cw - 20 - gap * (items.length - 1)) / items.length);
+        const rowX = x + (cw - (items.length * ts + (items.length - 1) * gap)) / 2;
+        const ty = top + 62;
+        items.forEach((s, k) => {
+          const tx = rowX + k * (ts + gap);
+          const owned = p.owned.includes(s);
+          const eq = sel === s;
+          const ig = this.add.graphics();
+          ig.fillStyle(eq ? 0x2a1a50 : 0x0f1730, 1);
+          chamferFill(ig, tx, ty, ts, ts, 8);
+          ig.lineStyle(eq ? 3 : 1.5, eq ? UI.magenta : owned ? UI.edge : 0x1c264a, 1);
+          chamferStroke(ig, tx, ty, ts, ts, 8);
+          const icon = this.add.image(tx + ts / 2, ty + ts / 2 - (owned ? 0 : 5), `icon_sp_${s}`).setScale((ts * 0.72) / 64);
+          if (!owned) {
+            icon.setTint(0x333a55);
+            text(this, tx + ts / 2, ty + ts - 9, `LV ${unlockLevel(s)}`, 11, CSS.mute).setOrigin(0.5);
+          } else {
+            this.add.zone(tx + ts / 2, ty + ts / 2, ts, ts).setInteractive({ useHandCursor: true }).on('pointerup', () => onTap(s, eq));
+          }
+        });
+        const ny = ty + ts + 8;
+        const name = sel ? SPECIALS[sel].name : anyOwned ? 'Tap an item to equip it.' : 'Defeat bosses to unlock specials.';
+        text(this, x + 12, ny, name, sel ? 15 : 13, sel ? CSS.magenta : CSS.dim, { style: { wordWrap: { width: cw - 24 } } });
+        if (sel) text(this, x + 12, ny + 20, SPECIALS[sel].describe(cl), 12, CSS.dim, { style: { wordWrap: { width: cw - 24 } } });
+        const b = button(this, x + cw / 2, top + chh - 30, cw - 20, 42, cost === null ? 'MAXED' : `UPGRADE ${formatGold(cost)}`, upgrade,
+          { accent: can ? UI.magenta : UI.mute, sound: false, size: 15 });
+        b.setEnabled(cost !== null);
+        if (cost !== null && !can) b.label.setColor(CSS.red);
+        return;
+      }
+
       const ih = Math.min(56, (chh - 260) / items.length);
       items.forEach((s, k) => {
         const y = top + 70 + k * (ih + 8);
@@ -154,32 +222,18 @@ export class WorkshopScene extends Phaser.Scene {
         text(this, x + ih + 18, y + ih / 2 - 10, SPECIALS[s].name, 16, owned ? CSS.ink : CSS.mute).setOrigin(0, 0.5);
         text(this, x + ih + 18, y + ih / 2 + 10, owned ? (eq ? 'EQUIPPED' : SPECIALS[s].short) : `Boss level ${unlockLevel(s)}`, 12, eq ? CSS.magenta : CSS.dim).setOrigin(0, 0.5);
         if (owned) {
-          const z = this.add.zone(x + cw / 2, y + ih / 2, cw - 20, ih).setInteractive({ useHandCursor: true });
-          z.on('pointerup', () => {
-            equip(p, eq ? null : s, cat);
-            c.sfx('uiClick');
-            c.commit();
-            this.redraw();
-          });
+          this.add.zone(x + cw / 2, y + ih / 2, cw - 20, ih).setInteractive({ useHandCursor: true }).on('pointerup', () => onTap(s, eq));
         }
       });
       // Description of the equipped item at this category level.
-      const sel = p.equipped[cat];
       const dy = top + 70 + items.length * (ih + 8) + 6;
-      const desc = sel ? SPECIALS[sel].describe(cl) : items.some((s) => p.owned.includes(s)) ? 'Tap an item to equip it.' : 'Defeat bosses to unlock specials.';
+      const desc = sel ? SPECIALS[sel].describe(cl) : anyOwned ? 'Tap an item to equip it.' : 'Defeat bosses to unlock specials.';
       text(this, x + 14, dy, desc, 14, CSS.dim, { style: { wordWrap: { width: cw - 28 } } });
       if (sel && cl < CATEGORY_MAX) {
         text(this, x + 14, dy + 74, `Next: ${SPECIALS[sel].describe(cl + 1)}`, 13, CSS.lime, { style: { wordWrap: { width: cw - 28 } } });
       }
-      const cost = categoryCost(cl);
-      const can = cost !== null && p.gold >= cost;
-      const b = button(this, x + cw / 2, top + chh - 40, cw - 24, 50, cost === null ? 'MAXED' : `UPGRADE ${formatGold(cost)}`, () => {
-        if (buyCategory(p, cat)) {
-          c.sfx('uiBuy');
-          c.commit();
-          this.redraw();
-        } else c.sfx('uiError');
-      }, { accent: can ? UI.magenta : UI.mute, sound: false, size: 17 });
+      const b = button(this, x + cw / 2, top + chh - 40, cw - 24, 50, cost === null ? 'MAXED' : `UPGRADE ${formatGold(cost)}`, upgrade,
+        { accent: can ? UI.magenta : UI.mute, sound: false, size: 17 });
       b.setEnabled(cost !== null);
       if (cost !== null && !can) b.label.setColor(CSS.red);
     });
