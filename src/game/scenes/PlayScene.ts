@@ -6,7 +6,7 @@ import { type BasicUpgrade, LEVEL_COUNT, STEP } from '../../core/types';
 import type { GameEvent, World } from '../../core/world';
 import type { LoopHandle, SfxId } from '../../platform';
 import { registerTheme } from '../art/textures';
-import { T } from '../config';
+import { T, TEMP_SPEED } from '../config';
 import { PlayerInput } from '../input';
 import { ctx } from '../services';
 import { BASIC_NAMES } from '../strings';
@@ -88,7 +88,9 @@ export class PlayScene extends Phaser.Scene {
   create(): void {
     const c = ctx();
     const prog = c.progress;
-    this.world = createLevel(this.level, loadoutOf(prog));
+    const load = loadoutOf(prog);
+    if (TEMP_SPEED !== null) load.speed = TEMP_SPEED;
+    this.world = createLevel(this.level, load);
     // The hidden upgrade is found once per level, ever (owner): on a replay its brick holds gold instead.
     if (prog.found.includes(this.level)) for (let i = 0; i < this.world.hidden.length; i++) if (this.world.hidden[i] === 3) this.world.hidden[i] = 1;
     registerTheme(this, this.world.info.type);
@@ -491,6 +493,7 @@ export class PlayScene extends Phaser.Scene {
       this.foundUpgrade = id;
       const before = w.load.maxHp;
       w.load = { ...loadoutOf(p), specials: w.load.specials, cat: w.load.cat };
+      if (TEMP_SPEED !== null) w.load.speed = TEMP_SPEED;
       const gain = w.load.maxHp - before;
       w.player.maxHp += gain;
       w.player.hp += gain;
