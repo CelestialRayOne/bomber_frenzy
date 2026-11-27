@@ -514,6 +514,12 @@ export function updateBoss(w: World, dt: number): void {
         b.y = Math.max(1.5, Math.min(w.H - 2.5, b.y));
         b.action = 'cast';
         b.timer = 0.8;
+        // It stays where the charge ended (owner: no going back): that spot becomes part of its range.
+        b.gx = b.x;
+        b.gy = b.y;
+        b.vx = 0;
+        b.vy = 0;
+        b.minX = Math.min(b.minX, b.x + 6);
         w.events.push({ e: 'bump', x: b.x, y: b.y });
       }
       break;

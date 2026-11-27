@@ -139,8 +139,8 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 - Robots move faster than the fractions in the table **(owner)**; choice: x1.35.
 - Bosses prefer to fly over open floor rather than steel walls (owner: they hovered on walls too often); choice:
   of 6 candidate goals, the one over the fewest walls.
-- A boss dash charges the full length of its outlined lane, whatever is in front of it **(owner)**; it then flies
-  back smoothly.
+- A boss dash charges the full length of its outlined lane, whatever is in front of it **(owner)**, and it stays
+  where the charge ended, with no going back **(owner)**.
 - Bosses that shoot projectiles charge up visibly first **(owner)**; choice: 0.65 s of a swelling, pulsing orb,
   shorter when enraged.
 - Later levels speed robots up: walking, animations and every ability (wind-ups, laser charge, rev, stun,
@@ -205,7 +205,8 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 - 10% of level starts, rolled fresh every time (a replay has the same 10% chance; nothing ties it to the level),
   the portal is cursed **(owner)**. Choice: never on boss levels. Otherwise the portal works as normal.
 - A cursed portal has hidden hit points, 10x a regular robot's (a walker's at that level), and your blasts damage
-  it. It doesn't flash or react **(owner)**, until it is close to breaking: then a warning that something bad is
+  it. Once found, it glows slightly with a violet light, so it can be told apart from an
+  ordinary portal **(owner)**. It doesn't flash or react to hits **(owner)**, until it is close to breaking: then a warning that something bad is
   about to happen (the screen shakes, a growl, "THE PORTAL IS CLOSE TO BEING DESTROYED..." **(owner)**).
 - Destroying it: the portal is gone **(owner)**, and 20 void bots come out of it, one every 0.25 s **(owner)**. They move
   at 70% of the cadet's speed **(owner)** and walk straight at the cadet without ever stopping, no evasion **(owner)**, never

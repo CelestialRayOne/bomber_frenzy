@@ -55,6 +55,8 @@ export class WorldView {
   private portalSwirl: Img;
   /** Faint hint glow on the portal's brick, 15 s after it unlocks while still hidden (owner). */
   private portalHint: Img;
+  /** A cursed portal (easter egg) glows with a faint, eerie red-violet light (owner). */
+  private portalCurse: Img;
   readonly cadet: CadetRig;
   private boss: BossRig | null = null;
   /** Outline of the floor cells under the boss (owner: show exactly which squares it stands on). */
@@ -129,6 +131,24 @@ export class WorldView {
     // Portal (under its brick; shown when revealed).
     this.portalImg = scene.add.image(wx(w.portal.x), wy(w.portal.y), 'portal_locked').setDepth(D_OVER + 0.3).setVisible(false);
     this.portalSwirl = scene.add.image(wx(w.portal.x), wy(w.portal.y), 'swirl').setDepth(D_OVER + 0.4).setVisible(false).setBlendMode(Phaser.BlendModes.ADD);
+    if (!scene.textures.exists('curse_glow')) {
+      // A soft violet light, two tiles across, for a cursed portal.
+      const S = Math.round(T * 2.4);
+      const tex = scene.textures.createCanvas('curse_glow', S, S);
+      if (tex) {
+        const g = tex.getContext();
+        const grad = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+        grad.addColorStop(0, 'rgba(220,150,255,0.95)');
+        grad.addColorStop(0.35, 'rgba(160,70,255,0.6)');
+        grad.addColorStop(0.7, 'rgba(110,30,220,0.22)');
+        grad.addColorStop(1, 'rgba(80,10,180,0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, S, S);
+        tex.refresh();
+      }
+    }
+    this.portalCurse = scene.add.image(wx(w.portal.x), wy(w.portal.y), 'curse_glow').setDepth(D_OVER + 0.25).setVisible(false)
+      .setBlendMode(Phaser.BlendModes.ADD);
     this.portalHint = scene.add.image(wx(w.portal.x), wy(w.portal.y) - 20, 'puff').setDepth(row(w.portal.y) + 0.5).setVisible(false)
       .setBlendMode(Phaser.BlendModes.ADD).setTint(0x7ff6ff);
 
@@ -506,11 +526,19 @@ export class WorldView {
     }
 
     // Portal.
+    const cursed = !!w.curse && !w.curse.broken && w.portal.revealed;
+    this.portalCurse.setVisible(cursed);
+    // Slight, slow breathing (owner: glows slightly with a special light).
+    if (cursed) this.portalCurse.setAlpha(0.55 + Math.sin(time * 2.2) * 0.15).setScale(1 + Math.sin(time * 1.6) * 0.06);
     if (w.portal.revealed) {
       this.portalImg.setVisible(true).setTexture(w.portal.open ? 'portal_open' : 'portal_locked');
       this.portalSwirl.setVisible(w.portal.open).setRotation(-time * 3).setScale(1 + Math.sin(time * 4) * 0.08);
+    } else {
+      // Not found yet, or a cursed portal that has been destroyed.
+      this.portalImg.setVisible(false);
+      this.portalSwirl.setVisible(false);
     }
-    const hint = !w.portal.revealed && w.portal.open && w.portal.openedAt !== undefined && w.time - w.portal.openedAt > 15;
+    const hint = !w.portal.revealed && !w.curse?.broken && w.portal.open && w.portal.openedAt !== undefined && w.time - w.portal.openedAt > 15;
     this.portalHint.setVisible(hint);
     // Owner: more obvious. A strong pulsing glow, and the brick itself flashes cyan.
     const hintBrick = this.crates.get(w.portal.y * w.W + w.portal.x);
