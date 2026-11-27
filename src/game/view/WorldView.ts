@@ -570,14 +570,17 @@ export class WorldView {
       seen.add(pk.id);
       let img = this.pickups.get(pk.id);
       if (!img) {
-        img = this.scene.add.image(0, 0, pk.kind === 'special' ? 'orb' : pk.kind === 'goldBig' ? 'coin_big' : 'coin');
+        img = this.scene.add.image(0, 0, pk.kind === 'special' || pk.kind === 'upgrade' ? 'orb' : pk.kind === 'goldBig' ? 'coin_big' : 'coin');
+        // The hidden upgrade: a gold orb (the special drop stays white).
+        if (pk.kind === 'upgrade') img.setTint(0xffd23a);
         this.pickups.set(pk.id, img);
       }
       const pop = Math.min(1, pk.age / 0.25);
       const hop = pk.age < 0.4 ? -Math.sin((pk.age / 0.4) * Math.PI) * 30 : 0;
-      const bob = Math.sin(time * 4 + pk.id) * (pk.kind === 'special' ? 8 : 3);
-      img.setPosition(wx(pk.x), wy(pk.y) + hop + bob - (pk.kind === 'special' ? 20 : 0)).setDepth(row(pk.y) - 25).setScale(pop * (pk.kind === 'special' ? 1 + Math.sin(time * 5) * 0.06 : 0.85));
-      if (pk.kind === 'special') img.rotation = Math.sin(time * 2) * 0.15;
+      const big = pk.kind === 'special' || pk.kind === 'upgrade';
+      const bob = Math.sin(time * 4 + pk.id) * (big ? 8 : 3);
+      img.setPosition(wx(pk.x), wy(pk.y) + hop + bob - (big ? 20 : 0)).setDepth(row(pk.y) - 25).setScale(pop * (big ? (pk.kind === 'upgrade' ? 0.8 : 1) + Math.sin(time * 5) * 0.06 : 0.85));
+      if (big) img.rotation = Math.sin(time * 2) * 0.15;
     }
     for (const [id, img] of this.pickups) {
       if (seen.has(id)) continue;

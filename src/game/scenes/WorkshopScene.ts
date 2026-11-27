@@ -7,11 +7,9 @@ import {
 import { BASIC_UPGRADES, type BasicUpgrade, CATEGORIES, type Category, LEVEL_COUNT, SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId } from '../../core/types';
 import { CSS, UI } from '../config';
 import { ctx } from '../services';
+import { BASIC_NAMES } from '../strings';
 import { button, chamferFill, chamferStroke, drawPanel, formatGold, menuBackdrop, text } from '../ui';
 
-const BASIC_NAMES: Record<BasicUpgrade, string> = {
-  damage: 'Flame Damage', hp: 'Max HP', range: 'Flame Range', speed: 'Move Speed', bombs: 'Bomb Capacity',
-};
 const BASIC_ICON: Record<BasicUpgrade, string> = { damage: 'icon_damage', hp: 'icon_hp', range: 'icon_range', speed: 'icon_speed', bombs: 'icon_bombs' };
 
 export class WorkshopScene extends Phaser.Scene {
@@ -47,7 +45,7 @@ export class WorkshopScene extends Phaser.Scene {
     const compact = this.compact();
     menuBackdrop(this);
     const titleY = compact ? 30 : 38;
-    text(this, width / 2, titleY, 'WORKSHOP', compact ? 32 : 40, CSS.gold, { title: true }).setOrigin(0.5);
+    text(this, width / 2, titleY, 'GEAR SHOP', compact ? 32 : 40, CSS.gold, { title: true }).setOrigin(0.5);
     button(this, 70, titleY, 110, compact ? 42 : 46, 'BACK', () => this.scene.start('Map'), { icon: 'icon_back', iconScale: 0.5 });
     const lv = Math.min(LEVEL_COUNT, this.next);
     button(this, width - 110, titleY, 190, compact ? 44 : 50, `PLAY LEVEL ${lv}`, () => this.scene.start('Play', { level: lv }), { accent: UI.lime });

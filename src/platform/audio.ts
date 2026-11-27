@@ -70,7 +70,6 @@ export function webAudio(): AudioService {
   let loading = false;
   let currentMusic: { id: MusicId; src: AudioBufferSourceNode; gain: GainNode } | null = null;
   let wantedMusic: MusicId | null = null;
-  const variant = new Map<SfxId, number>();
 
   function applyGains(): void {
     if (!master || !sfxBus || !musicBus || !ctx) return;
@@ -189,9 +188,8 @@ export function webAudio(): AudioService {
       if (now - (lastPlay.get(id) ?? -1) < 0.035) return null;
       if ((active.get(id) ?? 0) >= 5) return null;
       lastPlay.set(id, now);
-      const v = (variant.get(id) ?? Math.floor(Math.random() * 7)) + 1;
-      variant.set(id, v);
-      const buf = list[v % list.length] as AudioBuffer;
+      // Variants are picked at random with equal weight, in no order (owner).
+      const buf = list[Math.floor(Math.random() * list.length)] as AudioBuffer;
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.playbackRate.value = opts.rate ?? 0.95 + Math.random() * 0.1;

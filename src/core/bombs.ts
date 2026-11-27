@@ -1,5 +1,5 @@
 // Bombs: laying, fuses, sliding (kick, belts), explosions, chain reactions, flame damage, lingering fire.
-import { damagePlayer, damageRobot, dropBrickGold, knockPlayer } from './combat';
+import { damagePlayer, damageRobot, dropBrickGold, knockPlayer, spawnPickup } from './combat';
 import { bombAt, isSoft, isWall } from './physics';
 import { SPECIAL_NUMBERS } from './progress';
 import { bossCovers, damageBoss } from './boss';
@@ -123,6 +123,17 @@ export function detonateRemotes(w: World): void {
   if (n) w.events.push({ e: 'remote', count: n });
 }
 
+function robotNear(w: World, x: number, y: number, r = 0.75): boolean {
+  return w.robots.some((q) => q.state !== 'dying' && Math.abs(q.x - x) < r && Math.abs(q.y - y) < r);
+}
+
+/** Whether a kicked bomb could move into this cell at all (no kick, no kick sound, if not: owner). */
+export function kickable(w: World, b: Bomb, d: Dir): boolean {
+  const nx = Math.round(b.x) + DX[d]!;
+  const ny = Math.round(b.y) + DY[d]!;
+  return !cellBlockedForBomb(w, nx, ny, b) && !robotNear(w, nx, ny);
+}
+
 function cellBlockedForBomb(w: World, x: number, y: number, self: Bomb): boolean {
   if (isWall(w, x, y) || isSoft(w, x, y)) return true;
   const other = bombAt(w, x, y);
@@ -171,10 +182,10 @@ function slideBomb(w: World, b: Bomb, dt: number): void {
       const sd = b.slideDir as Dir;
       const nx = cx + DX[sd]!;
       const ny = cy + DY[sd]!;
-      // Kicked bomb meeting a robot explodes (owner).
-      if (b.kicked && w.robots.some((r) => r.state !== 'dying' && Math.abs(r.x - nx) < 0.75 && Math.abs(r.y - ny) < 0.75)) {
-        b.fuse = 0;
+      // Kick nerf (owner): a kicked bomb stops when it reaches a robot instead of exploding.
+      if (b.kicked && robotNear(w, nx, ny)) {
         b.slideDir = null;
+        b.kicked = false;
         break;
       }
       if (cellBlockedForBomb(w, nx, ny, b)) {
@@ -197,10 +208,10 @@ function slideBomb(w: World, b: Bomb, dt: number): void {
     if (Math.abs(targetX - b.x) < 1e-6) b.x = targetX;
     if (Math.abs(targetY - b.y) < 1e-6) b.y = targetY;
     dist -= step;
-    // A kicked bomb running into a robot mid-cell also explodes.
-    if (b.kicked && w.robots.some((r) => r.state !== 'dying' && Math.abs(r.x - b.x) < 0.6 && Math.abs(r.y - b.y) < 0.6)) {
-      b.fuse = 0;
+    // A robot stepping into its path mid-cell stops it too (it settles on the cell it was leaving).
+    if (b.kicked && robotNear(w, b.x + DX[sd]! * 0.5, b.y + DY[sd]! * 0.5, 0.5)) {
       b.slideDir = null;
+      b.kicked = false;
     }
   }
   // Snap the off-axis coordinate.
@@ -314,6 +325,9 @@ export function breakBrick(w: World, x: number, y: number): void {
   } else if (h === 2) {
     w.portal.revealed = true;
     w.events.push({ e: 'reveal', what: 'portal', x, y });
+  } else if (h === 3) {
+    spawnPickup(w, 'upgrade', x, y, 1);
+    w.events.push({ e: 'reveal', what: 'upgrade', x, y });
   }
 }
 

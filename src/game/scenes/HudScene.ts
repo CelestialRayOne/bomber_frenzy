@@ -232,11 +232,26 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     if (ev.e === 'bossWake') this.bossBanner(ev.name);
     if (ev.e === 'portalOpen' && this.play.world.portal.revealed) this.toast('PORTAL OPEN!', CSS.cyan);
     else if (ev.e === 'portalOpen') this.toast('ALL CLEAR! FIND THE PORTAL', CSS.cyan);
+    if (ev.e === 'reveal' && ev.what === 'upgrade') this.toast('HIDDEN UPGRADE FOUND! GRAB IT!', CSS.gold);
     if (ev.e === 'reveal' && ev.what === 'portal') this.toast(this.play.world.portal.open ? 'PORTAL FOUND!' : 'PORTAL FOUND (LOCKED)', CSS.cyan);
     if (ev.e === 'bossEnrage') this.toast(`${this.play.world.boss?.name.toUpperCase() ?? 'BOSS'} IS ENRAGED!`, CSS.red);
     if (ev.e === 'ghostWarn') this.toast('WALL PASSER ENDING', CSS.orange);
     if (ev.e === 'oxygenLow') this.toast('OXYGEN LOW!', CSS.red);
     if (ev.e === 'special') this.toast('POWER-UP DROPPED! GRAB IT!', CSS.gold);
+  }
+
+  /** Big gold banner for the hidden upgrade (permanent, like a Gear Shop purchase). */
+  upgradeToast(label: string, id: string | null): void {
+    const { width, height } = this.scale;
+    const cont = this.add.container(width / 2, height * 0.36).setScale(0.4).setAlpha(0);
+    if (id) cont.add(this.add.image(0, -58, `icon_${id}`).setScale(1.3));
+    const t = text(this, 0, 0, label, Math.min(44, width * 0.05), CSS.gold, { title: true }).setOrigin(0.5);
+    t.setStroke('#0b0f2a', 9);
+    cont.add(t);
+    cont.add(text(this, 0, 40, 'PERMANENT UPGRADE', 18, CSS.ink).setOrigin(0.5));
+    this.tweens.add({ targets: cont, alpha: 1, scale: 1, duration: 300, ease: 'Back.easeOut' });
+    const pulse = this.tweens.add({ targets: cont, scale: 1.06, duration: 480, delay: 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: cont, alpha: 0, y: cont.y - 30, delay: 2800, duration: 400, onComplete: () => { pulse.remove(); cont.destroy(); } });
   }
 
   private toastY = 0;
@@ -300,7 +315,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       ['RESUME', () => this.play.togglePause(false), UI.lime],
       ['RESTART', () => this.play.restart()],
       ['CONTROLS', () => this.openControls()],
-      ['WORKSHOP', () => this.leaveTo('Workshop'), UI.gold],
+      ['GEAR SHOP', () => this.leaveTo('Workshop'), UI.gold],
       ['QUIT TO MAP', () => this.quit()],
     ];
     items.forEach(([label, fn, acc], i) => cont.add(button(this, width / 2, y0 + i * gap, 260, Math.min(52, gap - 8), label, fn, { accent: acc ?? UI.cyan }).root));
@@ -370,7 +385,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       y += 38;
       cont.add(text(this, width / 2, y, `Gold lost: ${formatGold(r.gold)} collected + ${formatGold(r.penalty)} (5% of savings)`, 18, CSS.red).setOrigin(0.5));
       y += 34;
-      cont.add(text(this, width / 2, y, 'Upgrades in the Workshop can help.', 18, CSS.dim).setOrigin(0.5));
+      cont.add(text(this, width / 2, y, 'Upgrades in the Gear Shop can help.', 18, CSS.dim).setOrigin(0.5));
     }
     cont.add(text(this, width / 2, py + ph - (k ? 82 : 108), `Gold: ${formatGold(ctx().progress.gold)}`, k ? 18 : 20, CSS.gold).setOrigin(0.5));
     const by = py + ph - (k ? 38 : 50);
@@ -379,7 +394,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     const primary = r.won
       ? (r.level < LEVEL_COUNT ? button(this, width / 2 + bw + 10, by, bw, bh, 'NEXT', () => this.play.restart(r.level + 1), { accent: UI.lime }) : null)
       : button(this, width / 2 + bw + 10, by, bw, bh, 'RETRY', () => this.play.restart(), { accent: UI.lime });
-    const shop = button(this, width / 2, by, bw, bh, 'WORKSHOP', () => this.goWorkshop(r), { accent: UI.gold });
+    const shop = button(this, width / 2, by, bw, bh, 'GEAR SHOP', () => this.goWorkshop(r), { accent: UI.gold });
     const map = button(this, width / 2 - bw - 10, by, bw, bh, 'MAP', () => this.quit());
     for (const b of [primary, shop, map]) if (b) cont.add(b.root);
     this.overlay = cont;

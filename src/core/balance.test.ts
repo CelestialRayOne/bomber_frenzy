@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { levelInfo } from './levels';
 import {
-  BASIC, basicCost, bossGold, brickGold, CATEGORY_COST, completionGold, defaultProgress, loadoutOf, robotGold,
+  BASIC, basicCost, bossGold, brickGold, CATEGORY_COST, completionGold, defaultProgress, loadoutOf, pickHiddenUpgrade, robotGold,
 } from './progress';
 import { createLevel } from './sim';
 import { BASIC_UPGRADES, LEVEL_COUNT } from './types';
@@ -25,6 +25,9 @@ describe('balance', () => {
       for (const r of w.robots) gold += robotGold(l, r.kind) * (r.kind === 'splitter' ? 2 : 1);
       if (w.info.boss) gold += bossGold(l, w.info.bossIndex);
       if (w.info.reward) owned = Math.min(4, owned + 1);
+      // The level's hidden upgrade (one per level).
+      const hid = pickHiddenUpgrade(p, ((l * 7919) % 1000) / 1000);
+      if (hid) p.basic[hid]++;
       for (;;) {
         let best: string | null = null;
         let bc = Infinity;
@@ -58,7 +61,7 @@ describe('balance', () => {
       expect(s.melee, `melee hits to die at ${l}`).toBeGreaterThanOrEqual(10);
       expect(s.melee, `melee hits to die at ${l}`).toBeLessThanOrEqual(30);
     }
-    expect(basicMaxedAt, 'basic upgrades should last most of the campaign').toBeGreaterThan(110);
+    expect(basicMaxedAt, 'basic upgrades should last most of the campaign').toBeGreaterThan(100); // with one free upgrade per level they max around 105
   }, 60_000); // generates all 150 levels
 
   it('the top special category level costs more than any basic upgrade level (owner: specials pricier)', () => {

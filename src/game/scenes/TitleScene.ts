@@ -75,7 +75,7 @@ export class TitleScene extends Phaser.Scene {
     const buttons = [
       button(this, bx, by, bw, 62, p.cleared.length ? `CONTINUE (LEVEL ${next})` : 'START MISSION', () => this.scene.start('Play', { level: next }), { accent: UI.lime, size: 24 }),
       button(this, bx, by + 74, bw, 54, 'LEVEL MAP', () => this.scene.start('Map')),
-      button(this, bx, by + 140, bw, 54, 'WORKSHOP', () => this.scene.start('Workshop', { next }), { accent: UI.gold }),
+      button(this, bx, by + 140, bw, 54, 'GEAR SHOP', () => this.scene.start('Workshop', { next }), { accent: UI.gold }),
       button(this, bx, by + 206, bw, 54, 'CONTROLS & SETTINGS', () => {
         this.scene.launch('Controls', { returnTo: TitleScene.KEY });
         this.scene.bringToTop('Controls');

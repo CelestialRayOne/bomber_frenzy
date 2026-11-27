@@ -56,7 +56,8 @@ building, tunable at any time; change this file when a choice changes.
   special, E/L = movement special, Esc/P = pause. One button per category **(owner)**. Only categories with an
   active ability show a button (bomb type: remote and cluster; movement: wall passer). Rebindable in the Controls
   menu.
-- Bombs block everyone. Only the bomb you just placed can be walked off **(owner)**.
+- Bombs block everyone. Only the bomb you just placed can be walked off **(owner)**. You count as off it once 70%
+  of you is outside its square **(owner)**; from then on it blocks you (and you can kick it) like any bomb.
 
 ## Bombs and flames
 
@@ -138,7 +139,8 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
   back and forth when you stand on a bomb)**. Choice: chasers are twice as common as each of the others.
 - HP and damage scale with the level number **(owner)**.
 - Tuning (choice): robot HP grows 7% of base per level, robot damage 3%. Bosses grow 5% of base per level from 220
-  base HP. Upgrades give +4 flame damage and +20 max HP per level. Prices are set so a player who spends as they go
+  base HP. Damage and max HP have 80 levels of +2 damage / +10 HP (twice the levels at half the step, once the
+  hidden level upgrades arrived), range/speed/bombs keep their owner caps. Prices are set so a player who spends as they go
   keeps meeting walkers that die in one hit and sturdier robots that take two or three, survives 10-30 melee hits,
   and still has upgrades to buy past level 110. `src/core/balance.test.ts` checks this curve.
 
@@ -151,7 +153,7 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 
 | # | Level | Boss | Type | Drops |
 |---|---|---|---|---|
-| 1 | 10 | Gearhead | regular | Kick |
+| 1 | 10 | Gearhead | ice | Kick |
 | 2 | 20 | Hauler | conveyor | Magnet Skates |
 | 3 | 30 | Warp Weaver | teleport | Remote Control |
 | 4 | 40 | Flicker | quantum | Flame Shield |
@@ -167,9 +169,17 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 | 14 | 140 | Void Reaper | teleport | gold |
 | 15 | 150 | Omega Prime | quantum | gold |
 
+- Gearhead, the first boss, has no ranged attacks: only its stomp and its robot summons **(owner)**.
+
 - The floor squares under a boss are outlined, so you can see exactly which squares it is on **(owner)**.
 
-## Workshop
+## Gear Shop
+
+- The upgrade shop is called the Gear Shop **(owner)** (the code still calls it the Workshop scene).
+- Every level hides one permanent upgrade in one of its bricks **(owner)**: +1 level of a basic upgrade, exactly as if
+  bought, saved immediately. Flame range, speed and bomb capacity are rarer **(owner)**; choice: weights damage 4,
+  HP 4, range 0.5, speed 0.7, bombs 0.7, maxed upgrades skipped, everything maxed = a gold pile. Found once per
+  level, ever; on a replay that brick holds gold. Entering the portal also collects a revealed upgrade.
 
 Basic upgrades (gold): flame damage, max HP, flame range, speed (capped, pricier), bombs (capped at 10, pricier)
 **(owner)**.
@@ -200,7 +210,8 @@ levels, pricier than basic upgrades **(owner)**.
   - Lingering flame: flame tiles keep burning for 1.5 s and deal small damage over time, to the player as well
     **(owner)**. Upgrades raise the damage **(owner)**.
 - **Utility** **(owner)**
-  - Kick: walk into a bomb to kick it. A kicked bomb explodes when it hits a robot **(owner)**. Upgrades make
+  - Kick: walk into a bomb to kick it. A kicked bomb stops when it reaches a robot (owner: nerf; it used to
+    explode). A bomb with a wall, brick, bomb or robot right behind it can't be kicked: no kick, no sound **(owner)**. Upgrades make
     kicks faster **(owner)**. Kicking has its own animation **(owner)**.
   - Flame shield: less damage from your own flames, 25% plus 10% per level **(owner)**.
   - Gold armor: more gold found, 25% plus 15% per level **(owner)**.
@@ -209,7 +220,8 @@ levels, pricier than basic upgrades **(owner)**.
 ## Special level types (owner, with tuning choices)
 
 - **Ice**: only the player slides **(owner)**: momentum, slow braking, overshooting corners. Magnet skates make you
-  immune. Grows slipperier on later levels.
+  immune. Grows slipperier on later levels. Corner gliding works exactly as on normal floor, diagonals too, and
+  it's less punishing than at first **(owner)**; choice: acceleration 8.5 and braking 3.8 tiles/s² at the start.
 - **Conveyor**: a rectangular belt loop around the level, 2-3 tiles in from the edges **(owner)**. It carries the
   player when standing still, speeds them up going with it and slows them going against it. Bombs and gold ride it
   too, like Atomic **(owner)**. Robots are unaffected **(owner)**. The belt gets faster on later levels.
@@ -240,7 +252,7 @@ levels, pricier than basic upgrades **(owner)**.
 - Every level opens with a dialog the player must confirm (OK, Space or Enter) **(owner: tips must not be missable)**.
   Choice: level number, level type, one tip, and a SOLID / BREAKABLE legend with the two block pictures. Level 1
   shows the mission briefing first; new level types and new robots get their own intro cards.
-- The Workshop is reachable from the main menu, the level map, the result cards and the pause menu **(owner)**.
+- The Gear Shop is reachable from the main menu, the level map, the result cards and the pause menu **(owner)**.
 - Menu backgrounds run on the game clock, so moving between menus never restarts their animation **(owner)**.
 - Overlays (Controls & Settings) always draw above the screen that opened them **(owner)**.
 - TEMPORARY **(owner)**: every level is open on the map (`LEVEL_JUMP` in `src/game/config.ts`) so the owner can check
@@ -261,7 +273,8 @@ levels, pricier than basic upgrades **(owner)**.
   autoplay). Boss levels play level music until the boss comes on screen, then the boss track **(owner)**.
 - Special-level hazard sounds (belts, beams, trains, asteroids, quantum walls...) are positional: silent far
   away, louder as you approach, at most 70% of their earlier loudness **(owner)**. The train rumble loops while a
-  train is moving **(owner)**. Robot sounds fade with distance too (choice). Credits go in CREDITS.md.
+  train is moving **(owner)**. Robot sounds fade with distance too (choice). Sounds with several variants pick one
+  at random, equal odds, no order **(owner)**. Credits go in CREDITS.md.
 - Robot melee: a swing sound every time an attack starts and a hit sound only when it lands **(owner)**. The
   charger's rev is cut the instant the dash starts, then a dash sound **(owner)**. A splitter plays its split sound
   once per robot spawned, in quick succession **(owner)**. Each boss fight plays one of three boss tracks at random

@@ -74,6 +74,8 @@ export interface Progress {
   settings: Settings;
   /** Levels completed at least once (for the first-clear bonus). */
   cleared: number[];
+  /** Levels whose hidden upgrade has been found (one per level, ever: owner). */
+  found: number[];
   /** Total deaths (stats only). */
   deaths: number;
 }

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { breakBrick, explode, playerLayBomb } from './bombs';
 import { damageRobot } from './combat';
+import { makeRobot } from './robots';
 import { isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
 import { moveAlong, moveAxis, PLAYER_R } from './physics';
-import { defaultProgress, loadoutOf } from './progress';
+import { BASIC, defaultProgress, loadoutOf, pickHiddenUpgrade } from './progress';
 import { Rng } from './rng';
 import { createLevel, step } from './sim';
-import { LEVEL_COUNT, ROWS, SPECIAL_TYPES, Tile, type Dir, type Loadout } from './types';
+import { BASIC_UPGRADES, LEVEL_COUNT, ROWS, SPECIAL_TYPES, Tile, type Dir, type Loadout } from './types';
 import { NO_INPUT, type Input, type World } from './world';
 
 const baseLoad = (): Loadout => loadoutOf(defaultProgress());
@@ -392,5 +393,102 @@ describe('dodger robots', () => {
     // Measured: 31/40 vs 4/40.
     expect(dodger).toBeGreaterThan(drifter + 15);
     expect(dodger).toBeLessThan(38);
+  });
+});
+
+describe('kick and leaving your bomb', () => {
+  const setup = () => {
+    const w = createLevel(1, { ...baseLoad(), specials: { ...baseLoad().specials, util: 'kick' } });
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.player.x = 5;
+    w.player.y = 5;
+    return w;
+  };
+  const press = (mx: number): Input => ({ dir: mx > 0 ? 1 : 3, mx, my: 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false, ability: false });
+  it('70% off the bomb counts as having left it; pushing back into it then kicks it', () => {
+    const w = setup();
+    playerLayBomb(w);
+    const b = w.bombs[0]!;
+    while (Math.abs(w.player.x - b.x) < 0.68) step(w, press(1));
+    expect(w.player.passBombs.has(b.id)).toBe(false);
+    expect(w.player.x - b.x).toBeLessThan(0.8); // still partly over its cell
+    step(w, press(-1));
+    step(w, press(-1));
+    expect(b.slideDir).toBe(3);
+  });
+  it('no kick (and no kick event) when the bomb is up against a wall', () => {
+    const w = setup();
+    w.tiles[5 * w.W + 3] = Tile.Hard;
+    w.bombs.push({ id: 9, x: 4, y: 5, fuse: 3, maxFuse: 3, kind: 'normal', golden: false, range: 2, damage: 1, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+    let kicks = 0;
+    for (let i = 0; i < 30; i++) {
+      step(w, press(-1));
+      kicks += w.events.filter((e) => e.e === 'kick').length;
+      w.events.length = 0;
+    }
+    expect(kicks).toBe(0);
+    expect(w.bombs[0]!.slideDir).toBe(null);
+  });
+  it('a kicked bomb stops at a robot instead of exploding', () => {
+    const w = setup();
+    const r = makeRobot(w, 'walker', 9, 5, false);
+    r.speed = 0;
+    w.robots.push(r);
+    w.bombs.push({ id: 9, x: 4, y: 5, fuse: 3, maxFuse: 3, kind: 'normal', golden: false, range: 2, damage: 1, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+    for (let i = 0; i < 10; i++) step(w, press(-1));
+    expect(w.bombs[0]!.slideDir).toBe(3);
+    w.bombs[0]!.slideDir = 1;
+    w.bombs[0]!.x = 6;
+    for (let i = 0; i < 60; i++) step(w, NO_INPUT);
+    expect(w.bombs.length).toBe(1);
+    expect(w.bombs[0]!.x).toBe(8);
+  });
+});
+
+describe('hidden level upgrade', () => {
+  it('exactly one brick per level hides it, never the portal brick', () => {
+    for (let l = 1; l <= LEVEL_COUNT; l++) {
+      const w = createLevel(l, loadoutOf(defaultProgress()));
+      let n = 0;
+      for (let i = 0; i < w.hidden.length; i++) if (w.hidden[i] === 3) {
+        n++;
+        expect(w.tiles[i]).toBe(Tile.Soft);
+      }
+      expect(n, `level ${l}`).toBe(1);
+    }
+  }, 60_000);
+  it('picks only upgrades that are not maxed, range/speed/bombs rarer', () => {
+    const p = defaultProgress();
+    p.basic.damage = BASIC.damage.max;
+    p.basic.hp = BASIC.hp.max;
+    const got = new Set<string>();
+    for (let k = 0; k < 100; k++) got.add(pickHiddenUpgrade(p, k / 100)!);
+    expect([...got].sort()).toEqual(['bombs', 'range', 'speed']);
+    for (const id of BASIC_UPGRADES) p.basic[id] = BASIC[id].max;
+    expect(pickHiddenUpgrade(p, 0.5)).toBe(null);
+    const q = defaultProgress();
+    const count: Record<string, number> = {};
+    for (let k = 0; k < 1000; k++) {
+      const id = pickHiddenUpgrade(q, k / 1000)!;
+      count[id] = (count[id] ?? 0) + 1;
+    }
+    expect(count.range!).toBeLessThan(count.damage! / 3);
+  });
+  it('breaking its brick drops it; walking over it raises an upgrade event', () => {
+    const w = createLevel(5, loadoutOf(defaultProgress()));
+    const i = w.hidden.indexOf(3);
+    const x = i % w.W;
+    const y = Math.floor(i / w.W);
+    breakBrick(w, x, y);
+    const pk = w.pickups.find((q) => q.kind === 'upgrade')!;
+    expect(pk).toBeTruthy();
+    pk.age = 1;
+    w.player.x = x;
+    w.player.y = y;
+    w.events.length = 0;
+    step(w, NO_INPUT);
+    expect(w.events.some((e) => e.e === 'upgrade')).toBe(true);
+    expect(w.pickups.some((q) => q.kind === 'upgrade')).toBe(false);
   });
 });

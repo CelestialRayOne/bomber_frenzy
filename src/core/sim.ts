@@ -53,6 +53,11 @@ export function step(w: World, input: Input = NO_INPUT, dt = STEP): void {
     // Entering the portal sweeps up all gold still lying around (owner).
     for (const pk of w.pickups) {
       if (pk.kind === 'special') continue;
+      // A revealed upgrade still lying there is taken too.
+      if (pk.kind === 'upgrade') {
+        w.events.push({ e: 'upgrade', x: pk.x, y: pk.y });
+        continue;
+      }
       w.roundGold += pk.amount;
       w.events.push({ e: 'gold', amount: pk.amount, x: pk.x, y: pk.y });
     }

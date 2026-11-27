@@ -26,6 +26,12 @@ export function sanitizeProgress(raw: unknown): Progress {
   if (isInt(raw.gold, 0, 1e10)) out.gold = raw.gold;
   if (isInt(raw.deaths, 0, 1e9)) out.deaths = raw.deaths;
   if (isRecord(raw.basic)) for (const id of BASIC_UPGRADES) if (isInt(raw.basic[id], 0, BASIC[id].max)) out.basic[id] = raw.basic[id];
+  // Saves from before the hidden level upgrades (no "found" list) had half as many damage/HP steps at double the
+  // gain: double them so nobody loses power.
+  if (!Array.isArray(raw.found)) {
+    out.basic.damage = Math.min(BASIC.damage.max, out.basic.damage * 2);
+    out.basic.hp = Math.min(BASIC.hp.max, out.basic.hp * 2);
+  }
   if (isRecord(raw.cat)) for (const c of CATEGORIES) if (isInt(raw.cat[c], 0, CATEGORY_MAX)) out.cat[c] = raw.cat[c];
   if (Array.isArray(raw.owned)) out.owned = [...new Set(raw.owned.filter((s): s is SpecialId => (SPECIAL_IDS as string[]).includes(s as string)))];
   if (isRecord(raw.equipped)) {
@@ -35,6 +41,7 @@ export function sanitizeProgress(raw: unknown): Progress {
     }
   }
   if (Array.isArray(raw.seen)) out.seen = [...new Set(raw.seen.filter((s): s is string => typeof s === 'string' && s.length < 40))].slice(0, 200);
+  if (Array.isArray(raw.found)) out.found = [...new Set(raw.found.filter((l): l is number => isInt(l, 1, LEVEL_COUNT)))].sort((a, b) => a - b);
   if (Array.isArray(raw.cleared)) out.cleared = [...new Set(raw.cleared.filter((l): l is number => isInt(l, 1, LEVEL_COUNT)))].sort((a, b) => a - b);
   if (isRecord(raw.settings)) {
     const s = raw.settings;

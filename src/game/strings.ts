@@ -1,5 +1,9 @@
 // Every player-facing string that is not a number.
-import type { BossKind, LevelType, RobotKind } from '../core/types';
+import type { BasicUpgrade, BossKind, LevelType, RobotKind } from '../core/types';
+
+export const BASIC_NAMES: Readonly<Record<BasicUpgrade, string>> = {
+  damage: 'Flame Damage', hp: 'Max HP', range: 'Flame Range', speed: 'Move Speed', bombs: 'Bomb Capacity',
+};
 
 export const TYPE_NAMES: Readonly<Record<LevelType, string>> = {
   regular: 'Space Station', ice: 'Ice Level', conveyor: 'Conveyor Level', teleport: 'Teleport Level', quantum: 'Quantum Level',
@@ -58,7 +62,7 @@ export const TIPS: readonly string[] = [
   'Flames chain-react: one bomb can set off a whole line.',
   'Your own flames hurt you as much as they hurt robots. Keep your distance!',
   'Getting caught in a blast knocks you back. The closer to the bomb, the further you fly.',
-  'Robots drop more gold than bricks. Spend it in the Workshop.',
+  'Robots drop more gold than bricks. Spend it in the Gear Shop.',
   'Robots can hit you from the next tile, even while you stand on your bomb.',
   'Bigger blast radius means more bricks per bomb.',
   "Robots switch off when they're off screen.",

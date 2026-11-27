@@ -38,8 +38,9 @@ export interface BossDef {
 export const BOSS_DEFS: Readonly<Record<BossKind, BossDef>> = {
   gearhead: {
     hp: 1, speed: 0.9, move: 'chase', think: 1.6,
-    attacks: [{ a: 'stomp', w: 3, cd: 5 }, { a: 'summon', w: 1, cd: 13, kind: 'walker', n: 2 }, { a: 'aimed', w: 2, cd: 3, n: 3, spread: 0.18 }],
-    rage: [{ a: 'ring', w: 2, cd: 6, n: 8 }],
+    // First boss (owner): no ranged attacks at all, only the stomp and walker summons; enraged it does both more.
+    attacks: [{ a: 'stomp', w: 3, cd: 5 }, { a: 'summon', w: 1, cd: 13, kind: 'walker', n: 2 }],
+    rage: [{ a: 'stomp', w: 2, cd: 4 }, { a: 'summon', w: 1, cd: 10, kind: 'walker', n: 3 }],
   },
   hauler: {
     hp: 1.05, speed: 1.2, move: 'hover', think: 1.5,

@@ -42,7 +42,7 @@ export class MapScene extends Phaser.Scene {
     const titleY = compact ? 30 : 40;
     text(this, width / 2, titleY, 'LEVEL MAP', compact ? 32 : 40, CSS.ink, { title: true }).setOrigin(0.5);
     button(this, 70, titleY, 110, compact ? 42 : 46, 'BACK', () => this.scene.start('Title'), { icon: 'icon_back', iconScale: 0.5 });
-    button(this, width - 90, titleY, 150, compact ? 42 : 46, 'WORKSHOP', () => this.scene.start('Workshop', { next: p.unlocked }), { accent: UI.gold });
+    button(this, width - 90, titleY, 150, compact ? 42 : 46, 'GEAR SHOP', () => this.scene.start('Workshop', { next: p.unlocked }), { accent: UI.gold });
     if (compact) text(this, width - 170, titleY, `Gold: ${formatGold(p.gold)}`, 16, CSS.gold).setOrigin(1, 0.5);
     else text(this, width - 170, 76, `Gold: ${formatGold(p.gold)}`, 18, CSS.gold).setOrigin(1, 0);
 

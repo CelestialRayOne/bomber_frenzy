@@ -188,7 +188,7 @@ test.describe('landscape', () => {
     await page.evaluate(() => window.__game.give(5000));
     await clickLabel(page, 'Title', 'LEVEL MAP');
     await active(page, 'Map');
-    await clickLabel(page, 'Map', 'WORKSHOP');
+    await clickLabel(page, 'Map', 'GEAR SHOP');
     await active(page, 'Workshop');
     const before = await page.evaluate(() => ({ gold: window.__game.progress().gold, hp: window.__game.progress().basic.hp ?? 0 }));
     // Click the price button sitting under the MAX HP card (same column, lower down).
@@ -229,7 +229,7 @@ test.describe('landscape', () => {
     expect(order.controls).toBeGreaterThan(order.hud);
     await clickLabel(page, 'Controls', 'DONE');
     await page.waitForTimeout(300);
-    await clickLabel(page, 'Hud', 'WORKSHOP');
+    await clickLabel(page, 'Hud', 'GEAR SHOP');
     await active(page, 'Workshop');
     expect(errors).toEqual([]);
   });

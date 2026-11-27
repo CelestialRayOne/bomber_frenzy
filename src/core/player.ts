@@ -1,14 +1,20 @@
 // Player controller: lane movement with corner sliding, ice momentum, conveyor belts, knockback, kick, abilities.
-import { playerLayBomb, playerSpecial } from './bombs';
+import { kickable, playerLayBomb, playerSpecial } from './bombs';
 import { killPlayer } from './combat';
-import { bombAt, isSoft, moveAxis, nearestCell, playerBlocked } from './physics';
+import { bombAt, isSoft, moveAxis, nearestCell, PLAYER_R, playerBlocked } from './physics';
 import { SPECIAL_NUMBERS } from './progress';
 import { DX, DY, type Dir } from './types';
 import type { Input, World } from './world';
 
 /** Corner sliding: how far (tiles, from the player's centre) a lane may be and still pull the player into it. */
 const ASSIST = 0.8;
-const ICE_ASSIST = 0.22;
+/** Ice glides round corners just like normal floor (owner: ice was too punishing). */
+const ICE_ASSIST = ASSIST;
+/**
+ * Centre distance at which the cadet counts as off its own bomb: 70% of the 0.8-wide box outside the bomb's cell
+ * (0.5 + 0.4 - 0.3 * 0.8).
+ */
+const LEAVE_BOMB = 0.66;
 
 function speedNow(w: World): number {
   const p = w.player;
@@ -87,7 +93,8 @@ export function updatePlayer(w: World, input: Input, dt: number): void {
   // Walk-through set: forget bombs we no longer overlap.
   for (const id of p.passBombs) {
     const b = w.bombs.find((x) => x.id === id);
-    if (!b || Math.abs(b.x - p.x) >= 0.98 || Math.abs(b.y - p.y) >= 0.98) p.passBombs.delete(id);
+    // You've left your bomb once 70% of you is off its cell (owner); from then on it blocks you like any bomb.
+    if (!b || Math.abs(b.x - p.x) >= LEAVE_BOMB || Math.abs(b.y - p.y) >= LEAVE_BOMB) p.passBombs.delete(id);
   }
 
   // Footsteps and trail.
@@ -125,14 +132,15 @@ export function updatePlayer(w: World, input: Input, dt: number): void {
 function tryKick(w: World, d: Dir): void {
   if (w.load.specials.util !== 'kick') return;
   const p = w.player;
-  const cx = Math.round(p.x);
-  const cy = Math.round(p.y);
   const horiz = d === 1 || d === 3;
-  // Aligned on the lane and pressed against the next cell.
-  if (horiz ? Math.abs(p.y - cy) > 0.3 : Math.abs(p.x - cx) > 0.3) return;
-  if (horiz ? Math.abs(p.x - cx) > 0.14 : Math.abs(p.y - cy) > 0.14) return;
-  const b = bombAt(w, cx + DX[d]!, cy + DY[d]!);
+  // The bomb in the cell the cadet is pressing into (just past its leading edge), roughly on the same lane.
+  const lx = Math.round(p.x + DX[d]! * (PLAYER_R + 0.06));
+  const ly = Math.round(p.y + DY[d]! * (PLAYER_R + 0.06));
+  const b = bombAt(w, lx, ly);
   if (!b || b.slideDir !== null || p.passBombs.has(b.id)) return;
+  if (horiz ? Math.abs(p.y - b.y) > 0.3 : Math.abs(p.x - b.x) > 0.3) return;
+  // A bomb with a wall, brick, bomb or robot right behind it can't move: no kick at all (owner).
+  if (!kickable(w, b, d)) return;
   b.slideDir = d;
   b.slideSpeed = SPECIAL_NUMBERS.kickSpeed(w.load.cat.util);
   b.kicked = true;

@@ -221,7 +221,8 @@ export function generate(info: LevelInfo, load: Loadout): World {
 
   if (info.type === 'ice') {
     const k = info.intensity;
-    hz.ice = { accel: 6 - 2.5 * k, decel: 2.6 - 1.2 * k };
+    // Owner: ice was too punishing. Choice: quicker to steer and to stop than before (was 6/2.6 at the start).
+    hz.ice = { accel: 8.5 - 2.5 * k, decel: 3.8 - 1.2 * k };
   }
   if (beltDirs) hz.belt = { dirs: beltDirs, speed: 1.1 + 0.9 * info.intensity };
 
@@ -561,6 +562,9 @@ export function generate(info: LevelInfo, load: Loadout): World {
       portal = { x: c % W, y: Math.floor(c / W), revealed: true, open: false };
     }
   }
+  // One brick per level hides a permanent basic upgrade (owner).
+  const free = bricks.filter((i) => !hidden[i] && (i % W) >= 4);
+  if (free.length) hidden[rng.pick(free)] = 3;
   for (const i of bricks) if (!hidden[i] && rng.chance(0.25)) hidden[i] = 1;
 
   const player: Player = {

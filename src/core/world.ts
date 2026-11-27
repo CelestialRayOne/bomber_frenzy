@@ -116,7 +116,8 @@ export type RobotAi = 'chaser' | 'flanker' | 'ambusher' | 'drifter' | 'cautious'
 
 export interface Pickup {
   id: number;
-  kind: 'gold' | 'special' | 'goldBig';
+  /** upgrade: the level's hidden permanent upgrade (owner). */
+  kind: 'gold' | 'special' | 'goldBig' | 'upgrade';
   x: number;
   y: number;
   amount: number;
@@ -303,7 +304,9 @@ export type GameEvent =
   | { e: 'bomb'; x: number; y: number; kind: BombKind }
   | { e: 'explode'; id: number; x: number; y: number; golden: boolean; size: number; owner: 'player' | 'boss' }
   | { e: 'brick'; x: number; y: number }
-  | { e: 'reveal'; what: 'gold' | 'portal'; x: number; y: number }
+  | { e: 'reveal'; what: 'gold' | 'portal' | 'upgrade'; x: number; y: number }
+  /** The cadet picked up the level's hidden upgrade (the game layer applies it to the save). */
+  | { e: 'upgrade'; x: number; y: number }
   | { e: 'gold'; amount: number; x: number; y: number }
   | { e: 'portalOpen'; x: number; y: number }
   | { e: 'robotHurt'; id: number; x: number; y: number; dmg: number }
@@ -352,7 +355,7 @@ export interface World {
   W: number;
   H: number;
   tiles: Uint8Array;
-  /** Under soft bricks: 0 none, 1 gold, 2 portal. */
+  /** Under soft bricks: 0 none, 1 gold, 2 portal, 3 the level's hidden upgrade. */
   hidden: Uint8Array;
   /** Quantum walls currently solid (1) or not (0), per cell. */
   qSolid: Uint8Array;

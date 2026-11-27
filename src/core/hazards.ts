@@ -298,6 +298,10 @@ export function updatePickups(w: World, dt: number): void {
         winLevel(w);
         continue;
       }
+      if (pk.kind === 'upgrade') {
+        w.events.push({ e: 'upgrade', x: pk.x, y: pk.y });
+        continue;
+      }
       w.roundGold += pk.amount;
       w.events.push({ e: 'gold', amount: pk.amount, x: pk.x, y: pk.y });
       continue;

@@ -1,6 +1,6 @@
 // The level: runs the simulation at a fixed step, draws it, plays sounds, and settles results.
 import Phaser from 'phaser';
-import { completionGold, deathPenalty, grantSpecial, loadoutOf } from '../../core/progress';
+import { completionGold, deathPenalty, grantSpecial, loadoutOf, pickHiddenUpgrade } from '../../core/progress';
 import { createLevel, enemiesCleared, step } from '../../core/sim';
 import { LEVEL_COUNT, STEP } from '../../core/types';
 import type { GameEvent, World } from '../../core/world';
@@ -9,6 +9,7 @@ import { registerTheme } from '../art/textures';
 import { T } from '../config';
 import { PlayerInput } from '../input';
 import { ctx } from '../services';
+import { BASIC_NAMES } from '../strings';
 import { WorldView, wx } from '../view/WorldView';
 import { HudScene } from './HudScene';
 
@@ -85,6 +86,8 @@ export class PlayScene extends Phaser.Scene {
     const c = ctx();
     const prog = c.progress;
     this.world = createLevel(this.level, loadoutOf(prog));
+    // The hidden upgrade is found once per level, ever (owner): on a replay its brick holds gold instead.
+    if (prog.found.includes(this.level)) for (let i = 0; i < this.world.hidden.length; i++) if (this.world.hidden[i] === 3) this.world.hidden[i] = 1;
     registerTheme(this, this.world.info.type);
     this.cameras.main.setBackgroundColor('#050814');
     // Backdrop (parallax sky behind the arena).
@@ -331,6 +334,9 @@ export class PlayScene extends Phaser.Scene {
         if (r) this.sfxAt('phantomPhase', 0.5, r.x, r.y, 5);
         break;
       }
+      case 'upgrade':
+        this.grantUpgrade();
+        break;
       case 'split':
         // One split sound per robot spawned (owner): twice in quick succession.
         this.sfx('splitterSplit', 1, ev.x);
@@ -458,6 +464,34 @@ export class PlayScene extends Phaser.Scene {
   restart(level = this.level): void {
     this.scene.stop(HudScene.KEY);
     this.scene.restart({ level });
+  }
+
+  /**
+   * The level's hidden upgrade (owner): +1 level of a basic upgrade, permanent as if bought in the Gear Shop, saved
+   * at once and applied to this run straight away. Everything maxed: a pile of gold instead.
+   */
+  private grantUpgrade(): void {
+    const c = ctx();
+    const p = c.progress;
+    const w = this.world;
+    if (!p.found.includes(this.level)) p.found.push(this.level);
+    const id = pickHiddenUpgrade(p, Math.random());
+    const hud = this.scene.get(HudScene.KEY) as HudScene | null;
+    if (id) {
+      p.basic[id]++;
+      const before = w.load.maxHp;
+      w.load = { ...loadoutOf(p), specials: w.load.specials, cat: w.load.cat };
+      const gain = w.load.maxHp - before;
+      w.player.maxHp += gain;
+      w.player.hp += gain;
+      hud?.upgradeToast(`+1 ${BASIC_NAMES[id].toUpperCase()}!`, id);
+    } else {
+      const gold = 100 + this.level * 12;
+      p.gold += gold;
+      hud?.upgradeToast(`+${gold} GOLD!`, null);
+    }
+    c.commit();
+    this.sfx('powerup');
   }
 
   /** Debug: win now. */

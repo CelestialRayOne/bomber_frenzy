@@ -217,6 +217,19 @@ function rawAxis(m: Mover, axis: 'x' | 'y', amt: number, blocked: (x: number, y:
   const b1 = Math.round(pos + PLAYER_R - EDGE);
   const q0 = Math.round(perp - PLAYER_R + EDGE);
   const q1 = Math.round(perp + PLAYER_R - EDGE);
+  // Still overlapping a blocking cell on the leading side (e.g. your bomb after you left it): no going deeper.
+  const lead = s > 0 ? a1 : a0;
+  const centre = Math.round(along);
+  if (lead !== centre) {
+    for (let q = q0; q <= q1; q++) {
+      if (axis === 'x' ? blocked(lead, q) : blocked(q, lead)) {
+        pos = along;
+        if (axis === 'x') m.x = pos;
+        else m.y = pos;
+        return 0;
+      }
+    }
+  }
   const first = s > 0 ? a1 + 1 : a0 - 1;
   const last = s > 0 ? b1 : b0;
   for (let c = first; s > 0 ? c <= last : c >= last; c += s) {

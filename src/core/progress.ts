@@ -14,8 +14,9 @@ export interface BasicDef {
 }
 
 export const BASIC: Readonly<Record<BasicUpgrade, BasicDef>> = {
-  damage: { id: 'damage', max: 40, base: 120, growth: 1.135 },
-  hp: { id: 'hp', max: 40, base: 100, growth: 1.13 },
+  // Finer steps (choice, with the hidden level upgrades): twice the levels at half the gain, same top power.
+  damage: { id: 'damage', max: 80, base: 60, growth: 1.085 },
+  hp: { id: 'hp', max: 80, base: 55, growth: 1.085 },
   range: { id: 'range', max: 5, base: 500, growth: 2.4 },
   speed: { id: 'speed', max: 8, base: 400, growth: 1.8 },
   bombs: { id: 'bombs', max: 9, base: 300, growth: 1.8 },
@@ -26,7 +27,7 @@ export const CATEGORY_COST: readonly number[] = [1500, 4000, 10000, 22000, 45000
 
 /** Base player numbers (spec). */
 export const PLAYER_BASE = { hp: 100, damage: 20, range: 3, speed: 3, bombs: 1 } as const;
-export const PER_LEVEL = { hp: 20, damage: 4, range: 1, speed: 0.2, bombs: 1 } as const;
+export const PER_LEVEL = { hp: 10, damage: 2, range: 1, speed: 0.2, bombs: 1 } as const;
 
 export function basicCost(id: BasicUpgrade, current: number): number | null {
   const d = BASIC[id];
@@ -70,6 +71,7 @@ export function defaultProgress(): Progress {
     seen: [],
     settings: { sfx: 0.8, music: 0.55, keys: defaultKeys(), stick: 1, shake: true },
     cleared: [],
+    found: [],
     deaths: 0,
   };
 }
@@ -89,6 +91,24 @@ export function loadoutOf(p: Progress): Loadout {
     specials,
     cat: { ...p.cat },
   };
+}
+
+/**
+ * Hidden-upgrade odds (owner: any basic upgrade; flame range, speed and bomb capacity rarer). Maxed upgrades are
+ * skipped; with everything maxed the brick holds a big gold pile instead.
+ */
+export const HIDDEN_UPGRADE_WEIGHT: Readonly<Record<BasicUpgrade, number>> = { damage: 4, hp: 4, range: 0.5, speed: 0.7, bombs: 0.7 };
+
+/** Picks the hidden upgrade for a fresh find (r in [0, 1)); null when every basic upgrade is maxed. */
+export function pickHiddenUpgrade(p: Progress, r: number): BasicUpgrade | null {
+  const open = BASIC_UPGRADES.filter((id) => p.basic[id] < BASIC[id].max);
+  const total = open.reduce((a, id) => a + HIDDEN_UPGRADE_WEIGHT[id], 0);
+  let x = r * total;
+  for (const id of open) {
+    x -= HIDDEN_UPGRADE_WEIGHT[id];
+    if (x < 0) return id;
+  }
+  return open[open.length - 1] ?? null;
 }
 
 /** Special numbers by category level (0..5). Kept here so the Workshop can describe them. */
