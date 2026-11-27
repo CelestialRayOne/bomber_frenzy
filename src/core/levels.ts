@@ -52,19 +52,49 @@ function typesAvailable(level: number): LevelType[] {
 export function levelType(level: number): LevelType {
   if (isBossLevel(level)) return BOSSES[level / 10 - 1]?.type ?? 'regular';
   if (!isSpecialSlot(level)) return 'regular';
-  // A type is introduced at its intro level; the first special slot after a boss intro replays the new type.
-  const avail = typesAvailable(level);
-  if (!avail.length) return 'regular';
-  const newest = avail.reduce((a, b) => (TYPE_INTRO[a] > TYPE_INTRO[b] ? a : b));
-  if (level === TYPE_INTRO[newest] || level - TYPE_INTRO[newest] <= 3) return newest;
-  // Otherwise mix: seeded pick, avoiding repeating the previous special slot's type.
-  const prev = level - 3 > 10 ? levelTypeRaw(level - 3, avail) : null;
-  const pool = avail.length > 1 && prev ? avail.filter((t) => t !== prev) : avail;
-  return pool[hashSeed(level, 77) % pool.length] as LevelType;
+  return slotTypes()[level] ?? 'regular';
 }
 
-function levelTypeRaw(level: number, avail: LevelType[]): LevelType {
-  return avail[hashSeed(level, 77) % avail.length] as LevelType;
+let slotCache: LevelType[] | null = null;
+
+/**
+ * Special-slot types for the whole campaign, decided in order. A newly introduced type takes the first special slot
+ * after its intro; otherwise the slot goes to one of the two types seen longest ago (seeded pick), so every type
+ * comes round evenly and none repeats back to back. Boss levels count as a sighting of their type.
+ */
+function slotTypes(): LevelType[] {
+  if (slotCache) return slotCache;
+  const out: LevelType[] = [];
+  const lastSeen: Partial<Record<LevelType, number>> = {};
+  const pending = new Set<LevelType>();
+  let prev: LevelType | null = null;
+  for (let l = 1; l <= LEVEL_COUNT; l++) {
+    for (const t of SPECIAL_TYPES) if (TYPE_INTRO[t] === l) pending.add(t);
+    if (isBossLevel(l)) {
+      const t = BOSSES[l / 10 - 1]?.type;
+      if (t && t !== 'regular') lastSeen[t] = l;
+      continue;
+    }
+    if (!isSpecialSlot(l)) continue;
+    const avail = typesAvailable(l);
+    if (!avail.length) continue;
+    let pick: LevelType;
+    if (pending.size) {
+      pick = [...pending].sort((a, b) => TYPE_INTRO[a] - TYPE_INTRO[b])[0]!;
+    } else {
+      const order = [...avail].sort((a, b) => (lastSeen[a] ?? -1) - (lastSeen[b] ?? -1) || TYPE_INTRO[a] - TYPE_INTRO[b]);
+      const fresh = order.filter((t) => t !== prev);
+      const choices = fresh.length ? fresh : order;
+      const pool = choices.slice(0, Math.min(2, choices.length));
+      pick = pool[hashSeed(l, 77) % pool.length]!;
+    }
+    pending.delete(pick);
+    prev = pick;
+    lastSeen[pick] = l;
+    out[l] = pick;
+  }
+  slotCache = out;
+  return out;
 }
 
 /** How many times this type has appeared up to (and including) this level, mapped to 0..1. */

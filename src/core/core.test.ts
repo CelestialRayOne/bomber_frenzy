@@ -69,6 +69,18 @@ describe('level table', () => {
       expect(levelType(l) !== 'regular').toBe(special);
     }
   });
+  it('special slots rotate types: no back-to-back repeats, every type returns in 101-150', () => {
+    let prev: string | null = null;
+    const late = new Set<string>();
+    for (let l = 11; l <= LEVEL_COUNT; l++) {
+      if (isBossLevel(l) || levelType(l) === 'regular') continue;
+      const t = levelType(l);
+      if (l > 22) expect(t, `level ${l}`).not.toBe(prev);
+      if (l > 100) late.add(t);
+      prev = t;
+    }
+    for (const t of SPECIAL_TYPES) expect(late.has(t), t).toBe(true);
+  });
   it('width grows and robots scale', () => {
     expect(levelInfo(1).width).toBe(17);
     expect(levelInfo(100 - 1).width).toBeGreaterThan(55);
