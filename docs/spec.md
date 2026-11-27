@@ -179,6 +179,8 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 ## Gear Shop
 
 - The upgrade shop is called the Gear Shop **(owner)** (the code still calls it the Workshop scene).
+- BACK and PLAY LEVEL sit right by the upgrade cards (owner: not up in the corners): a row under the cards on the
+  Upgrades tab, beside the tabs on Specials and on phones.
 - Every level hides one permanent upgrade in one of its bricks **(owner)**: +1 level of a basic upgrade, exactly as if
   bought, saved immediately. Flame range, speed and bomb capacity are rarer **(owner)**; choice: weights damage 4,
   HP 4, range 0.5, speed 0.7, bombs 0.7, maxed upgrades skipped, everything maxed = a gold pile. Found once per

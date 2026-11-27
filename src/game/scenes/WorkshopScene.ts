@@ -41,24 +41,32 @@ export class WorkshopScene extends Phaser.Scene {
   private draw(): void {
     const c = ctx();
     const p = c.progress;
-    const { width } = this.scale;
+    const { width, height } = this.scale;
     const compact = this.compact();
     menuBackdrop(this);
     const titleY = compact ? 30 : 38;
     text(this, width / 2, titleY, 'GEAR SHOP', compact ? 32 : 40, CSS.gold, { title: true }).setOrigin(0.5);
-    button(this, 70, titleY, 110, compact ? 42 : 46, 'BACK', () => this.scene.start('Map'), { icon: 'icon_back', iconScale: 0.5 });
     const lv = Math.min(LEVEL_COUNT, this.next);
-    button(this, width - 110, titleY, 190, compact ? 44 : 50, `PLAY LEVEL ${lv}`, () => this.scene.start('Play', { level: lv }), { accent: UI.lime });
-    // Short screens: gold sits under the title beside the tabs instead of on its own row.
-    const goldX = compact ? width / 2 - 260 : width / 2 - 70;
-    const goldY = compact ? 76 : 84;
+    // Owner: BACK and PLAY sit right by the upgrades, not up in the corners. Desktop: a row under the cards.
+    // Phone (no room below): the row right above the cards, beside the tabs.
+    // The taller Specials cards leave no room below, so there they flank the tabs, as on phones.
+    const row = compact || this.tab === 'special';
+    const actY = compact ? 76 : row ? 130 : Math.min(height - 46, 552);
+    const backX = compact ? 62 : row ? width / 2 - 330 : width / 2 - 170;
+    const playX = compact ? width - 104 : row ? width / 2 + 370 : width / 2 + 90;
+    button(this, backX, actY, compact ? 104 : 150, compact ? 40 : row ? 46 : 54, 'BACK', () => this.scene.start('Map'), { icon: 'icon_back', iconScale: 0.5 });
+    const play = button(this, playX, actY, compact ? 184 : row ? 230 : 280, compact ? 40 : row ? 48 : 60, `PLAY LEVEL ${lv}`, () => this.scene.start('Play', { level: lv }), { accent: UI.lime, size: compact ? 16 : row ? 20 : 24 });
+    this.tweens.add({ targets: play.root, scale: 1.04, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    // Gold: under the title on desktop, beside it on phones.
+    const goldX = compact ? width / 2 + 120 : width / 2 - 70;
+    const goldY = compact ? titleY : 84;
     this.add.image(goldX, goldY, 'icon_gold').setScale(compact ? 0.5 : 0.6);
     text(this, goldX + 24, goldY, formatGold(p.gold), compact ? 22 : 26, CSS.gold).setOrigin(0, 0.5);
 
-    const tb = compact ? 180 : 220;
+    const tb = compact ? 170 : 220;
     const tabY = compact ? 76 : 130;
     const tabH = compact ? 38 : 44;
-    const tabX = compact ? width / 2 + 40 : width / 2;
+    const tabX = compact ? width / 2 - 10 : width / 2;
     button(this, tabX - tb / 2 - 6, tabY, tb, tabH, 'UPGRADES', () => {
       this.tab = 'basic';
       this.redraw();
