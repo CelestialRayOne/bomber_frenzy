@@ -6,7 +6,7 @@ import type { Input } from '../core/world';
 export type Action = 'up' | 'down' | 'left' | 'right' | 'bomb' | 'special' | 'ability' | 'pause';
 export const ACTIONS: readonly Action[] = ['up', 'down', 'left', 'right', 'bomb', 'special', 'ability', 'pause'];
 export const ACTION_NAMES: Readonly<Record<Action, string>> = {
-  up: 'Move up', down: 'Move down', left: 'Move left', right: 'Move right', bomb: 'Lay bomb', special: 'Bomb special',
+  up: 'Move up', down: 'Move down', left: 'Move left', right: 'Move right', bomb: 'Lay bomb', special: 'Bomb special / detonate',
   ability: 'Movement ability', pause: 'Pause',
 };
 

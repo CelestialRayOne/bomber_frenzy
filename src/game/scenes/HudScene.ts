@@ -626,7 +626,9 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     const hints: string[] = [];
     if (load.specials.bomb === 'remote' || load.specials.bomb === 'cluster') {
       const s = SPECIALS[load.specials.bomb];
-      hints.push(`[${keyLabel(k.special?.[0] ?? 'KeyQ')}] ${s.name} ×${p.quota}${load.specials.bomb === 'remote' ? ' (hold: detonate)' : ''}`);
+      hints.push(load.specials.bomb === 'remote'
+        ? `[${keyLabel(k.special?.[0] ?? 'KeyQ')}] Detonate remote bombs`
+        : `[${keyLabel(k.special?.[0] ?? 'KeyQ')}] ${s.name} ×${p.quota}`);
     }
     if (load.specials.move === 'wallpass') {
       hints.push(`[${keyLabel(k.ability?.[0] ?? 'KeyE')}] Wall Passer ${p.ghostT > 0 ? `ACTIVE ${p.ghostT.toFixed(1)}s` : p.ghostCd > 0 ? `${Math.ceil(p.ghostCd)}s` : 'READY'}`);

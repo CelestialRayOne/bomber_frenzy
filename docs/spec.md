@@ -246,9 +246,11 @@ Specials: one equipped per category **(owner)**. Each category has one upgrade t
 levels, pricier than basic upgrades **(owner)**.
 
 - **Bomb type** **(owner)**
-  - Remote control: the bomb-type button lays a remote bomb with a frozen red timer on it. Holding the button
-    (or tapping it when you can't lay another) detonates all remote bombs. Quota per level: 3 + 2 per category
-    level **(owner: upgrade scales the count)**. Remote bombs count against the bomb limit **(owner)**.
+  - Remote control: every regular bomb you lay is a remote bomb **(owner)**, with a red digital timer on it. It ticks
+    down by itself; upgrades only lengthen its fuse **(owner)** (choice: 3 s, +1 s per category level). The special
+    button is a separate button that only detonates: all your remote bombs go off instantly **(owner)**. It never
+    lays a bomb (owner: the old press-to-lay, hold-to-detonate dropped a bomb under you first). No quota. Remote
+    bombs count against the bomb limit **(owner)**.
   - Cluster bomb: the button lays a cluster bomb. When it explodes, 2 child bombs appear on random free cells
     nearby (0.4 s fuse, half damage, half range) **(owner)**. Quota per level: 3 + 2 per category level.
   - Line bombs: pressing the bomb button twice on the same tile lays bombs in a line in the direction you face, up
@@ -291,7 +293,8 @@ levels, pricier than basic upgrades **(owner)**.
   at least one free tile next to it, so you can always step off **(owner)**. Some pockets of
   the map can only be reached through a pad.
 - **Quantum**: some hard walls flicker slowly in and out of existence, with a warning before they reappear
-  **(owner)**. A wall reappearing on the player kills them **(owner)**. Robots are pushed out instead **(owner)**.
+  **(owner)**, and a 1 s fade-out before they vanish (still solid while fading) so cover never disappears without
+  notice **(owner)**. A wall reappearing on the player kills them **(owner)**. Robots are pushed out instead **(owner)**.
   A bomb on a reappearing wall goes off. A vanished wall is fully gone (flames and units pass) **(owner)**.
 - **Laser**: always-on beams between emitter walls, blocking nothing **(owner)**. Player damage once every 2 s
   while in a beam **(owner)**. Robots are immune **(owner)**.

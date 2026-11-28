@@ -29,10 +29,14 @@ export function canPlaceAt(w: World, x: number, y: number): boolean {
 }
 
 export function addBomb(w: World, x: number, y: number, kind: BombKind, opts: Partial<Bomb> = {}): Bomb {
-  const golden = kind === 'normal' && opts.owner !== 'boss' && w.load.specials.flame === 'golden' &&
+  // Remote Control (owner): every regular bomb you lay is a remote bomb. It ticks down by itself, on a longer fuse
+  // that upgrades lengthen, and the special button sets them all off at once.
+  if (kind === 'normal' && (opts.owner ?? 'player') === 'player' && w.load.specials.bomb === 'remote') kind = 'remote';
+  const fuse = kind === 'remote' ? SPECIAL_NUMBERS.remoteFuse(w.load.cat.bomb) : FUSE;
+  const golden = (kind === 'normal' || kind === 'remote') && opts.owner !== 'boss' && w.load.specials.flame === 'golden' &&
     w.rng.chance(SPECIAL_NUMBERS.goldenChance(w.load.cat.flame));
   const b: Bomb = {
-    id: w.nextId++, x, y, fuse: kind === 'remote' ? Infinity : FUSE, maxFuse: FUSE, kind, golden,
+    id: w.nextId++, x, y, fuse, maxFuse: fuse, kind, golden,
     range: w.load.range, damage: w.load.damage, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false,
     chained: false, age: 0, ...opts,
   };
@@ -78,11 +82,16 @@ function layLine(w: World, cx: number, cy: number): void {
   p.lastBombCell = -1;
 }
 
-/** Special button for remote and cluster bombs. */
-export function playerSpecial(w: World, down: boolean, held: boolean, dt: number): void {
+/** Special button: detonates remote bombs, or lays a cluster bomb. */
+export function playerSpecial(w: World, down: boolean): void {
   const p = w.player;
   const kind = w.load.specials.bomb;
   if (kind !== 'remote' && kind !== 'cluster') return;
+  if (kind === 'remote') {
+    // Its own button, and it only ever detonates: never lays a bomb (owner: it used to drop one under you first).
+    if (down) detonateRemotes(w);
+    return;
+  }
   const cx = Math.round(p.x);
   const cy = Math.round(p.y);
   if (kind === 'cluster') {
@@ -92,34 +101,14 @@ export function playerSpecial(w: World, down: boolean, held: boolean, dt: number
     p.quota--;
     return;
   }
-  const remotes = w.bombs.filter((b) => b.kind === 'remote' && b.fuse === Infinity);
-  if (down) {
-    p.holdT = 0;
-    const canLay = p.quota > 0 && playerBombCount(w) < w.load.bombs && canPlaceAt(w, cx, cy);
-    if (canLay) {
-      const b = addBomb(w, cx, cy, 'remote');
-      p.passBombs.add(b.id);
-      p.quota--;
-    } else if (remotes.length) {
-      detonateRemotes(w);
-      p.holdT = -1;
-    }
-    return;
-  }
-  if (held && p.holdT >= 0) {
-    p.holdT += dt;
-    if (p.holdT >= 0.35) {
-      if (remotes.length) detonateRemotes(w);
-      p.holdT = -1;
-    }
-  }
 }
 
+/** Sets off every remote bomb of yours at once, instantly (owner). */
 export function detonateRemotes(w: World): void {
   let n = 0;
   for (const b of w.bombs) {
-    if (b.kind === 'remote' && b.fuse === Infinity) {
-      b.fuse = 0.05 * n;
+    if (b.kind === 'remote' && b.owner === 'player' && b.fuse > 0) {
+      b.fuse = 0;
       n++;
     }
   }

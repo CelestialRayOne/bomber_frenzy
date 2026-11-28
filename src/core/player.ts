@@ -88,7 +88,7 @@ export function updatePlayer(w: World, input: Input, dt: number): void {
 
   // Bombs.
   if (input.bomb) playerLayBomb(w);
-  playerSpecial(w, input.specialDown, input.specialHeld, dt);
+  playerSpecial(w, input.specialDown);
 
   // Walk-through set: forget bombs we no longer overlap.
   for (const id of p.passBombs) {

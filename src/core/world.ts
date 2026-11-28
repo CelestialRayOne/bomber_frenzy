@@ -301,6 +301,8 @@ export interface QuantumGroup {
   solid: boolean;
   /** True during the warning before reappearing. */
   warning: boolean;
+  /** Fade-out before vanishing: 0 = fully there, rising to 1 just before it goes (still solid meanwhile). */
+  fade?: number;
 }
 
 export interface Hazards {

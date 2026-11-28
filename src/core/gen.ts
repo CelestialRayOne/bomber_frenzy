@@ -572,8 +572,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
   const player: Player = {
     x: START_X, y: START_Y, hp: load.maxHp, maxHp: load.maxHp, facing: 1, moving: false, moveDir: null, mvx: 0, mvy: 0, vel: 0,
     passBombs: new Set(), kbDir: null, kbLeft: 0, flash: 0, kickT: 0, dead: false, deadT: 0, deathCause: '',
-    quota: load.specials.bomb === 'remote' ? SPECIAL_NUMBERS.remoteQuota(load.cat.bomb)
-      : load.specials.bomb === 'cluster' ? SPECIAL_NUMBERS.clusterQuota(load.cat.bomb) : 0,
+    quota: load.specials.bomb === 'cluster' ? SPECIAL_NUMBERS.clusterQuota(load.cat.bomb) : 0,
     ghostT: 0, ghostCd: 0, lastBombCell: -1, lastBombTime: -10, beamTick: 0, toxicTick: 0, padLock: -1, regenAcc: 0,
     anim: 0, stepT: 0, slimeT: 0, lastCell: idx(START_X, START_Y), holdT: 0, won: false, wonT: 0,
   };

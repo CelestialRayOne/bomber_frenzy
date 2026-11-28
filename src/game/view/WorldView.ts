@@ -545,7 +545,13 @@ export class WorldView {
     if (q) {
       for (const [i, v] of this.quantum) {
         const g = q.groups[q.group[i]!]!;
-        if (g.solid) {
+        if (g.solid && (g.fade ?? 0) > 0) {
+          // Fading out (still solid): dissolves and flickers faster and faster, so you know your cover is going.
+          const f = g.fade ?? 0;
+          const flick = Math.sin(time * (10 + f * 30)) * 0.12 * f;
+          v.wall.setVisible(true).setAlpha(Math.max(0.2, 0.95 - f * 0.6 + flick));
+          v.ghost.setVisible(true).setAlpha(f * 0.8);
+        } else if (g.solid) {
           v.wall.setVisible(true).setAlpha(0.95);
           v.ghost.setVisible(false);
         } else if (g.warning) {

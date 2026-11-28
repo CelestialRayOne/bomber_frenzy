@@ -122,7 +122,8 @@ export function pickHiddenUpgrade(p: Progress, r: number): BasicUpgrade | null {
 
 /** Special numbers by category level (0..5). Kept here so the Workshop can describe them. */
 export const SPECIAL_NUMBERS = {
-  remoteQuota: (lv: number) => 3 + 2 * lv,
+  /** Remote bombs' own fuse in seconds: 3 s, +1 s per upgrade (choice). */
+  remoteFuse: (lv: number) => 3 + lv,
   clusterQuota: (lv: number) => 3 + 2 * lv,
   lineLength: (lv: number) => 2 + lv,
   knockbackCut: (lv: number) => Math.min(0.6, 0.12 * lv),
@@ -155,7 +156,7 @@ const N = SPECIAL_NUMBERS;
 
 export const SPECIALS: Readonly<Record<SpecialId, SpecialDef>> = {
   remote: { id: 'remote', name: 'Remote Control', short: 'Detonate on command', active: true,
-    describe: (lv) => `Special button lays a remote bomb. Hold it to detonate them all. ${N.remoteQuota(lv)} per level.` },
+    describe: (lv) => `All your bombs are remote bombs on a ${N.remoteFuse(lv)} s fuse. The special button detonates them all instantly.` },
   cluster: { id: 'cluster', name: 'Cluster Bomb', short: 'Splits into 2 more', active: true,
     describe: (lv) => `Special button lays a cluster bomb that spawns 2 half-power bombs nearby. ${N.clusterQuota(lv)} per level.` },
   line: { id: 'line', name: 'Line Bombs', short: 'Double-tap for a line', active: false,

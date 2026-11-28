@@ -5,7 +5,7 @@ import { damageBoss } from './boss';
 import { makeRobot } from './robots';
 import { isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
 import { moveAlong, moveAxis, PLAYER_R, robotBlocked } from './physics';
-import { BASIC, defaultProgress, loadoutOf, pickHiddenUpgrade } from './progress';
+import { BASIC, defaultProgress, loadoutOf, pickHiddenUpgrade, SPECIAL_NUMBERS } from './progress';
 import { Rng } from './rng';
 import { createLevel, step } from './sim';
 import { BASIC_UPGRADES, LEVEL_COUNT, ROWS, SPECIAL_TYPES, Tile, type Dir, type Loadout } from './types';
@@ -750,5 +750,55 @@ describe('boss dash', () => {
       }
     }
     expect(checked).toBeGreaterThan(0);
+  });
+});
+
+describe('remote bombs (owner rework)', () => {
+  const setup = (lv: number) => {
+    const prog = defaultProgress();
+    prog.owned = ['remote'];
+    prog.equipped.bomb = 'remote';
+    prog.cat.bomb = lv;
+    const w = createLevel(3, loadoutOf(prog));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.load.bombs = 3;
+    w.player.hp = w.player.maxHp = 1e9;
+    return w;
+  };
+  const tap = (over: Partial<Input>): Input => ({ ...NO_INPUT, ...over });
+  it('every bomb is a remote bomb that ticks down by itself; upgrades lengthen its fuse', () => {
+    for (const lv of [0, 3]) {
+      const w = setup(lv);
+      step(w, tap({ bomb: true }));
+      const b = w.bombs[0]!;
+      expect(b.kind).toBe('remote');
+      expect(b.maxFuse).toBe(SPECIAL_NUMBERS.remoteFuse(lv));
+      let t = 0;
+      while (w.bombs.length && t < 20) {
+        step(w, NO_INPUT);
+        w.events.length = 0;
+        t += 1 / 60;
+      }
+      expect(Math.abs(t - SPECIAL_NUMBERS.remoteFuse(lv))).toBeLessThan(0.1);
+    }
+    expect(SPECIAL_NUMBERS.remoteFuse(3)).toBeGreaterThan(SPECIAL_NUMBERS.remoteFuse(0));
+  });
+  it('the special button detonates them all instantly and never lays a bomb', () => {
+    const w = setup(0);
+    step(w, tap({ bomb: true }));
+    w.player.x = 7;
+    w.player.y = 7;
+    step(w, tap({ bomb: true }));
+    expect(w.bombs.length).toBe(2);
+    w.player.x = 12;
+    w.player.y = 3;
+    w.events.length = 0;
+    step(w, tap({ specialDown: true, specialHeld: true }));
+    expect(w.bombs.length).toBe(0);
+    expect(w.events.filter((e) => e.e === 'explode').length).toBe(2);
+    // Pressing it with no bombs out does nothing, and lays nothing.
+    for (let i = 0; i < 30; i++) step(w, tap({ specialDown: i === 0, specialHeld: true }));
+    expect(w.bombs.length).toBe(0);
   });
 });

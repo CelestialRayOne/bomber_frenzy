@@ -8,12 +8,17 @@ import type { World } from './world';
 
 const QUANTUM_WARN = 1.2;
 const QUANTUM_ON = 0.55;
+/** The last seconds of a solid phase: the wall still blocks but visibly fades out (owner: no instant surprise). */
+export const QUANTUM_FADE = 1;
 
-function quantumState(time: number, period: number, phase: number): { solid: boolean; warning: boolean } {
+function quantumState(time: number, period: number, phase: number): { solid: boolean; warning: boolean; fade: number } {
   const t = (((time + phase) % period) + period) % period;
-  const solid = t < period * QUANTUM_ON;
+  const on = period * QUANTUM_ON;
+  const solid = t < on;
   const warning = !solid && t >= period - QUANTUM_WARN;
-  return { solid, warning };
+  // 0 = fully there, 1 = about to vanish.
+  const fade = solid && t >= on - QUANTUM_FADE ? (t - (on - QUANTUM_FADE)) / QUANTUM_FADE : 0;
+  return { solid, warning, fade };
 }
 
 export function initHazards(w: World): void {
@@ -23,6 +28,7 @@ export function initHazards(w: World): void {
       const s = quantumState(w.time, g.period, g.phase);
       g.solid = s.solid;
       g.warning = s.warning;
+      g.fade = s.fade;
     });
     for (let i = 0; i < q.group.length; i++) {
       const g = q.group[i] as number;
@@ -55,6 +61,7 @@ function updateQuantum(w: World): void {
   q.groups.forEach((g, gi) => {
     const s = quantumState(w.time, g.period, g.phase);
     g.warning = s.warning;
+    g.fade = s.fade;
     if (s.solid === g.solid) return;
     g.solid = s.solid;
     w.events.push({ e: 'quantum', group: gi, solid: s.solid });
