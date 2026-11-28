@@ -36,6 +36,8 @@ export class PlayerInput {
   private abilityQ = 0;
   private specialHeldKey = false;
   specialHeldTouch = false;
+  private bombHeldKey = false;
+  bombHeldTouch = false;
   onPause: (() => void) | null = null;
   enabled = true;
   private readonly kd = (e: KeyboardEvent) => this.keyDown(e);
@@ -74,7 +76,10 @@ export class PlayerInput {
     if (d !== undefined) {
       this.held = this.held.filter((x) => x !== d);
       this.held.push(d);
-    } else if (a === 'bomb') this.bombQ++;
+    } else if (a === 'bomb') {
+      this.bombQ++;
+      this.bombHeldKey = true;
+    }
     else if (a === 'special') {
       this.specialQ++;
       this.specialHeldKey = true;
@@ -92,6 +97,8 @@ export class PlayerInput {
       if (!still) this.held = this.held.filter((x) => x !== d);
     } else if (a === 'special') {
       this.specialHeldKey = (this.keys.special ?? []).some((k) => this.down.has(k));
+    } else if (a === 'bomb') {
+      this.bombHeldKey = (this.keys.bomb ?? []).some((k) => this.down.has(k));
     }
   }
 
@@ -115,6 +122,8 @@ export class PlayerInput {
     this.abilityQ = 0;
     this.specialHeldKey = false;
     this.specialHeldTouch = false;
+    this.bombHeldKey = false;
+    this.bombHeldTouch = false;
   }
 
   /** One fixed step's input. Queued presses are released one per step. */
@@ -137,6 +146,7 @@ export class PlayerInput {
       mx: on ? mx : 0,
       my: on ? my : 0,
       bomb: this.bombQ > 0,
+      bombHeld: this.enabled && (this.bombHeldKey || this.bombHeldTouch),
       specialDown: this.specialQ > 0,
       specialHeld: this.specialHeldKey || this.specialHeldTouch,
       specialUp: false,

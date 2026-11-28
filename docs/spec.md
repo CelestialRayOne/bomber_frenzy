@@ -58,6 +58,8 @@ building, tunable at any time; change this file when a choice changes.
   special, E/L = movement special, Esc/P = pause. One button per category **(owner)**. Only categories with an
   active ability show a button (bomb type: remote and cluster; movement: wall passer). Rebindable in the Controls
   menu.
+- Holding the bomb button keeps laying bombs as you move, at most one every 0.3 s **(owner)**. A held button never
+  triggers the line bomb's double tap (that needs a second press; choice).
 - Bombs block everyone. Only the bomb you just placed can be walked off **(owner)**. You count as off it once 70%
   of you is outside its square **(owner)**; from then on it blocks you (and you can kick it) like any bomb.
 
@@ -78,7 +80,10 @@ building, tunable at any time; change this file when a choice changes.
   bosses) can't be hurt again for 0.45 s after a hit, so two flames back to back count once **(owner)**. Your own flames
   hurt you as much as they hurt robots **(owner)**, minus Flame Shield.
 - Knockback **(owner)**: only the flames push the player, never standing near a blast **(owner)**. The closer the
-  player is to the bomb, the further the push, up to 2.4 tiles. Asteroid impacts knock back too; robot melee does not **(owner)**. Upgrading Magnet Skates
+  player is to the bomb, the further the push, up to 2.4 tiles. Asteroid impacts knock back too, across a radius that
+  grows with the level, harder the closer you are to the impact **(owner: a reason to wear Magnet Skates off ice)**;
+  choice: 2.5 tiles at level 24 growing to 4.5 by level 144, a push of 2.4-3.4 tiles at the centre. The warning shows
+  rings out to that radius, fainter further from the centre **(owner)**. Robot melee does not knock back **(owner)**. Upgrading Magnet Skates
   shortens the push **(owner)**.
 
 ## Win, loss, gold
@@ -132,7 +137,7 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 | Hunter | green **(owner)** | 6 | wander 0.75, chase 1.5 (1/2) **(owner)** | 32 | Wanders until it sees the player (shorter sight than other bots) or takes damage **(owner)**, then rushes in |
 | Charger | orange | 16 | 1.0, dash 10 (faster with the level) **(owner)** | 28 | Lined up with the player with nothing in between, from up to 12 tiles away (owner: from a distance, not just up close): revs up, then dashes in a straight line until it hits something. Dash hit = 2.5x melee (25 base) **(owner)**. No stun after the dash; 2 s before it can charge again **(owner)** |
 | Phantom | purple | 31 | 1.0 | 24 | Floats through bricks and bombs **(owner)**. Evasive: keeps out of blast lines, hiding in bricks **(owner)**. Hurt, it rushes straight at you through everything for 1 s at double speed, then drops back onto the grid **(owner)**. A blast hit also gives it double speed for 0.5 s **(owner)** |
-| Kicker (id `splitter`) | silver **(owner)** | 51 | 1.2 | 30 | A new bot replacing the splitter, no splitting **(owner)**: a bomb right next to it with the cadet further along that line (in lane, clear run up to 10 tiles) gets kicked at the cadet at 7 tiles/s (faster with the level); 3 s cooldown (choice). It goes out of its way to kick **(owner)**: it walks to the cell behind any bomb within reach that lines up with the cadet, if it can get there before the bomb goes off |
+| Kicker (id `splitter`) | silver **(owner)** | 51 | 1.2 | 30 | A new bot replacing the splitter, no splitting **(owner)**: a resting bomb within reach along its lane gets kicked the cadet's general way, not only when lined up **(owner)**, at 7 tiles/s (faster with the level); 3 s cooldown (choice). Reach is half a tile more than the next cell **(owner)**, since a kicked bomb stops about 1.5 tiles short of a robot (choice: 2 tiles, checked mid-step too). "General way" (choice): the cadet is 1-12 tiles ahead of the bomb in the kick direction and no further off that line than they are along it (at least 1.5 tiles). It goes out of its way to kick **(owner)**: it walks to the cell behind any bomb within reach that would go the cadet's way, if it can get there before the bomb goes off |
 
 - Robot AI is idle while the robot is off screen (plus a 1-tile margin) **(owner)**.
 - Robots overlap each other and the player **(owner)**. Bombs block them. Melee attacks have a wind-up animation
@@ -157,6 +162,11 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
   within the time it needs to walk ~1.3 tiles (robots read blasts as they really are: piercing flames go through the
   bricks they will pierce **(owner)**), only at a cell centre, 70% of the time. The green hunter is cautious 35% of the time, otherwise random
   like the rest **(owner: they waited for bombs too much)**. Choice: chasers are twice as common as each of the others.
+- Robots get smarter as the levels go on **(owner: more evasive, come at you from behind, hide then strike)**. Choice,
+  on a scale from 0 at level 1 to full at level 120: up to half the chasers and drifters become flankers,
+  ambushers or dodgers; any robot ducks out of a blast about to go off up to 50% of the time; drifters are less
+  clumsy; they notice you from up to 3 steps further and chase 3 s longer; a hurt robot backs off out of reach for
+  0.9 s up to 60% of the time, then comes back 30% faster for 1.6 s.
 - HP and damage scale with the level number **(owner)**.
 - Tuning (choice): robot HP grows 7% of base per level, robot damage 3%. Bosses grow 5% of base per level from 220
   base HP. Damage and max HP have 80 levels of +2 damage / +4 HP (owner: was +10; applies to levels already bought) (twice the levels at half the step, once the
@@ -222,7 +232,7 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
   a pulsing red aura; no claws **(owner)**. Their melee is the cadet's kick. They break apart like the cadet and
   the pieces fade. They drop scraps like regular robots **(owner)**. A very few (one in eight) cut you off by heading
   for the spot ahead of you instead of chasing **(owner)**.
-- The warning always comes before it breaks, even from one big blast, and is followed by a 2.5 s grace period in
+- The warning always comes before it breaks, even from one big blast, and is followed by a 1.5 s grace period in
   which blasts don't hurt it **(owner: bombs already ticking must not finish it off)**.
 - The new win condition is killing all of them **(owner)**: the last one drops a rare permanent upgrade (flame range,
   speed or bomb capacity, any upgrade if those are maxed) **(owner)**, and picking it up wins the level **(owner)**.
@@ -240,8 +250,9 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 - The level map marks levels whose hidden upgrade has been found with a small gold badge **(owner)**.
 - A life bar floats over the cadet's head when hurt **(owner)**: see-through normally, solid and flashing for a
   moment after each hit, hidden at full health.
-- The top bar shows the level's hidden upgrade: a faint "?" until it is found, then its icon (a check mark on a
-  replay where it was found before) **(owner)**.
+- The top bar shows the level's hidden upgrade drawn like the pickup itself, a gold orb with its icon **(owner: make it
+  obvious)**: a dim grey orb with a "+" while hidden, a pulsing gold orb once it is out of its brick, and a bright
+  gold orb with a green check once collected (with the upgrade's own icon when found this run).
 - Scraps are picked up from the cadet's tile plus 2 tiles in every direction, diagonals too (they drift for a moment, then
   accelerate hard to the cadet) **(owner)**. Nothing is collected automatically at the portal **(owner)**. Robots scatter their scraps
   over their tile and the tiles right around it (up to 3 pieces); bosses over up to 2 tiles around **(owner)**.
@@ -270,7 +281,8 @@ levels, pricier than basic upgrades **(owner)**.
   - Magnet skates: immune to ice. Upgrades reduce knockback (12% per level) **(owner: no speed bonus)**.
   - Wall passer: the movement button lets you pass through soft walls for 5 s. Cooldown 30 s, minus 3 s per
     level **(owner)**. If it ends while you're inside a brick, you get a 1 s warning, then are pushed to the
-    nearest free tile.
+    nearest free tile. While active, a ring beside the cadet drains to show the time left and blinks orange in the
+    last second; no text **(owner)**.
   - Slime skates: you leave a yellow slime trail that lasts 1.5 s and slows robots by 30%, plus 8% per level
     **(owner)**.
 - **Flames** **(owner)**
@@ -318,8 +330,8 @@ levels, pricier than basic upgrades **(owner)**.
 - **Train**: full-width horizontal tracks. Trains come out of tunnels on the far right **(owner)**. A "!" warning and
   the track flashing red 3 s before a train passes **(owner)**. Very fast, but not instant **(owner)**. A hit kills
   the player instantly **(owner)**, sets off any bomb it runs over **(owner)** and pushes robots aside unhurt **(owner)**.
-- **Toxic**: fixed pools **(owner)** that slow and damage the player **(owner)**, the same damage every 0.5 s as a
-  laser **(owner)**; they don't set off bombs **(owner)**. Robots are unaffected **(owner)**.
+- **Toxic**: fixed pools **(owner)** that slow the player by a third **(owner)** and damage them **(owner)**, the same damage every 0.5 s as a
+  laser **(owner)**; they don't set off bombs **(owner)**, but kicked bombs slide through them at half speed **(owner)**. Robots are unaffected **(owner)**.
   Each pool is drawn as one single blob **(owner)**. Many big pools spread over the whole level, never in the way: every dry tile can be reached without wading, and
   there are still two ways across **(owner)**.
 

@@ -110,6 +110,9 @@ export interface Robot {
   boostT: number;
   /** World time of the last hit taken (0.45 s of invulnerability follow). */
   hurtAt?: number;
+  /** Hit and backing off before it strikes again (seconds left); then `strikeT` seconds of a faster rush. */
+  retreatT?: number;
+  strikeT?: number;
   /** Splitter: time until it can kick a bomb again, and the kick animation timer (owner). */
   kickCd: number;
   kickT: number;
@@ -173,6 +176,9 @@ export interface Telegraph {
   /** Fraction of max HP instead of flat damage (asteroids). */
   hpFraction: number;
   knockback: boolean;
+  /** Knockback reach (tiles) and the push at the centre; defaults 1.8 and 2.0. */
+  kbRadius?: number;
+  kbDist?: number;
   /** Beam lasts this long after triggering (damage once). */
   hold: number;
   fired: boolean;
@@ -255,6 +261,8 @@ export interface Player {
   /** Line bombs: last bomb cell laid (for the double-tap). */
   lastBombCell: number;
   lastBombTime: number;
+  /** Holding the bomb button: seconds until it may lay the next bomb. */
+  bombHoldT?: number;
   /** Hazard damage timers. */
   beamTick: number;
   toxicTick: number;
@@ -464,6 +472,8 @@ export interface Input {
   my?: number;
   /** Bomb button pressed this tick. */
   bomb: boolean;
+  /** Bomb button held down (owner: holding it keeps laying bombs, one every 0.3 s at most). */
+  bombHeld?: boolean;
   /** Special button: pressed this tick / held / released this tick. */
   specialDown: boolean;
   specialHeld: boolean;

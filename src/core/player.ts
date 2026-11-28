@@ -16,12 +16,17 @@ const ICE_ASSIST = ASSIST;
  */
 const LEAVE_BOMB = 0.66;
 
+/** Toxic sludge slows the cadet by a third (owner). */
+export const TOXIC_SLOW = 0.33;
+/** Holding the bomb button lays a bomb at most this often (owner: 0.3 s). */
+export const BOMB_REPEAT = 0.3;
+
 function speedNow(w: World): number {
   const p = w.player;
   let s = w.load.speed;
   const cell = Math.round(p.y) * w.W + Math.round(p.x);
   const toxic = w.hazards.toxic?.[cell] === 1 || w.hazards.puddles.some((pp) => pp.x === Math.round(p.x) && pp.y === Math.round(p.y));
-  if (toxic) s *= 0.55;
+  if (toxic) s *= 1 - TOXIC_SLOW; // owner: 33% slower in sludge
   return s;
 }
 
@@ -86,8 +91,18 @@ export function updatePlayer(w: World, input: Input, dt: number): void {
     movement(w, input, dt);
   }
 
-  // Bombs.
-  if (input.bomb) playerLayBomb(w);
+  // Bombs. Holding the button keeps laying them as you go, at most one every BOMB_REPEAT s (owner); a held button
+  // never sets off the line bomb's double tap (that needs a real second press).
+  p.bombHoldT = Math.max(0, (p.bombHoldT ?? 0) - dt);
+  if (input.bomb) {
+    const n = w.bombs.length;
+    playerLayBomb(w);
+    if (w.bombs.length > n) p.bombHoldT = BOMB_REPEAT;
+  } else if (input.bombHeld && p.bombHoldT <= 0 && !bombAt(w, Math.round(p.x), Math.round(p.y))) {
+    const n = w.bombs.length;
+    playerLayBomb(w);
+    if (w.bombs.length > n) p.bombHoldT = BOMB_REPEAT;
+  }
   playerSpecial(w, input.specialDown);
 
   // Walk-through set: forget bombs we no longer overlap.

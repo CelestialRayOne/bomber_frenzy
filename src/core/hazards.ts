@@ -136,6 +136,18 @@ function updateWater(w: World, dt: number): void {
   if (water.left <= 0) killPlayer(w, 'running out of oxygen');
 }
 
+/**
+ * Asteroid shockwave (owner): knocks you back across a wider area as the levels go on, harder the closer you are to the
+ * impact (magnetic boots shorten it). Choice: 2.5 tiles at the first asteroid level, growing to 4.5 by level 144.
+ */
+export function asteroidKnockRadius(level: number): number {
+  return 2.5 + 2 * Math.min(1, Math.max(0, (level - 24) / 120));
+}
+/** Push at the very centre of the impact (tiles): 2.4 growing to 3.4. */
+export function asteroidKnockDist(level: number): number {
+  return 2.4 + Math.min(1, Math.max(0, (level - 24) / 120));
+}
+
 function updateAsteroids(w: World, dt: number): void {
   const a = w.hazards.asteroids;
   const p = w.player;
@@ -159,7 +171,7 @@ function updateAsteroids(w: World, dt: number): void {
   if (!target) return;
   w.telegraphs.push({
     id: w.nextId++, cells: [{ x: target[0], y: target[1] }], t: 1.7, total: 1.7, damage: 0, style: 'asteroid',
-    hpFraction: 0.45, knockback: true, hold: 0, fired: false,
+    hpFraction: 0.45, knockback: true, hold: 0, fired: false, kbRadius: asteroidKnockRadius(w.info.level), kbDist: asteroidKnockDist(w.info.level),
   });
   w.events.push({ e: 'asteroidWarn', x: target[0], y: target[1] });
 }

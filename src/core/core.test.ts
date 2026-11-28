@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { breakBrick, explode, playerLayBomb } from './bombs';
-import { damageRobot } from './combat';
+import { damageRobot, knockPlayer } from './combat';
+import { asteroidKnockRadius } from './hazards';
 import { damageBoss } from './boss';
 import { dangerMap, makeRobot } from './robots';
-import { isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
+import { aiSmarts, isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
 import { moveAlong, moveAxis, PLAYER_R, robotBlocked } from './physics';
 import { BASIC, defaultProgress, loadoutOf, pickHiddenUpgrade, SPECIAL_NUMBERS } from './progress';
 import { Rng } from './rng';
@@ -888,5 +889,127 @@ describe('this round (owner)', () => {
     step(w, NO_INPUT);
     step(w, NO_INPUT);
     expect(w.bombs.find((b) => b.id === 700)).toBeUndefined();
+  });
+});
+
+describe('round: toxic, held bombs, kicker reach, asteroids, smarter robots (owner)', () => {
+  const open = (level = 1) => {
+    const w = createLevel(level, loadoutOf(defaultProgress()));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.player.hp = w.player.maxHp = 1e9;
+    w.viewX0 = 0;
+    w.viewX1 = w.W;
+    return w;
+  };
+  const bomb = (id: number, x: number, y: number, fuse = 3) =>
+    ({ id, x, y, fuse, maxFuse: fuse, kind: 'normal' as const, golden: false, range: 2, damage: 1, owner: 'player' as const, slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+
+  it('kicked bombs slide at half speed through toxic sludge', () => {
+    const run = (toxic: boolean) => {
+      const w = open();
+      if (toxic) {
+        w.hazards.toxic = new Uint8Array(w.W * w.H);
+        for (let x = 1; x < w.W - 1; x++) w.hazards.toxic[5 * w.W + x] = 1;
+      }
+      w.player.y = 9;
+      const b = { ...bomb(800, 3, 5, 9), slideDir: 1 as Dir, slideSpeed: 6, kicked: true, kickDir: 1 as Dir, kickSpeed: 6 };
+      w.bombs.push(b);
+      for (let i = 0; i < 30; i++) step(w, NO_INPUT);
+      return b.x - 3;
+    };
+    const ratio = run(true) / run(false);
+    expect(ratio).toBeGreaterThan(0.4);
+    expect(ratio).toBeLessThan(0.6);
+  });
+
+  it('sludge slows the cadet by a third', () => {
+    const run = (toxic: boolean) => {
+      const w = open();
+      if (toxic) w.hazards.toxic = new Uint8Array(w.W * w.H).fill(1);
+      w.player.x = 3;
+      w.player.y = 5;
+      for (let i = 0; i < 30; i++) step(w, { ...NO_INPUT, dir: 1 });
+      return w.player.x - 3;
+    };
+    expect(run(true) / run(false)).toBeCloseTo(0.67, 1);
+  });
+
+  it('holding the bomb button keeps laying bombs, at most one every 0.3 s', () => {
+    const w = open();
+    w.load.bombs = 5;
+    w.player.x = 5;
+    w.player.y = 5;
+    step(w, { ...NO_INPUT, bomb: true, bombHeld: true });
+    expect(w.bombs.length).toBe(1);
+    w.player.x = 9;
+    w.player.y = 7;
+    let t = 0;
+    while (w.bombs.length < 2 && t < 2) {
+      step(w, { ...NO_INPUT, bombHeld: true });
+      t += 1 / 60;
+    }
+    expect(w.bombs.length).toBe(2);
+    expect(t).toBeGreaterThan(0.25);
+    expect(t).toBeLessThan(0.36);
+    // Standing on its own bomb, a held button never fires the double tap.
+    for (let i = 0; i < 60; i++) step(w, { ...NO_INPUT, bombHeld: true });
+    expect(w.bombs.length).toBe(2);
+  });
+
+  it('the kicker reaches a bomb two tiles off and kicks it your general way, not only when lined up', () => {
+    const w = open(55);
+    w.robots = [makeRobot(w, 'splitter', 10, 5, false)];
+    const r = w.robots[0]!;
+    r.kickCd = 0;
+    r.aggro = Infinity;
+    w.player.x = 4;
+    w.player.y = 7; // two rows off the bomb's lane
+    w.bombs.push(bomb(801, 8, 5));
+    step(w, NO_INPUT);
+    expect(w.bombs[0]!.kicked).toBe(true);
+    expect(w.bombs[0]!.slideDir).toBe(3);
+  });
+
+  it('the kicker does not kick a bomb away from you', () => {
+    const w = open(55);
+    w.robots = [makeRobot(w, 'splitter', 10, 5, false)];
+    w.robots[0]!.kickCd = 0;
+    w.player.x = 13;
+    w.player.y = 5;
+    w.bombs.push(bomb(802, 8, 5));
+    step(w, NO_INPUT);
+    expect(w.bombs[0]!.kicked).toBe(false);
+  });
+
+  it('asteroid shockwaves reach further on later levels, pushing harder near the impact', () => {
+    expect(asteroidKnockRadius(140)).toBeGreaterThan(asteroidKnockRadius(24));
+    const push = (d: number) => {
+      const w = open();
+      w.player.x = 5 + d;
+      w.player.y = 5;
+      knockPlayer(w, 5, 5, asteroidKnockRadius(100), 3);
+      return w.player.kbLeft;
+    };
+    expect(push(3)).toBeGreaterThan(0);
+    expect(push(1)).toBeGreaterThan(push(3));
+  });
+
+  it('robots get smarter with the level: hurt robots back off sometimes late on, never on level 1', () => {
+    expect(aiSmarts(1)).toBe(0);
+    expect(aiSmarts(150)).toBe(1);
+    const backOff = (level: number) => {
+      const w = open(level);
+      let n = 0;
+      for (let i = 0; i < 40; i++) {
+        const r = makeRobot(w, 'walker', 5, 5, false);
+        r.hp = r.maxHp = 1000;
+        damageRobot(w, r, 1);
+        if ((r.retreatT ?? 0) > 0) n++;
+      }
+      return n;
+    };
+    expect(backOff(1)).toBe(0);
+    expect(backOff(140)).toBeGreaterThan(5);
   });
 });

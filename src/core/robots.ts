@@ -4,6 +4,7 @@ import { damagePlayer } from './combat';
 import { bombAt, blocksFire, clearLine, dirTo, isSoft, isWall, lineOfSight, nearestCell, robotBlocked } from './physics';
 import { DX, DY, type Dir, type RobotKind } from './types';
 import { kickable } from './bombs';
+import { aiSmarts } from './levels';
 import { SPECIAL_NUMBERS } from './progress';
 import type { Robot, RobotAi, World } from './world';
 
@@ -53,6 +54,15 @@ export const LASER_CHARGE = 0.8;
 export const LASER_FIRE = 0.3;
 export const LASER_COOLDOWN = 3.2;
 
+/** A random personality; later levels deal out more flankers, ambushers and dodgers (owner: smarter robots). */
+function pickAi(w: World): RobotAi {
+  const ai = w.rng.pick(AIS);
+  const s = aiSmarts(w.info.level);
+  if ((ai === 'chaser' || ai === 'drifter') && w.rng.chance(0.5 * s)) return w.rng.pick(SMART_AIS);
+  return ai;
+}
+const SMART_AIS: readonly RobotAi[] = ['flanker', 'ambusher', 'dodger'];
+
 export function makeRobot(w: World, kind: RobotKind, x: number, y: number, minion: boolean): Robot {
   const def = ROBOT_DEFS[kind];
   const hp = Math.round(def.hp * w.info.hpScale);
@@ -66,7 +76,7 @@ export function makeRobot(w: World, kind: RobotKind, x: number, y: number, minio
     // Green hunters lean careful, but not always (owner: they waited for bombs too much).
     boostT: 0, kickCd: w.rng.range(1, 3), kickT: 0, rushT: 0,
     // Phantoms stay evasive (owner): they keep out of blast lines, hiding in bricks.
-    ai: kind === 'phantom' || (kind === 'hunter' && w.rng.chance(0.35)) ? 'cautious' : w.rng.pick(AIS), aggro: minion ? Infinity : 0,
+    ai: kind === 'phantom' || (kind === 'hunter' && w.rng.chance(0.35)) ? 'cautious' : pickAi(w), aggro: minion ? Infinity : 0,
   };
 }
 
@@ -214,7 +224,9 @@ function chooseStep(w: World, r: Robot, cx: number, cy: number, homing: boolean,
   const forward = opts.filter((d) => d !== back);
   const at = (d: Dir) => (cy + DY[d]!) * w.W + cx + DX[d]!;
   // Cautious robots avoid every blast line; dodgers only react to bombs about to blow, and not every time.
-  const dodging = r.ai === 'dodger' && w.rng.chance(DODGE_CHANCE);
+  const smarts = aiSmarts(w.info.level);
+  // Later levels: every robot sometimes ducks out of a blast that's about to go off (owner: more evasive).
+  const dodging = r.ai === 'dodger' ? w.rng.chance(DODGE_CHANCE) : r.ai !== 'cautious' && w.rng.chance(0.5 * smarts);
   const careful = r.ai === 'cautious' || dodging;
   const map = r.ai === 'cautious' ? danger : dodging ? soon() : danger;
   const inDanger = careful && map[cy * w.W + cx] === 1;
@@ -231,7 +243,21 @@ function chooseStep(w: World, r: Robot, cx: number, cy: number, homing: boolean,
   if (homing && !w.player.dead) {
     const field = targetField(w, r, playerField);
     const here = field[cy * w.W + cx] ?? -1;
-    if (here > 0 && !(r.ai === 'drifter' && w.rng.chance(def.clumsy))) {
+    // Hurt and backing off (later levels): the step that takes it furthest from you, out of blast lines.
+    const fromYou = playerField[cy * w.W + cx] ?? -1;
+    if ((r.retreatT ?? 0) > 0 && fromYou >= 0) {
+      let best: Dir | null = null;
+      let bestV = fromYou;
+      for (const d of safe) {
+        const v = playerField[at(d)] ?? -1;
+        if (v > bestV) {
+          bestV = v;
+          best = d;
+        }
+      }
+      if (best !== null) return best;
+    }
+    if (here > 0 && !(r.ai === 'drifter' && w.rng.chance(def.clumsy * (1 - 0.6 * smarts)))) {
       let best: Dir[] = [];
       let bestV = here;
       for (const d of safe) {
@@ -260,23 +286,45 @@ function chooseStep(w: World, r: Robot, cx: number, cy: number, homing: boolean,
 }
 
 /**
- * Splitter (owner): a bomb right next to it, with the cadet further along that line (roughly in lane, a clear run
- * up to 10 tiles): it kicks the bomb at the cadet.
+ * How far the kicker reaches for a bomb, centre to centre along its lane (owner: half a tile more than the next
+ * cell, since a kicked bomb stops about 1.5 tiles short of a robot).
  */
-function robotKick(w: World, r: Robot, cx: number, cy: number): boolean {
+export const ROBOT_KICK_REACH = 2.05;
+
+/**
+ * Kicking a bomb from (bx, by) along d sends it the cadet's general way (owner: not only when lined up): the cadet is
+ * ahead of the bomb along d, within 12 tiles, and inside a wide cone around that line.
+ */
+function towardPlayer(w: World, bx: number, by: number, d: Dir): boolean {
+  const p = w.player;
+  const horiz = d === 1 || d === 3;
+  const along = horiz ? (p.x - bx) * DX[d]! : (p.y - by) * DY[d]!;
+  const off = horiz ? Math.abs(p.y - by) : Math.abs(p.x - bx);
+  return along >= 0.8 && along <= 12 && off <= Math.max(1.5, along);
+}
+
+/**
+ * Splitter (owner): a resting bomb within reach along its lane, the cadet somewhere beyond it: it kicks the bomb
+ * their way. Checked every frame, mid-step too.
+ */
+function robotKick(w: World, r: Robot): boolean {
   const p = w.player;
   if (p.dead) return false;
-  for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
-    const bx = cx + DX[d]!;
-    const by = cy + DY[d]!;
-    const b = bombAt(w, bx, by);
-    if (!b || b.kicked || b.slideDir !== null) continue;
-    const horiz = d === 1 || d === 3;
-    const along = horiz ? (p.x - bx) * DX[d]! : (p.y - by) * DY[d]!;
-    const off = horiz ? Math.abs(p.y - by) : Math.abs(p.x - bx);
-    if (along < 1 || along > 10 || off > 0.6) continue;
-    if (!clearLine(bx, by, Math.round(p.x), Math.round(p.y), (x, y) => isWall(w, x, y) || isSoft(w, x, y))) continue;
-    if (!kickable(w, b, d)) continue;
+  for (const b of w.bombs) {
+    if (b.kicked || b.slideDir !== null) continue;
+    const dx = b.x - r.x;
+    const dy = b.y - r.y;
+    let d: Dir;
+    if (Math.abs(dy) < 0.55 && Math.abs(dx) >= 0.3 && Math.abs(dx) <= ROBOT_KICK_REACH) d = dx > 0 ? 1 : 3;
+    else if (Math.abs(dx) < 0.55 && Math.abs(dy) >= 0.3 && Math.abs(dy) <= ROBOT_KICK_REACH) d = dy > 0 ? 2 : 0;
+    else continue;
+    const bx = Math.round(b.x);
+    const by = Math.round(b.y);
+    // Nothing solid between it and the bomb.
+    const mx = bx - DX[d]!;
+    const my = by - DY[d]!;
+    if (Math.abs(dx) + Math.abs(dy) > 1.2 && (isWall(w, mx, my) || isSoft(w, mx, my) || (bombAt(w, mx, my) && bombAt(w, mx, my) !== b))) continue;
+    if (!towardPlayer(w, bx, by, d) || !kickable(w, b, d)) continue;
     b.x = bx;
     b.y = by;
     b.slideDir = d;
@@ -292,26 +340,21 @@ function robotKick(w: World, r: Robot, cx: number, cy: number): boolean {
 
 /** The kicker's first step towards the best kicking spot (behind a bomb lined up with the player), or null. */
 function kickApproach(w: World, r: Robot, cx: number, cy: number): Dir | null {
-  const p = w.player;
   let best: { d: Dir; cost: number } | null = null;
   for (const b of w.bombs) {
     if (b.slideDir !== null || b.kicked) continue;
     const bx = Math.round(b.x);
     const by = Math.round(b.y);
-    if (Math.abs(bx - cx) + Math.abs(by - cy) > 9) continue;
+    if (Math.abs(bx - cx) + Math.abs(by - cy) > 11) continue;
     for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
-      const horiz = d === 1 || d === 3;
-      const along = horiz ? (p.x - bx) * DX[d]! : (p.y - by) * DY[d]!;
-      const off = horiz ? Math.abs(p.y - by) : Math.abs(p.x - bx);
-      if (along < 1 || along > 10 || off > 0.9) continue;
+      if (!towardPlayer(w, bx, by, d)) continue;
       const sx = bx - DX[d]!;
       const sy = by - DY[d]!;
       if (isWall(w, sx, sy) || isSoft(w, sx, sy) || bombAt(w, sx, sy)) continue;
-      if (!clearLine(bx, by, Math.round(p.x), Math.round(p.y), (x, y) => isWall(w, x, y) || isSoft(w, x, y))) continue;
       if (!kickable(w, b, d)) continue;
       const field = fieldFrom(w, sx, sy, false);
       const dist = field[cy * w.W + cx] ?? -1;
-      if (dist <= 0 || dist > 8) continue;
+      if (dist <= 0 || dist > 10) continue;
       // Only if it gets there with time to spare before the bomb goes off.
       if (dist / Math.max(0.3, r.speed) + 0.35 > b.fuse) continue;
       if (best && dist >= best.cost) continue;
@@ -415,6 +458,11 @@ export function updateRobots(w: World, dt: number): void {
     r.meleeCd -= dt;
     r.wanderT -= dt;
     r.slowed = Math.max(0, r.slowed - dt);
+    if (r.retreatT !== undefined && r.retreatT > 0) {
+      r.retreatT -= dt;
+      // Done backing off: comes back at you fast for a moment (owner: hide, then strike).
+      if (r.retreatT <= 0) r.strikeT = 1.6;
+    } else if (r.strikeT !== undefined && r.strikeT > 0) r.strikeT -= dt;
     if (r.kind === 'hunter') {
       if (hunterSees(w, r)) r.alert = Math.max(r.alert, 6);
       else r.alert = Math.max(0, r.alert - dt);
@@ -539,11 +587,18 @@ export function updateRobots(w: World, dt: number): void {
     }
 
     // Melee: start a wind-up when touching the player (owner: animated melee).
-    if (!p.dead && !p.won && r.meleeCd <= 0 && inReach(w, r, MELEE_START)) {
+    if (!p.dead && !p.won && r.meleeCd <= 0 && (r.retreatT ?? 0) <= 0 && inReach(w, r, MELEE_START)) {
       r.state = 'attack';
       // Void bots swing faster (owner: buffed melee speed).
       r.timer = r.stateTotal = MELEE_WINDUP / pace / (r.kind === 'void' ? 1.6 : 1);
       w.events.push({ e: 'robotAttack', id: r.id });
+      continue;
+    }
+
+    // Kicker: a bomb within reach goes back at you, mid-step too (owner).
+    if (r.kind === 'splitter' && r.kickCd <= 0 && robotKick(w, r)) {
+      r.kickCd = ROBOT_KICK_CD / pace;
+      r.kickT = 0.35;
       continue;
     }
 
@@ -563,11 +618,6 @@ export function updateRobots(w: World, dt: number): void {
           w.events.push({ e: 'laserCharge', id: r.id });
           continue;
         }
-      }
-      if (r.kind === 'splitter' && r.kickCd <= 0 && robotKick(w, r, cx, cy)) {
-        r.kickCd = ROBOT_KICK_CD / pace;
-        r.kickT = 0.35;
-        continue;
       }
       // Owner: the kicker goes out of its way to kick bombs back at you. It walks to the cell behind a bomb that
       // lines up with you (if it can get there before the bomb goes off) and kicks it from there.
@@ -594,7 +644,9 @@ export function updateRobots(w: World, dt: number): void {
       }
       // Lock on only within a short path distance (owner); damage keeps them on you for good.
       const dist = (r.kind === 'phantom' ? w.fieldGhost : w.field)[cy * w.W + cx] ?? -1;
-      if (dist >= 0 && dist <= AGGRO_RANGE) r.aggro = Math.max(r.aggro, AGGRO_MEMORY);
+      // Later levels notice you from further off and keep after you longer (owner: smarter robots).
+      const sm = aiSmarts(w.info.level);
+      if (dist >= 0 && dist <= AGGRO_RANGE + Math.round(3 * sm)) r.aggro = Math.max(r.aggro, AGGRO_MEMORY + 3 * sm);
       const homing = r.aggro > 0 || (r.kind === 'hunter' && r.alert > 0);
       danger ??= dangerMap(w);
       const d = chooseStep(w, r, cx, cy, homing, danger, () => dangerMap(w, DODGE_TILES / Math.max(0.3, r.speed)));
@@ -614,6 +666,7 @@ export function updateRobots(w: World, dt: number): void {
     let speed = r.speed;
     if (r.kind === 'hunter' && r.alert > 0) speed = HUNTER_CHASE * w.info.speedScale;
     if (r.boostT > 0) speed *= 2; // phantom hit by a blast: double speed for 0.5 s (owner)
+    if ((r.strikeT ?? 0) > 0) speed *= 1.3; // coming back after backing off
     if (r.slowed > 0) speed *= 1 - slimeSlow(w);
     const dist = speed * dt;
     const dx = r.tx - r.x;

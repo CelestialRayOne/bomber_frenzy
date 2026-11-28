@@ -183,3 +183,12 @@ export function levelInfo(level: number): LevelInfo {
 export function bossName(kind: BossKind): string {
   return BOSSES.find((b) => b.kind === kind)?.name ?? kind;
 }
+
+/**
+ * How sharp robot AI is on a level, 0 (level 1) to 1 (level 120 and on): robots get gradually more evasive, flank
+ * and cut you off more often, notice you from further away and fall back when hurt before striking again (owner:
+ * smarter as the levels pass).
+ */
+export function aiSmarts(level: number): number {
+  return Math.min(1, Math.max(0, (level - 1) / 119));
+}

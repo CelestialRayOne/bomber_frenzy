@@ -3,7 +3,12 @@
 // src/assets/chosen.json, and the command that installs a candidate (scripts/use-sound.mjs).
 // dev/sfx-candidates/pending.json lists ids whose set is new and still needs a pick ("NEW" badge); a candidate carried
 // over from an earlier set has `kept` ("KEPT (was #10)").
-import { MUSIC, SFX } from '../src/platform/soundIds';
+import { MUSIC, SFX as GAME_SFX } from '../src/platform/soundIds';
+import { CANDIDATE_SFX, CANDIDATE_TARGET } from './candidateSfx';
+
+// Game ids plus the candidate-only sets of dev/candidateSfx.ts (alternatives for a game sound).
+const SFX: Record<string, string> = { ...GAME_SFX, ...CANDIDATE_SFX };
+const target = (id: string): string | undefined => (CANDIDATE_TARGET as Record<string, string>)[id];
 
 interface Candidate {
   n: number;
@@ -29,6 +34,7 @@ const GROUPS: [string, string[]][] = [
   ['Bosses', ['bossRoar', 'bossShot', 'bossStomp', 'bossDeath']],
   ['Level hazards', ['portalReveal', 'portalOpen', 'teleport', 'slime', 'quantum', 'beamHum', 'conveyor', 'oxygenAlarm', 'bubbles', 'asteroidWarn', 'asteroidImpact', 'trainWarn', 'trainPass', 'toxic']],
   ['Player', ['footstep', 'playerHurt', 'playerDeath', 'gold', 'powerup', 'wallPass']],
+  ['Player death candidates', Object.keys(CANDIDATE_SFX)],
   ['UI', ['uiClick', 'uiBuy', 'uiError', 'levelWin', 'levelLose']],
   ['Music', Object.keys(MUSIC)],
 ];
@@ -157,12 +163,15 @@ function playInstalled(id: string): void {
 function command(id: string): string {
   const own = (chosen[id] ?? []).filter((x): x is number => typeof x === 'number');
   const ns = picked.get(id) ?? (own.length ? own : [focusN.get(id) ?? 1]);
+  // A candidate-only set installs into its game id (levelled to peak 0.9).
+  const to = target(id);
+  if (to) return `node scripts/use-sfx.mjs ${to} 0.9 ${ns.map((n) => `${id}:${n}`).join(' ')}`;
   return `node scripts/use-sound.mjs ${id} ${ns.join(' ')}`;
 }
 
 function renderSound(id: string): HTMLElement {
   const e = entry(id);
-  const desc = (SFX as Record<string, string>)[id] ?? (MUSIC as Record<string, string>)[id] ?? '';
+  const desc = SFX[id] ?? (MUSIC as Record<string, string>)[id] ?? '';
   const sec = document.createElement('section');
   sec.className = 'sound';
   sec.id = `s-${id}`;

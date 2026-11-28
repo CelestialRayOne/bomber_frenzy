@@ -1,4 +1,5 @@
 // Damage, deaths and drops.
+import { aiSmarts } from './levels';
 import { brickGold, robotGold, SPECIAL_NUMBERS } from './progress';
 import { isSoft, isWall } from './physics';
 import type { Dir } from './types';
@@ -60,6 +61,11 @@ export function damageRobot(w: World, r: Robot, dmg: number): void {
     r.dashHit = false;
   }
   if (r.kind === 'hunter') r.alert = 8;
+  // Later levels (owner: smarter robots): a hurt robot may back off out of reach for a moment, then come back fast.
+  if (r.kind !== 'phantom' && r.kind !== 'void' && r.hp > 0 && w.rng.chance(0.6 * aiSmarts(w.info.level))) {
+    r.retreatT = 0.9;
+    r.strikeT = 0;
+  }
   w.events.push({ e: 'robotHurt', id: r.id, x: r.x, y: r.y, dmg: d });
   if (r.hp <= 0) killRobot(w, r);
 }

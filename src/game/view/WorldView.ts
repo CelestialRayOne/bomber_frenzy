@@ -1,5 +1,6 @@
 // Draws a World: static arena sprites built once, dynamic entities synced every frame, plus effects.
 import Phaser from 'phaser';
+import { SPECIAL_NUMBERS } from '../../core/progress';
 import { DX, DY, Tile } from '../../core/types';
 import type { Bomb, Explosion, GameEvent, Pickup, Projectile, Robot, Telegraph, World } from '../../core/world';
 import { BELT_FRAMES, CRATE_VARIANTS, FLAME_FRAMES, FLOOR_VARIANTS, WALL_VARIANTS } from '../art/textures';
@@ -45,7 +46,7 @@ export class WorldView {
   private dyingRobots: RobotRig[] = [];
   private hpBars = new Map<number, Phaser.GameObjects.Graphics>();
   private projectiles = new Map<number, Img>();
-  private telegraphs = new Map<number, { imgs: Img[]; rock: Img | null; lit: boolean }>();
+  private telegraphs = new Map<number, { imgs: Img[]; rock: Img | null; lit: boolean; ring: Phaser.GameObjects.Graphics | null }>();
   private trains = new Map<number, Img[]>();
   private slimes = new Map<string, Img>();
   private puddles = new Map<string, Img>();
@@ -67,6 +68,8 @@ export class WorldView {
   private pickupIcons = new Map<number, Img>();
   /** Life bar over the cadet's head (owner): only when hurt, see-through, solid and flashing on a hit. */
   private headBar: Phaser.GameObjects.Graphics | null = null;
+  /** Wall Passer time left: a draining ring beside the cadet (owner: instead of text). */
+  private ghostTimer: Phaser.GameObjects.Graphics | null = null;
   private headHp = -1;
   private headHitT = 0;
   private bossMarks: Phaser.GameObjects.Graphics | null = null;
@@ -896,6 +899,24 @@ export class WorldView {
     });
     if (p.won && p.wonT < 0.05) this.ring(x, y - 40, 0x7ff6ff, 120);
     this.syncHeadBar(x, y, time);
+    this.syncGhostTimer(x, y, time);
+  }
+
+  private syncGhostTimer(x: number, y: number, time: number): void {
+    const p = this.w.player;
+    if (!this.ghostTimer) this.ghostTimer = this.scene.add.graphics().setDepth(9600);
+    const g = this.ghostTimer.clear();
+    if (p.ghostT <= 0 || p.dead) return;
+    const frac = Math.min(1, p.ghostT / SPECIAL_NUMBERS.wallpassDuration);
+    // The last second blinks.
+    const a = p.ghostT < 1 && Math.floor(time * 10) % 2 === 0 ? 0.35 : 1;
+    const cx = x + 52;
+    const cy = y - 128;
+    const R = 16;
+    g.fillStyle(0x060a1c, 0.75 * a).fillCircle(cx, cy, R + 4);
+    g.lineStyle(2, 0x7ff6ff, 0.35 * a).strokeCircle(cx, cy, R + 4);
+    g.fillStyle(p.ghostT < 1 ? 0xffb02e : 0x7ff6ff, 0.95 * a);
+    g.slice(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac, false).fillPath();
   }
 
   private syncHeadBar(x: number, y: number, time: number): void {
@@ -1000,6 +1021,8 @@ export class WorldView {
       const blink = 0.35 + Math.abs(Math.sin(time * (6 + k * 18))) * 0.55;
       if (!t.fired) {
         for (const i of v.imgs) i.setAlpha(blink);
+        // Knockback reach rings grow brighter as the strike nears.
+        v.ring?.setAlpha(0.45 + 0.55 * k);
         if (v.rock) {
           const fall = Phaser.Math.Clamp((k - 0.55) / 0.45, 0, 1);
           const c = t.cells[0]!;
@@ -1007,6 +1030,7 @@ export class WorldView {
         }
       } else {
         if (v.rock) v.rock.setVisible(false);
+        v.ring?.setVisible(false);
         if (t.style === 'beam') {
           // Beam hold: the warning strip becomes a laser along the row/column, flickering.
           if (!v.lit) this.lightBeam(t, v.imgs);
@@ -1020,11 +1044,12 @@ export class WorldView {
       if (seen.has(id)) continue;
       for (const i of v.imgs) i.destroy();
       v.rock?.destroy();
+      v.ring?.destroy();
       this.telegraphs.delete(id);
     }
   }
 
-  private makeTelegraph(t: Telegraph): { imgs: Img[]; rock: Img | null; lit: boolean } {
+  private makeTelegraph(t: Telegraph): { imgs: Img[]; rock: Img | null; lit: boolean; ring: Phaser.GameObjects.Graphics | null } {
     const color = t.style === 'beam' ? 0xff3fa4 : t.style === 'crate' ? 0xffd23a : t.style === 'bubble' ? 0x7fffe0 : t.style === 'asteroid' || t.style === 'meteor' ? 0xff9a3c : t.style === 'dash' ? 0xff5050 : 0xff3a4a;
     const imgs: Img[] = [];
     const round = t.style === 'asteroid' || t.style === 'meteor';
@@ -1035,7 +1060,23 @@ export class WorldView {
       imgs.push(img);
     }
     const rock = round ? this.scene.add.image(0, 0, 'asteroid').setDepth(9200).setVisible(false) : null;
-    const v = { imgs, rock, lit: false };
+    // Knockback reach (owner): rings out to the shockwave's radius, fainter the further from the impact.
+    let ring: Phaser.GameObjects.Graphics | null = null;
+    if (t.knockback && t.kbRadius !== undefined && t.cells.length) {
+      const cx = wx(t.cells.reduce((a, c) => a + c.x, 0) / t.cells.length);
+      const cy = wy(t.cells.reduce((a, c) => a + c.y, 0) / t.cells.length);
+      const R = t.kbRadius * T;
+      ring = this.scene.add.graphics().setDepth(D_OVER + 0.7).setBlendMode(Phaser.BlendModes.ADD);
+      const n = 6;
+      for (let i = n; i >= 1; i--) {
+        const f = i / n;
+        ring.fillStyle(color, 0.05 * (1 - f) + 0.02);
+        ring.fillCircle(cx, cy, R * f);
+        ring.lineStyle(3, color, 0.5 * (1 - f) + 0.08);
+        ring.strokeCircle(cx, cy, R * f);
+      }
+    }
+    const v = { imgs, rock, lit: false, ring };
     this.telegraphs.set(t.id, v);
     return v;
   }

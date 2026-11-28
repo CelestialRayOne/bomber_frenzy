@@ -21,13 +21,15 @@ const only = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : null;
 
 // Sound ids and descriptions straight from the game's list (read only).
 const idsSrc = fs.readFileSync('src/platform/soundIds.ts', 'utf8');
-function block(name) {
-  const m = new RegExp(`export const ${name} = \\{([\\s\\S]*?)\\} as const`).exec(idsSrc);
+// Candidate-only sets (alternatives for a game sound, not game ids): dev/candidateSfx.ts, listed with the SFX.
+const candSrc = fs.existsSync('dev/candidateSfx.ts') ? fs.readFileSync('dev/candidateSfx.ts', 'utf8') : '';
+function block(name, src = idsSrc) {
+  const m = new RegExp(`export const ${name} = \\{([\\s\\S]*?)\\} as const`).exec(src);
   const out = {};
   for (const [, k, d] of (m?.[1] ?? '').matchAll(/(\w+):\s*'((?:[^'\\]|\\.)*)'/g)) out[k] = d.replace(/\\'/g, "'");
   return out;
 }
-const SFX = block('SFX');
+const SFX = { ...block('SFX'), ...block('CANDIDATE_SFX', candSrc) };
 const MUSIC = block('MUSIC');
 
 /** HTML entities left in titles by older harvests. */

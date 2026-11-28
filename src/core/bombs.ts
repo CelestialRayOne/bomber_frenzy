@@ -12,7 +12,9 @@ export const CHAIN_DELAY = 0.1;
 /** Void bots unleashed by a destroyed cursed portal (owner: 20, one a second). */
 export const CURSE_BOTS = 40;
 /** Seconds a cursed portal ignores blasts after its warning (owner: a grace period). */
-export const CURSE_GRACE = 2.5;
+export const CURSE_GRACE = 1.5;
+/** Kicked bombs move at this fraction of their speed through toxic sludge (owner: 50% slower). */
+export const TOXIC_BOMB_SLOW = 0.5;
 /** How long a blast's flames burn (owner: 0.1 s shorter than the first 0.55). */
 export const FLAME_LIFE = 0.45;
 
@@ -157,7 +159,11 @@ function slideBomb(w: World, b: Bomb, dt: number): void {
     if (b.slideDir === null) return;
   }
   const d = b.slideDir;
-  let dist = b.slideSpeed * dt;
+  // Kicked bombs slide at half speed through toxic sludge (owner).
+  const sx = Math.round(b.x);
+  const sy = Math.round(b.y);
+  const sludge = b.kicked && (w.hazards.toxic?.[sy * w.W + sx] === 1 || w.hazards.puddles.some((pp) => pp.x === sx && pp.y === sy));
+  let dist = b.slideSpeed * dt * (sludge ? TOXIC_BOMB_SLOW : 1);
   while (dist > 1e-6 && b.slideDir !== null) {
     const cx = Math.round(b.x);
     const cy = Math.round(b.y);

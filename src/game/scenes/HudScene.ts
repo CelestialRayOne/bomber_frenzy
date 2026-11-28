@@ -27,6 +27,9 @@ export class HudScene extends Phaser.Scene {
   private portalIcon!: Phaser.GameObjects.Image;
   /** This level's hidden upgrade: dim until found, then lit (with its icon when found this run). */
   private upIcon!: Phaser.GameObjects.Image;
+  /** The hidden upgrade drawn like its pickup (gold orb + icon), with a check badge once collected. */
+  private upOrb!: Phaser.GameObjects.Image;
+  private upBadge!: Phaser.GameObjects.Image;
   private upKey = '';
   private robotIcon!: Phaser.GameObjects.Image;
   private overlay: Phaser.GameObjects.Container | null = null;
@@ -68,7 +71,9 @@ export class HudScene extends Phaser.Scene {
     this.oxyText = text(this, 0, 0, '', 16, CSS.cyan).setOrigin(0.5);
     this.hintText = text(this, 0, 0, '', 15, CSS.dim).setOrigin(1, 1);
     this.portalIcon = this.add.image(0, 0, 'icon_portal');
-    this.upIcon = this.add.image(0, 0, 'icon_mystery');
+    this.upOrb = this.add.image(0, 0, 'orb');
+    this.upIcon = this.add.image(0, 0, 'icon_plus');
+    this.upBadge = this.add.image(0, 0, 'icon_check').setVisible(false);
     this.robotIcon = this.add.image(0, 0, 'icon_robot');
     this.pauseBtn = button(this, 0, 0, 52, 44, '', () => this.play.togglePause(), { icon: 'icon_pause', iconScale: 0.7 });
     if (this.touch) this.buildTouch();
@@ -239,7 +244,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     if (ev.e === 'reveal' && ev.what === 'upgrade') this.toast('HIDDEN UPGRADE FOUND! GRAB IT!', CSS.gold);
     if (ev.e === 'reveal' && ev.what === 'portal') this.toast(this.play.world.portal.open ? 'PORTAL FOUND!' : 'PORTAL FOUND (LOCKED)', CSS.cyan);
     if (ev.e === 'bossEnrage') this.toast(`${this.play.world.boss?.name.toUpperCase() ?? 'BOSS'} IS ENRAGED!`, CSS.red);
-    if (ev.e === 'ghostWarn') this.toast('WALL PASSER ENDING', CSS.orange);
+    // Wall Passer ending: the ring beside the cadet blinks instead (owner: no text).
     if (ev.e === 'oxygenLow') this.toast('OXYGEN LOW!', CSS.red);
     if (ev.e === 'special') this.toast('SPECIAL DROPPED! GRAB IT!', CSS.gold);
   }
@@ -443,7 +448,10 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       const label = text(this, 0, 0, '', 16, CSS.ink).setOrigin(0.5);
       const b = { zone, x: 0, y: 0, r: 40, kind, icon: img, label };
       zone.on('pointerdown', () => {
-        if (kind === 'bomb') this.play.input2.pressBomb();
+        if (kind === 'bomb') {
+          this.play.input2.pressBomb();
+          this.play.input2.bombHeldTouch = true;
+        }
         else if (kind === 'special') {
           this.play.input2.pressSpecial();
           this.play.input2.specialHeldTouch = true;
@@ -452,6 +460,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       });
       const up = () => {
         if (kind === 'special') this.play.input2.specialHeldTouch = false;
+        if (kind === 'bomb') this.play.input2.bombHeldTouch = false;
       };
       zone.on('pointerup', up);
       zone.on('pointerout', up);
@@ -588,17 +597,32 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     this.robotText.setPosition(width / 2 + 130, h / 2 - 13);
     const portalLevel = true;
     this.portalIcon.setVisible(portalLevel).setPosition(width / 2 + 185, h / 2).setAlpha(w.portal.revealed ? 1 : 0.3).setTint(w.portal.open ? 0xffffff : 0xff6070);
-    // Hidden upgrade status (owner): faint gold orb = still hidden here; lit = found.
+    // Hidden upgrade status (owner: make it obvious, drawn like the pickup itself). Still hidden: a dim grey orb with a
+    // "+". Out of its brick, waiting on the floor: the gold orb pulses. Collected: bright gold with a green check badge
+    // (the upgrade's own icon when found this run).
     const got = ctx().progress.found.includes(w.info.level);
-    const key = got && this.play.foundUpgrade ? `icon_${this.play.foundUpgrade}` : got ? 'icon_check' : 'icon_mystery';
-    if (key !== this.upKey) {
-      this.upKey = key;
+    const loose = !got && w.pickups.find((pk) => pk.kind === 'upgrade' && !pk.wins);
+    const state = got ? 'got' : loose ? 'loose' : 'hidden';
+    const key = got && this.play.foundUpgrade ? `icon_${this.play.foundUpgrade}` : loose && loose.upgrade ? `icon_${loose.upgrade}` : 'icon_plus';
+    const ux = width / 2 + (portalLevel ? 236 : 189);
+    const uy = h / 2;
+    const now = this.time.now / 1000;
+    if (key + state !== this.upKey) {
+      this.upKey = key + state;
       this.upIcon.setTexture(key);
-      if (got) this.tweens.add({ targets: this.upIcon, scale: { from: 1.2, to: 0.5 }, duration: 500, ease: 'Back.easeOut' });
+      if (got) {
+        this.tweens.add({ targets: this.upIcon, scale: { from: 1.2, to: 0.55 }, duration: 500, ease: 'Back.easeOut' });
+        this.tweens.add({ targets: this.upOrb, scale: { from: 1, to: 0.44 }, duration: 500, ease: 'Back.easeOut' });
+      }
     }
-    // Faint "?" while still hidden; the upgrade's icon once found (a check mark on a replay, already found before).
-    this.upIcon.setPosition(width / 2 + (portalLevel ? 232 : 185), h / 2).setAlpha(got ? 1 : 0.4);
-    if (!this.tweens.isTweening(this.upIcon)) this.upIcon.setScale(0.5);
+    const pulse = state === 'loose' ? 0.5 + 0.5 * Math.sin(now * 8) : 0;
+    this.upOrb.setPosition(ux, uy).setTint(state === 'hidden' ? 0x8a8a8a : 0xffd23a).setAlpha(state === 'hidden' ? 0.3 : state === 'loose' ? 0.55 + 0.35 * pulse : 0.9);
+    this.upIcon.setPosition(ux, uy).setAlpha(state === 'hidden' ? 0.35 : 1).setTint(state === 'hidden' ? 0x9a9a9a : 0xffffff);
+    if (!this.tweens.isTweening(this.upIcon)) {
+      this.upIcon.setScale(state === 'loose' ? 0.55 + 0.08 * pulse : 0.55);
+      this.upOrb.setScale(state === 'loose' ? 0.44 + 0.05 * pulse : 0.44);
+    }
+    this.upBadge.setVisible(got).setPosition(ux + 17, uy + 15).setScale(0.36).setTint(0x5dff7a);
     // Boss bar.
     const b = w.boss;
     if (b && b.awake && !b.dead) {
@@ -631,7 +655,8 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
         : `[${keyLabel(k.special?.[0] ?? 'KeyQ')}] ${s.name} ×${p.quota}`);
     }
     if (load.specials.move === 'wallpass') {
-      hints.push(`[${keyLabel(k.ability?.[0] ?? 'KeyE')}] Wall Passer ${p.ghostT > 0 ? `ACTIVE ${p.ghostT.toFixed(1)}s` : p.ghostCd > 0 ? `${Math.ceil(p.ghostCd)}s` : 'READY'}`);
+      // While active, the ring beside the cadet shows the time left (owner: no text).
+      if (p.ghostT <= 0) hints.push(`[${keyLabel(k.ability?.[0] ?? 'KeyE')}] Wall Passer ${p.ghostCd > 0 ? `${Math.ceil(p.ghostCd)}s` : 'READY'}`);
     }
     if (load.specials.bomb === 'line') hints.push(`Line bombs: press ${keyLabel(k.bomb?.[0] ?? 'Space')} twice`);
     this.hintText.setVisible(!this.touch && hints.length > 0).setText(hints.join('\n'));
@@ -691,7 +716,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
           bg.slice(b.x, b.y, b.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (p.ghostCd / cd), false);
           bg.fillPath();
           b.label.setText(`${Math.ceil(p.ghostCd)}`);
-        } else b.label.setText(p.ghostT > 0 ? `${p.ghostT.toFixed(0)}` : '');
+        } else b.label.setText('');
       }
     }
   }
