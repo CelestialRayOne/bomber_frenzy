@@ -51,14 +51,16 @@ export function step(w: World, input: Input = NO_INPUT, dt = STEP): void {
   }
   // Cursed portal destroyed: void bots come out one a second; the portal is gone (owner).
   const cu = w.curse;
+  if (cu?.graceT) cu.graceT = Math.max(0, cu.graceT - dt);
   if (cu?.broken && cu.spawnLeft > 0 && !w.player.dead) {
     cu.spawnT -= dt;
     if (cu.spawnT <= 0) {
       cu.spawnT = 0.25; // owner: one every 0.25 s
       cu.spawnLeft--;
       const r = makeRobot(w, 'void', w.portal.x, w.portal.y, true);
-      r.speed = w.load.speed * 0.7; // owner: 70% of the cadet's speed
-      r.ai = 'chaser';
+      r.speed = w.load.speed * 0.8; // owner: 80% of the cadet's speed
+      // Owner: a very few are smarter and cut you off (head for the spot ahead of you); the rest chase.
+      r.ai = cu.spawnLeft % 8 === 3 ? 'ambusher' : 'chaser';
       r.aggro = Infinity;
       r.meleeCd = 0.4;
       w.robots.push(r);

@@ -108,6 +108,8 @@ export interface Robot {
   minion: boolean;
   /** Phantom: seconds of double speed left after a blast hit it (owner). */
   boostT: number;
+  /** World time of the last hit taken (0.45 s of invulnerability follow). */
+  hurtAt?: number;
   /** Splitter: time until it can kick a bomb again, and the kick animation timer (owner). */
   kickCd: number;
   kickT: number;
@@ -384,6 +386,8 @@ export interface Curse {
   maxHp: number;
   /** Warned that it is about to give (owner: a hint that something bad will happen). */
   warned: boolean;
+  /** Seconds left of the grace period after the warning (no damage meanwhile). */
+  graceT?: number;
   broken: boolean;
   /** Void bots still to come out, and the time to the next one. */
   spawnLeft: number;

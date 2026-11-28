@@ -41,8 +41,14 @@ export function dropBrickGold(w: World, x: number, y: number): void {
   spawnPickup(w, 'gold', x, y, Math.max(1, Math.round(brickGold(w.info.level) * goldMult(w))));
 }
 
+/** Seconds a robot can't be hurt again after a hit. */
+export const ROBOT_IFRAMES = 0.45;
+
 export function damageRobot(w: World, r: Robot, dmg: number): void {
   if (r.state === 'dying' || dmg <= 0) return;
+  // Owner: 0.45 s of invulnerability after each hit, so two flames back to back count once (robots only).
+  if (r.hurtAt !== undefined && w.time - r.hurtAt < ROBOT_IFRAMES) return;
+  r.hurtAt = w.time;
   const d = Math.max(1, Math.round(dmg));
   r.hp -= d;
   r.flash = 0.18;
@@ -76,7 +82,8 @@ export function killRobot(w: World, r: Robot): void {
     pk.wins = true;
     w.events.push({ e: 'curseReward', x: cx, y: cy });
   }
-  if (!r.minion) {
+  // Void bots pay scraps like regular robots (owner); other summoned robots don't.
+  if (!r.minion || r.kind === 'void') {
     // Scattered over up to 3 pieces on the robot's cell and the open cells right around it (owner).
     const total = Math.max(1, Math.round(robotGold(w.info.level, r.kind) * goldMult(w)));
     const spots: [number, number][] = [[cx, cy]];

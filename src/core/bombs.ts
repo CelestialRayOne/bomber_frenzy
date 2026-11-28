@@ -10,7 +10,9 @@ export const FUSE = 2.2;
 /** Delay before a bomb hit by flames goes off (owner: 0.1 s). */
 export const CHAIN_DELAY = 0.1;
 /** Void bots unleashed by a destroyed cursed portal (owner: 20, one a second). */
-export const CURSE_BOTS = 20;
+export const CURSE_BOTS = 40;
+/** Seconds a cursed portal ignores blasts after its warning (owner: a grace period). */
+export const CURSE_GRACE = 2.5;
 /** How long a blast's flames burn (owner: 0.1 s shorter than the first 0.55). */
 export const FLAME_LIFE = 0.45;
 
@@ -379,9 +381,13 @@ function applyFlames(w: World, ex: Explosion): void {
   // It only takes damage once it is open, i.e. every regular robot (and any boss) is dead (owner).
   if (cu && !cu.broken && w.portal.revealed && w.portal.open && !ex.hit.has(-2) && onCell(w.portal.x, w.portal.y)) {
     ex.hit.add(-2);
-    cu.hp -= ex.damage;
-    if (!cu.warned && cu.hp <= cu.maxHp * 0.3 && cu.hp > 0) {
+    // After the warning it can't be hurt for a moment (owner: bombs already ticking must not finish it off).
+    if ((cu.graceT ?? 0) <= 0) cu.hp -= ex.damage;
+    if (!cu.warned && cu.hp <= cu.maxHp * 0.3) {
+      // Always warns first, even if this blast would have destroyed it outright.
       cu.warned = true;
+      cu.hp = Math.max(1, cu.hp);
+      cu.graceT = CURSE_GRACE;
       w.events.push({ e: 'curseWarn', x: w.portal.x, y: w.portal.y });
     }
     if (cu.hp <= 0) {

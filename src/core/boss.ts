@@ -165,8 +165,7 @@ function killBoss(w: World): void {
   w.events.push({ e: 'bossDie', x: b.x, y: b.y });
   w.telegraphs = [];
   w.projectiles = [];
-  // Minions die with their master.
-  for (const r of w.robots) if (r.minion && r.state !== 'dying') { r.hp = 0; r.state = 'dying'; r.timer = 0; w.events.push({ e: 'robotDie', id: r.id, kind: r.kind, x: r.x, y: r.y, dir: r.dir }); }
+  // Its summoned robots outlive it (owner): they have to be cleared like the rest.
   const spot = nearestCell(w, cx, cy, (x, y) => !isWall(w, x, y) && !isSoft(w, x, y)) ?? [cx, cy];
   const special = !!w.info.reward && !w.rewardOwned;
   if (special) {
@@ -232,7 +231,8 @@ function startAttack(w: World, b: BossState, atk: Attack): void {
     }
     case 'summon': {
       const alive = w.robots.filter((r) => r.state !== 'dying').length;
-      const n = Math.min(atk.n, Math.max(0, 12 - alive));
+      // Owner: slightly more adds (one more per summon, a higher cap).
+      const n = Math.min(atk.n + 1, Math.max(0, 14 - alive));
       for (let k = 0; k < n; k++) {
         const kind = Array.isArray(atk.kind) ? w.rng.pick(atk.kind) : atk.kind;
         const spot = nearestCell(w, Math.round(b.x - 0.5) + w.rng.int(-3, 3), Math.round(b.y - 0.5) + w.rng.int(-3, 3),

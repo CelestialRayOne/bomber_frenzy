@@ -55,6 +55,7 @@ export class WorldView {
   private portalSwirl: Img;
   /** Faint hint glow on the portal's brick, 15 s after it unlocks while still hidden (owner). */
   private portalHint: Img;
+  private hintGlow: Img | null = null;
   /** A cursed portal (easter egg) glows with a faint, eerie red-violet light (owner). */
   private portalCurse: Img;
   /** Cracks over a destroyed cursed portal (owner: it stays there, slightly cracked). */
@@ -591,7 +592,8 @@ export class WorldView {
       this.portalImg.setVisible(false);
       this.portalSwirl.setVisible(false);
     }
-    const hint = !w.portal.revealed && !w.curse?.broken && w.portal.open && w.portal.openedAt !== undefined && w.time - w.portal.openedAt > 15;
+    // Straight away once the robots are dead (owner), as a smooth glow over the brick rather than a blink.
+    const hint = !w.portal.revealed && !w.curse?.broken && w.portal.open;
     this.portalHint.setVisible(hint);
     // Owner: more obvious. A strong pulsing glow, and the brick itself flashes cyan.
     const hintBrick = this.crates.get(w.portal.y * w.W + w.portal.x);
@@ -599,18 +601,16 @@ export class WorldView {
       const k = (Math.sin(time * 4) + 1) / 2;
       this.portalHint.setAlpha(0.35 + k * 0.45).setScale(1.6 + k * 0.35);
       if (hintBrick) {
-        // A bright cyan blink once per pulse, plain brick the rest of the time.
-        if (k > 0.72) {
-          hintBrick.setTint(0x9ff8ff);
-          hintBrick.setTintMode(Phaser.TintModes.FILL);
-          hintBrick.setAlpha(0.55 + (1 - k) * 1.2);
-        } else {
-          hintBrick.clearTint();
-          hintBrick.setTintMode(Phaser.TintModes.MULTIPLY);
-          hintBrick.setAlpha(1);
+        // The brick stays as it is; an additive cyan copy over it breathes in and out (owner: smooth).
+        if (!this.hintGlow || this.hintGlow.texture.key !== hintBrick.texture.key) {
+          this.hintGlow?.destroy();
+          this.hintGlow = this.scene.add.image(hintBrick.x, hintBrick.y, hintBrick.texture.key, hintBrick.frame.name)
+            .setOrigin(hintBrick.originX, hintBrick.originY).setBlendMode(Phaser.BlendModes.ADD).setTint(0x7ff6ff);
         }
-      }
-    }
+        this.hintGlow.setVisible(hintBrick.visible).setPosition(hintBrick.x, hintBrick.y).setScale(hintBrick.scaleX, hintBrick.scaleY)
+          .setDepth(hintBrick.depth + 0.01).setAlpha(0.15 + k * 0.55);
+      } else this.hintGlow?.setVisible(false);
+    } else this.hintGlow?.setVisible(false);
 
     this.syncBombs(time);
     this.syncFlames(dt);

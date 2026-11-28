@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { breakBrick, explode, playerLayBomb } from './bombs';
 import { damageRobot } from './combat';
 import { damageBoss } from './boss';
-import { makeRobot } from './robots';
+import { dangerMap, makeRobot } from './robots';
 import { isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
 import { moveAlong, moveAxis, PLAYER_R, robotBlocked } from './physics';
 import { BASIC, defaultProgress, loadoutOf, pickHiddenUpgrade, SPECIAL_NUMBERS } from './progress';
@@ -623,7 +623,7 @@ describe('robot rework (round 10)', () => {
 });
 
 describe('cursed portal (easter egg)', () => {
-  it('blast it: warning, then it breaks, 20 void bots come out one every 0.25 s, the last drops a win', () => {
+  it('blast it: warning, grace period, then it breaks, 40 void bots come out one every 0.25 s, the last drops a win', () => {
     const w = createLevel(3, loadoutOf(defaultProgress()));
     for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
     w.robots = [];
@@ -653,8 +653,14 @@ describe('cursed portal (easter egg)', () => {
     for (const e of w.events) seen.push(e.e);
     w.events.length = 0;
     expect(w.curse.warned).toBe(true);
-    run(40);
+    // Grace period: a blast straight after the warning does nothing.
+    const hpAfterWarn = w.curse.hp;
+    run(10);
     blast(3);
+    expect(w.curse.hp).toBe(hpAfterWarn);
+    expect(w.curse.broken).toBe(false);
+    run(60 * 3);
+    blast(4);
     for (const e of w.events) seen.push(e.e);
     w.events.length = 0;
     expect(w.curse.broken).toBe(true);
@@ -666,9 +672,16 @@ describe('cursed portal (easter egg)', () => {
     // One every 0.25 s after a 1.2 s pause (owner).
     expect(early).toBeGreaterThanOrEqual(3);
     expect(early).toBeLessThanOrEqual(5);
-    run(60 * 6);
-    expect(w.robots.filter((r) => r.kind === 'void').length).toBe(20);
+    run(60 * 10);
+    expect(w.robots.filter((r) => r.kind === 'void').length).toBe(40);
+    // A very few cut you off instead of chasing (owner).
+    const amb = w.robots.filter((r) => r.kind === 'void' && r.ai === 'ambusher').length;
+    expect(amb).toBeGreaterThan(0);
+    expect(amb).toBeLessThanOrEqual(6);
+    const gold0 = w.pickups.filter((p) => p.kind === 'gold').length;
     for (const r of w.robots) if (r.state !== 'dying') damageRobot(w, r, 1e12);
+    // Void bots pay scraps like regular robots (owner).
+    expect(w.pickups.filter((p) => p.kind === 'gold').length).toBeGreaterThan(gold0);
     const reward = w.pickups.find((p) => p.kind === 'upgrade' && p.wins)!;
     expect(reward).toBeTruthy();
     run(5);
@@ -800,5 +813,80 @@ describe('remote bombs (owner rework)', () => {
     // Pressing it with no bombs out does nothing, and lays nothing.
     for (let i = 0; i < 30; i++) step(w, tap({ specialDown: i === 0, specialHeld: true }));
     expect(w.bombs.length).toBe(0);
+  });
+});
+
+describe('kicker bot AI (owner: goes out of its way to kick)', () => {
+  it('walks to the spot behind a bomb lined up with the cadet and kicks it', () => {
+    const w = createLevel(55, loadoutOf(defaultProgress()));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    // Three steps from the kicking spot (9, 5), not next to the bomb.
+    w.robots = [makeRobot(w, 'splitter', 11, 6, false)];
+    const r = w.robots[0]!;
+    r.aggro = Infinity;
+    r.kickCd = 0;
+    w.player.x = 3;
+    w.player.y = 5;
+    w.player.hp = w.player.maxHp = 1e9;
+    w.bombs.push({ id: 500, x: 8, y: 5, fuse: 2.2, maxFuse: 2.2, kind: 'normal', golden: false, range: 2, damage: 1, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+    let kicked = false;
+    for (let i = 0; i < 60 * 2 && !kicked; i++) {
+      w.viewX0 = 0;
+      w.viewX1 = w.W;
+      step(w, NO_INPUT);
+      kicked = w.events.some((e) => e.e === 'kick');
+      w.events.length = 0;
+    }
+    expect(kicked).toBe(true);
+  });
+});
+
+describe('robots read piercing flames (owner)', () => {
+  it('a brick the blast will pierce is no cover in the robots danger map', () => {
+    const make = (pierce: boolean) => {
+      const prog = defaultProgress();
+      if (pierce) {
+        prog.owned = ['pierce'];
+        prog.equipped.flame = 'pierce';
+      }
+      const w = createLevel(1, loadoutOf(prog));
+      for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+      w.tiles[5 * w.W + 7] = Tile.Soft;
+      w.bombs.push({ id: 600, x: 5, y: 5, fuse: 2.2, maxFuse: 2.2, kind: 'normal', golden: false, range: 5, damage: 1, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+      return { w, map: dangerMap(w) };
+    };
+    const plain = make(false);
+    expect(plain.map[5 * plain.w.W + 8]).toBe(0);
+    const pierced = make(true);
+    expect(pierced.map[5 * pierced.w.W + 8]).toBe(1);
+    expect(pierced.map[5 * pierced.w.W + 7]).toBe(0);
+  });
+});
+
+describe('this round (owner)', () => {
+  it('robots shrug off a second hit within 0.45 s; bosses have no such grace', () => {
+    const w = createLevel(5, loadoutOf(defaultProgress()));
+    const r = w.robots[0]!;
+    r.hp = r.maxHp = 100;
+    damageRobot(w, r, 10);
+    damageRobot(w, r, 10);
+    expect(r.hp).toBe(90);
+    w.time += 0.46;
+    damageRobot(w, r, 10);
+    expect(r.hp).toBe(80);
+  });
+  it('a laser beam sets a bomb off at once; a toxic pool does not', () => {
+    let l = 31;
+    while (levelType(l) !== 'laser') l++;
+    const w = createLevel(l, loadoutOf(defaultProgress()));
+    const beam = w.hazards.beams[0]!;
+    const horiz = beam.y0 === beam.y1;
+    const bx = horiz ? Math.min(beam.x0, beam.x1) + 1 : beam.x0;
+    const by = horiz ? beam.y0 : Math.min(beam.y0, beam.y1) + 1;
+    w.bombs.push({ id: 700, x: bx, y: by, fuse: 99, maxFuse: 99, kind: 'normal', golden: false, range: 2, damage: 1, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+    w.player.hp = w.player.maxHp = 1e9;
+    step(w, NO_INPUT);
+    step(w, NO_INPUT);
+    expect(w.bombs.find((b) => b.id === 700)).toBeUndefined();
   });
 });

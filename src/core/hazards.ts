@@ -95,23 +95,34 @@ function updateQuantum(w: World): void {
   });
 }
 
+/** Lasers and toxic pools hurt every 0.5 s, the same amount (owner). */
+const HAZARD_TICK = 0.5;
+const HAZARD_DMG = 12;
+
+function onBeamLine(w: World, cx: number, cy: number): World['hazards']['beams'][number] | undefined {
+  return w.hazards.beams.find((b) => (b.y0 === b.y1 ? b.y0 === cy && cx > Math.min(b.x0, b.x1) && cx < Math.max(b.x0, b.x1)
+    : b.x0 === cx && cy > Math.min(b.y0, b.y1) && cy < Math.max(b.y0, b.y1)));
+}
+
 function updateBeams(w: World, dt: number): void {
   const cells = w.hazards.beamCells;
   const p = w.player;
   p.beamTick = Math.max(0, p.beamTick - dt);
-  if (!cells || p.dead) return;
+  if (!cells) return;
+  // A bomb in a beam goes off at once (owner).
+  for (const b of w.bombs) if (b.fuse > 0 && !b.slideDir && cells[Math.round(b.y) * w.W + Math.round(b.x)] && onBeamLine(w, Math.round(b.x), Math.round(b.y))) b.fuse = 0;
+  if (p.dead) return;
   const cx = Math.round(p.x);
   const cy = Math.round(p.y);
   if (!cells[cy * w.W + cx]) return;
   // Close to the beam line (the beam runs through cell centres).
-  const beam = w.hazards.beams.find((b) => (b.y0 === b.y1 ? b.y0 === cy && cx > Math.min(b.x0, b.x1) && cx < Math.max(b.x0, b.x1)
-    : b.x0 === cx && cy > Math.min(b.y0, b.y1) && cy < Math.max(b.y0, b.y1)));
+  const beam = onBeamLine(w, cx, cy);
   if (!beam) return;
   const off = beam.y0 === beam.y1 ? Math.abs(p.y - cy) : Math.abs(p.x - cx);
   if (off > 0.4) return;
   if (p.beamTick <= 0) {
-    p.beamTick = 2;
-    damagePlayer(w, Math.round(12 * w.info.dmgScale), 'a laser beam');
+    p.beamTick = HAZARD_TICK;
+    damagePlayer(w, Math.round(HAZARD_DMG * w.info.dmgScale), 'a laser beam');
   }
 }
 
@@ -224,8 +235,9 @@ function updateToxic(w: World, dt: number): void {
   const cy = Math.round(p.y);
   const inPool = w.hazards.toxic?.[cy * w.W + cx] === 1 || w.hazards.puddles.some((pp) => pp.x === cx && pp.y === cy);
   if (inPool && p.toxicTick <= 0) {
-    p.toxicTick = 0.8;
-    damagePlayer(w, Math.round(6 * w.info.dmgScale), 'toxic sludge');
+    // Same damage and rate as a laser (owner); toxic doesn't touch bombs.
+    p.toxicTick = HAZARD_TICK;
+    damagePlayer(w, Math.round(HAZARD_DMG * w.info.dmgScale), 'toxic sludge');
     w.events.push({ e: 'toxic' });
   }
 }

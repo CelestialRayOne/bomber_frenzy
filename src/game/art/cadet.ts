@@ -26,6 +26,12 @@ export const CADET_BLUE: CadetColors = {
   trim: hex('#e6f2ff'),
 };
 
+/** Void bots (owner): an evil version of the cadet. Black armour, blood-red eyes and lights. */
+export const CADET_VOID: CadetColors = {
+  suit: hex('#1c1622'), plate: hex('#3a2e44'), under: hex('#07050b'), visor: hex('#14000a'), light: hex('#ff2a3a'),
+  trim: hex('#7a2a34'),
+};
+
 export interface PartSpec {
   key: string;
   w: number;

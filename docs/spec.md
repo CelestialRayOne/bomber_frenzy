@@ -74,7 +74,8 @@ building, tunable at any time; change this file when a choice changes.
   evenly everywhere at once, never past its own square
   **(owner)** (visual only; the cell still never hurts anyone). It visibly crumbles and blocks
   the way for about 0.3 s before anyone can walk through **(owner)**.
-- Flames hit each unit once per explosion, with no invulnerability frames for anyone **(owner)**. Your own flames
+- Flames hit each unit once per explosion. The player has no invulnerability frames **(owner)**; robots (not
+  bosses) can't be hurt again for 0.45 s after a hit, so two flames back to back count once **(owner)**. Your own flames
   hurt you as much as they hurt robots **(owner)**, minus Flame Shield.
 - Knockback **(owner)**: only the flames push the player, never standing near a blast **(owner)**. The closer the
   player is to the bomb, the further the push, up to 2.4 tiles. Asteroid impacts knock back too; robot melee does not **(owner)**. Upgrading Magnet Skates
@@ -84,7 +85,8 @@ building, tunable at any time; change this file when a choice changes.
 
 - Regular level: kill every robot and find the portal hidden in a soft brick. A portal found early stays locked
   until all robots are dead **(owner)**. Killing every robot does not reveal where the portal is **(owner)**; if
-  it is still hidden 15 s after it unlocks, its brick glows and blinks cyan **(owner: obvious)**.
+  it is still hidden when it unlocks, its brick glows cyan straight away **(owner)**, a smooth breathing glow over the
+  brick rather than a blink **(owner)**.
 - Boss level: the boss is spawned at the far right of the map **(owner)**. Bosses 1-12 (levels 10-120) drop their special
   power-up; picking it up unlocks it at once **(owner)**. Every boss level is finished through the hidden portal,
   like any level **(owner)**. A boss whose special you already own drops extra scraps instead (x2.5 its scrap
@@ -130,7 +132,7 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 | Hunter | green **(owner)** | 6 | wander 0.75, chase 1.5 (1/2) **(owner)** | 32 | Wanders until it sees the player (shorter sight than other bots) or takes damage **(owner)**, then rushes in |
 | Charger | orange | 16 | 1.0, dash 10 (faster with the level) **(owner)** | 28 | Lined up with the player with nothing in between, from up to 12 tiles away (owner: from a distance, not just up close): revs up, then dashes in a straight line until it hits something. Dash hit = 2.5x melee (25 base) **(owner)**. No stun after the dash; 2 s before it can charge again **(owner)** |
 | Phantom | purple | 31 | 1.0 | 24 | Floats through bricks and bombs **(owner)**. Evasive: keeps out of blast lines, hiding in bricks **(owner)**. Hurt, it rushes straight at you through everything for 1 s at double speed, then drops back onto the grid **(owner)**. A blast hit also gives it double speed for 0.5 s **(owner)** |
-| Kicker (id `splitter`) | silver **(owner)** | 51 | 1.2 | 30 | A new bot replacing the splitter, no splitting **(owner)**: a bomb right next to it with the cadet further along that line (in lane, clear run up to 10 tiles) gets kicked at the cadet at 7 tiles/s (faster with the level); 4.5 s cooldown (choice) |
+| Kicker (id `splitter`) | silver **(owner)** | 51 | 1.2 | 30 | A new bot replacing the splitter, no splitting **(owner)**: a bomb right next to it with the cadet further along that line (in lane, clear run up to 10 tiles) gets kicked at the cadet at 7 tiles/s (faster with the level); 3 s cooldown (choice). It goes out of its way to kick **(owner)**: it walks to the cell behind any bomb within reach that lines up with the cadet, if it can get there before the bomb goes off |
 
 - Robot AI is idle while the robot is off screen (plus a 1-tile margin) **(owner)**.
 - Robots overlap each other and the player **(owner)**. Bombs block them. Melee attacks have a wind-up animation
@@ -152,11 +154,12 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
   from behind), ambusher (heads for where you are going), drifter (clumsy, a bit random), cautious (keeps out of
   bomb blast lines and usually wanders off somewhere safe rather than camping next to a bomb: owner, less smart), dodger **(owner: clever, dodges bombs, but still killable)**:
   chases hard and escapes a blast line when a bomb is about to go off; choice: it only notices bombs that will go off
-  within the time it needs to walk ~1.3 tiles, only at a cell centre, 70% of the time. The green hunter is cautious 35% of the time, otherwise random
+  within the time it needs to walk ~1.3 tiles (robots read blasts as they really are: piercing flames go through the
+  bricks they will pierce **(owner)**), only at a cell centre, 70% of the time. The green hunter is cautious 35% of the time, otherwise random
   like the rest **(owner: they waited for bombs too much)**. Choice: chasers are twice as common as each of the others.
 - HP and damage scale with the level number **(owner)**.
 - Tuning (choice): robot HP grows 7% of base per level, robot damage 3%. Bosses grow 5% of base per level from 220
-  base HP. Damage and max HP have 80 levels of +2 damage / +10 HP (twice the levels at half the step, once the
+  base HP. Damage and max HP have 80 levels of +2 damage / +4 HP (owner: was +10; applies to levels already bought) (twice the levels at half the step, once the
   hidden level upgrades arrived), range/speed/bombs keep their owner caps. Prices are set so a player who spends as they go
   keeps meeting walkers that die in one hit and sturdier robots that take two or three, survives 10-30 melee hits,
   and still has upgrades to buy past level 110. `src/core/balance.test.ts` checks this curve.
@@ -187,6 +190,10 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 | 15 | 150 | Omega Prime | quantum | scraps |
 
 - Gearhead, the first boss, has no ranged attacks: only its stomp and its robot summons **(owner)**.
+- Summons bring one more robot than before (cap 14 alive) **(owner: slightly more)**, and summoned robots outlive their
+  boss **(owner)**: they have to be cleared before the portal opens. If robots remain when the boss dies the game says
+  "BOSS DOWN! CLEAR THE REMAINING BOTS", and picking up the special says to clear them instead of to find the portal
+  **(owner)**.
 
 - The boss warning is a slim strip near the top for about 1.7 s **(owner: it covered too much)**.
 - The floor squares under a boss are outlined, so you can see exactly which squares it is on **(owner)**.
@@ -208,12 +215,15 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
   it, but only once every regular robot (and any boss) is dead, i.e. once the portal is open **(owner)**. Once found, it glows slightly with a violet light, so it can be told apart from an
   ordinary portal **(owner)**. It doesn't flash or react to hits **(owner)**, until it is close to breaking: then a warning that something bad is
   about to happen (the screen shakes, a growl, "THE PORTAL IS CLOSE TO BEING DESTROYED..." **(owner)**).
-- Destroying it: the portal stays where it is, dark and cracked, and can no longer be entered **(owner)**; and 20 void bots come out of it, one every 0.25 s **(owner)**. They move
-  at 70% of the cadet's speed **(owner)** and walk straight at the cadet without ever stopping, no evasion **(owner)**, never
+- Destroying it: the portal stays where it is, dark and cracked, and can no longer be entered **(owner)**; and 40 void bots come out of it, one every 0.25 s **(owner)**. They move
+  at 80% of the cadet's speed **(owner)** and walk straight at the cadet without ever stopping, no evasion **(owner)**, never
   sleep, and have buffed HP (60 base), damage (18 base) and melee speed (wind-up /1.6, cooldown /2) **(owner)**.
-  Black and very menacing **(owner)**, humanoid and wielding claws **(owner)**: a tall, gaunt figure with a horned
-  skull-helm and burning red eye, broad shoulders, long digitigrade legs, long arms ending in three-talon claws that
-  slash, a pulsing red aura.
+  An evil version of the cadet **(owner)**: the cadet's own model in black armour with red eyes and lights **(owner)**,
+  a pulsing red aura; no claws **(owner)**. Their melee is the cadet's kick. They break apart like the cadet and
+  the pieces fade. They drop scraps like regular robots **(owner)**. A very few (one in eight) cut you off by heading
+  for the spot ahead of you instead of chasing **(owner)**.
+- The warning always comes before it breaks, even from one big blast, and is followed by a 2.5 s grace period in
+  which blasts don't hurt it **(owner: bombs already ticking must not finish it off)**.
 - The new win condition is killing all of them **(owner)**: the last one drops a rare permanent upgrade (flame range,
   speed or bomb capacity, any upgrade if those are maxed) **(owner)**, and picking it up wins the level **(owner)**.
   It does not use up the level's own hidden upgrade. On a boss level, a special still lying around is taken too.
@@ -296,8 +306,8 @@ levels, pricier than basic upgrades **(owner)**.
   **(owner)**, and a 1 s fade-out before they vanish (still solid while fading) so cover never disappears without
   notice **(owner)**. A wall reappearing on the player kills them **(owner)**. Robots are pushed out instead **(owner)**.
   A bomb on a reappearing wall goes off. A vanished wall is fully gone (flames and units pass) **(owner)**.
-- **Laser**: always-on beams between emitter walls, blocking nothing **(owner)**. Player damage once every 2 s
-  while in a beam **(owner)**. Robots are immune **(owner)**.
+- **Laser**: always-on beams between emitter walls, blocking nothing **(owner)**. Player damage once every 0.5 s
+  while in a beam **(owner)**. A bomb in a beam goes off at once **(owner)**. Robots are immune **(owner)**.
 - **Water**: an oxygen bar that runs out; when it's empty the player dies **(owner)**. It lasts longer on wider
   maps **(owner)**.
 - **Asteroid**: impacts on floor tiles only (never on walls or bricks), announced by a flashing circle **(owner)**.
@@ -308,7 +318,8 @@ levels, pricier than basic upgrades **(owner)**.
 - **Train**: full-width horizontal tracks. Trains come out of tunnels on the far right **(owner)**. A "!" warning and
   the track flashing red 3 s before a train passes **(owner)**. Very fast, but not instant **(owner)**. A hit kills
   the player instantly **(owner)**, sets off any bomb it runs over **(owner)** and pushes robots aside unhurt **(owner)**.
-- **Toxic**: fixed pools **(owner)** that slow and damage the player **(owner)**. Robots are unaffected **(owner)**.
+- **Toxic**: fixed pools **(owner)** that slow and damage the player **(owner)**, the same damage every 0.5 s as a
+  laser **(owner)**; they don't set off bombs **(owner)**. Robots are unaffected **(owner)**.
   Each pool is drawn as one single blob **(owner)**. Many big pools spread over the whole level, never in the way: every dry tile can be reached without wading, and
   there are still two ways across **(owner)**.
 

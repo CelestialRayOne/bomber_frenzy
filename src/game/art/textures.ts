@@ -4,7 +4,7 @@ import { BOSSES } from '../../core/levels';
 import { ROBOT_KINDS, SPECIAL_TYPES, type LevelType } from '../../core/types';
 import { T, WALL_RISE } from '../config';
 import { bossParts } from './bosses';
-import { CADET_BLUE, cadetParts, type PartSpec } from './cadet';
+import { CADET_BLUE, CADET_VOID, cadetParts, type PartSpec } from './cadet';
 import * as FX from './fx';
 import { ICON, ICONS, type IconId } from './icons';
 import { LEVEL_ART, paintLevelArt } from './levelArt';
@@ -39,6 +39,7 @@ export const CRATE_VARIANTS = 1;
 
 export function registerShared(scene: Phaser.Scene): void {
   addParts(scene, cadetParts('cadet', CADET_BLUE));
+  addParts(scene, cadetParts('voidcadet', CADET_VOID));
   for (const k of ROBOT_KINDS) addParts(scene, robotParts(k));
   for (const b of BOSSES) addParts(scene, bossParts(b.kind));
 

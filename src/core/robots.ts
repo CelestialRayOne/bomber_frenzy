@@ -4,6 +4,7 @@ import { damagePlayer } from './combat';
 import { bombAt, blocksFire, clearLine, dirTo, isSoft, isWall, lineOfSight, nearestCell, robotBlocked } from './physics';
 import { DX, DY, type Dir, type RobotKind } from './types';
 import { kickable } from './bombs';
+import { SPECIAL_NUMBERS } from './progress';
 import type { Robot, RobotAi, World } from './world';
 
 export interface RobotDef {
@@ -45,7 +46,7 @@ export const HUNTER_CHASE = 1.5 * ROBOT_SPEED;
 /** Charger dash speed at level 1, faster with the level's pace (owner: was 7). */
 export const CHARGER_DASH = 10;
 /** Splitter bomb kick: cooldown and kick speed at level 1 (owner: kicks bombs at you). */
-export const ROBOT_KICK_CD = 4.5;
+export const ROBOT_KICK_CD = 3;
 export const ROBOT_KICK_SPEED = 7;
 export const LASER_RANGE = 10;
 export const LASER_CHARGE = 0.8;
@@ -132,18 +133,26 @@ function fieldFrom(w: World, sx: number, sy: number, ghost: boolean): Int16Array
 }
 
 /** Cells a bomb or a live flame will burn: the "cautious" personality keeps out of them. */
-function dangerMap(w: World, maxFuse = Infinity): Uint8Array {
+export function dangerMap(w: World, maxFuse = Infinity): Uint8Array {
   const out = new Uint8Array(w.W * w.H);
   for (const b of w.bombs) {
     if (b.fuse > maxFuse) continue;
     const cx = Math.round(b.x);
     const cy = Math.round(b.y);
     out[cy * w.W + cx] = 1;
+    // Same reach as the real blast, piercing flames included (owner: a brick that will be pierced is no cover).
+    const pierceMax = b.owner === 'player' && w.load.specials.flame === 'pierce' ? SPECIAL_NUMBERS.pierce(w.load.cat.flame) : 0;
     for (let d = 0; d < 4; d++) {
+      let pierce = pierceMax;
       for (let k = 1; k < (b.golden ? w.W : b.range); k++) {
         const x = cx + DX[d]! * k;
         const y = cy + DY[d]! * k;
-        if (isWall(w, x, y) || isSoft(w, x, y)) break;
+        if (isWall(w, x, y)) break;
+        if (isSoft(w, x, y)) {
+          if (pierce-- > 0) continue;
+          break;
+        }
+        if (w.collapse.has(y * w.W + x)) break;
         out[y * w.W + x] = 1;
       }
     }
@@ -279,6 +288,44 @@ function robotKick(w: World, r: Robot, cx: number, cy: number): boolean {
     return true;
   }
   return false;
+}
+
+/** The kicker's first step towards the best kicking spot (behind a bomb lined up with the player), or null. */
+function kickApproach(w: World, r: Robot, cx: number, cy: number): Dir | null {
+  const p = w.player;
+  let best: { d: Dir; cost: number } | null = null;
+  for (const b of w.bombs) {
+    if (b.slideDir !== null || b.kicked) continue;
+    const bx = Math.round(b.x);
+    const by = Math.round(b.y);
+    if (Math.abs(bx - cx) + Math.abs(by - cy) > 9) continue;
+    for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
+      const horiz = d === 1 || d === 3;
+      const along = horiz ? (p.x - bx) * DX[d]! : (p.y - by) * DY[d]!;
+      const off = horiz ? Math.abs(p.y - by) : Math.abs(p.x - bx);
+      if (along < 1 || along > 10 || off > 0.9) continue;
+      const sx = bx - DX[d]!;
+      const sy = by - DY[d]!;
+      if (isWall(w, sx, sy) || isSoft(w, sx, sy) || bombAt(w, sx, sy)) continue;
+      if (!clearLine(bx, by, Math.round(p.x), Math.round(p.y), (x, y) => isWall(w, x, y) || isSoft(w, x, y))) continue;
+      if (!kickable(w, b, d)) continue;
+      const field = fieldFrom(w, sx, sy, false);
+      const dist = field[cy * w.W + cx] ?? -1;
+      if (dist <= 0 || dist > 8) continue;
+      // Only if it gets there with time to spare before the bomb goes off.
+      if (dist / Math.max(0.3, r.speed) + 0.35 > b.fuse) continue;
+      if (best && dist >= best.cost) continue;
+      for (let k = 0 as Dir; k < 4; k = (k + 1) as Dir) {
+        const nx = cx + DX[k]!;
+        const ny = cy + DY[k]!;
+        if ((field[ny * w.W + nx] ?? -1) === dist - 1 && !robotBlocked(w, nx, ny, r.kind)) {
+          best = { d: k, cost: dist };
+          break;
+        }
+      }
+    }
+  }
+  return best?.d ?? null;
 }
 
 function playerDist(w: World, r: Robot): number {
@@ -521,6 +568,17 @@ export function updateRobots(w: World, dt: number): void {
         r.kickCd = ROBOT_KICK_CD / pace;
         r.kickT = 0.35;
         continue;
+      }
+      // Owner: the kicker goes out of its way to kick bombs back at you. It walks to the cell behind a bomb that
+      // lines up with you (if it can get there before the bomb goes off) and kicks it from there.
+      if (r.kind === 'splitter' && r.kickCd <= 0 && !p.dead) {
+        const d = kickApproach(w, r, cx, cy);
+        if (d !== null) {
+          r.dir = d;
+          r.tx = cx + DX[d]!;
+          r.ty = cy + DY[d]!;
+          continue;
+        }
       }
       if (r.kind === 'charger' && r.cooldown <= 0) {
         // Charges from far down a clear lane (owner: not only up close); an off-centre cadet still counts.

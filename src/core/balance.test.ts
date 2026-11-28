@@ -58,7 +58,8 @@ describe('balance', () => {
       expect(s.walker, `walker hits at ${l}`).toBeLessThanOrEqual(2);
       expect(s.hunter, `hunter hits at ${l}`).toBeGreaterThanOrEqual(2);
       expect(s.hunter, `hunter hits at ${l}`).toBeLessThanOrEqual(3);
-      expect(s.melee, `melee hits to die at ${l}`).toBeGreaterThanOrEqual(10);
+      // Owner: HP upgrades are +4 a level (was +10), so late-game hits hurt more: 8 hits is the floor now.
+      expect(s.melee, `melee hits to die at ${l}`).toBeGreaterThanOrEqual(8);
       expect(s.melee, `melee hits to die at ${l}`).toBeLessThanOrEqual(30);
     }
     expect(basicMaxedAt, 'basic upgrades should last most of the campaign').toBeGreaterThan(100); // with one free upgrade per level they max around 105

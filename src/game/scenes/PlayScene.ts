@@ -375,7 +375,9 @@ export class PlayScene extends Phaser.Scene {
           this.rewardShown = id;
         }
         this.sfx('powerup');
-        (this.scene.get(HudScene.KEY) as HudScene | null)?.toastPublic('SPECIAL UNLOCKED! NOW FIND THE PORTAL', CSS.gold);
+        // Robots still about: say so instead of sending you off to the portal (owner).
+        (this.scene.get(HudScene.KEY) as HudScene | null)?.toastPublic(
+          enemiesCleared(this.world) ? 'SPECIAL UNLOCKED! NOW FIND THE PORTAL' : 'SPECIAL UNLOCKED! CLEAR THE REMAINING BOTS', CSS.gold);
         break;
       }
       case 'upgrade':
@@ -461,6 +463,7 @@ export class PlayScene extends Phaser.Scene {
         break;
       case 'bossDie':
         this.sfx('bossDeath');
+        if (robotsAliveNow(this.world)) (this.scene.get(HudScene.KEY) as HudScene | null)?.toastPublic('BOSS DOWN! CLEAR THE REMAINING BOTS', CSS.gold);
         break;
       case 'summon':
         this.sfx('teleport', 0.5, ev.x);
@@ -586,4 +589,8 @@ export class PlayScene extends Phaser.Scene {
       c.services.platform.gameplayStop();
     }
   }
+}
+
+function robotsAliveNow(w: { robots: { state: string }[] }): boolean {
+  return w.robots.some((r) => r.state !== 'dying');
 }

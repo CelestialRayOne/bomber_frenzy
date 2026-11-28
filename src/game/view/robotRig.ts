@@ -8,6 +8,7 @@ import { MELEE_WINDUP } from '../../core/robots';
 import type { Dir, RobotKind } from '../../core/types';
 import type { Robot } from '../../core/world';
 import { ORIGINS } from '../art/textures';
+import { CadetRig } from './cadetRig';
 
 type Img = Phaser.GameObjects.Image;
 type Ctr = Phaser.GameObjects.Container;
@@ -56,6 +57,9 @@ export class RobotRig {
   private readonly scene: Phaser.Scene;
   private readonly imgs: Img[] = [];
   private readonly p: Record<string, Img> = {};
+  /** Void bots (owner): an evil twin of the cadet, the player's own model in black with red eyes. */
+  private twin: CadetRig | null = null;
+  private popped = false;
   /** Body group: the body and everything attached to it (eye, antenna, arms...). */
   private readonly bodyC: Ctr;
   private readonly chains: Chain[] = [];
@@ -77,13 +81,15 @@ export class RobotRig {
     this.root.add(shadow);
     const body = (name: string) => this.img(name, `${name}_front`);
     switch (kind) {
-      case 'void':
+      case 'void': {
+        const aura = this.img('aura', 'aura');
+        aura.setBlendMode(Phaser.BlendModes.ADD);
+        this.root.add(aura);
+        this.twin = new CadetRig(scene, 'voidcadet');
+        shadow.setVisible(false);
+        break;
+      }
       case 'walker': {
-        if (kind === 'void') {
-          const aura = this.img('aura', 'aura');
-          aura.setBlendMode(Phaser.BlendModes.ADD);
-          this.root.add(aura);
-        }
         this.legs(['legL', 'legR', 'legBack'], ['leg', 'leg', 'leg_dark']);
         this.bodyC.add([this.img('antenna', 'antenna'), body('body'), this.img('eye', 'eye')]);
         for (const side of [-1, 1]) {
@@ -93,11 +99,6 @@ export class RobotRig {
           const j2 = this.img(side < 0 ? 'jawL2' : 'jawR2', 'jaw');
           j1.setPosition(0, 19);
           j2.setPosition(0, 19).setScale(-1, 1);
-          // Void bot: one clawed hand at the end of a long arm (owner: humanoid, wielding claws).
-          if (kind === 'void') {
-            j1.setPosition(0, 27);
-            j2.setVisible(false);
-          }
           arm.add([stick, j1, j2]);
           this.bodyC.add(arm);
           this.chains.push({ root: arm, a: stick, joint: arm, b: j1 });
@@ -185,6 +186,7 @@ export class RobotRig {
     const B = this.bodyC;
     switch (this.kind) {
       case 'void':
+        break;
       case 'walker': {
         this.tex(p.body!, `body_${f}`);
         p.legBack!.setVisible(f === 'side');
@@ -234,6 +236,10 @@ export class RobotRig {
     if (this.dying) return;
     const dt = this.lastTime < 0 ? 1 / 60 : Phaser.Math.Clamp(time - this.lastTime, 0, 0.05);
     this.lastTime = time;
+    if (this.twin) {
+      this.syncTwin(r, time);
+      return;
+    }
     const p = this.p;
     const f = facingOf(r.dir);
     this.arrange(f);
@@ -266,7 +272,6 @@ export class RobotRig {
     for (const c of this.chains) c.root.setRotation(0).setScale(1);
 
     switch (this.kind) {
-      case 'void':
       case 'walker': {
         // Waddle: the body tips onto the planted foot instead of bouncing.
         const tilt = side ? 0.06 * mv + Math.sin(ph * 2) * 0.025 * mv : sw * 0.08;
@@ -308,36 +313,6 @@ export class RobotRig {
           const j2 = p[i === 0 ? 'jawL2' : 'jawR2']!;
           j1.rotation = Math.max(-0.1, open);
           j2.rotation = Math.max(-0.1, open);
-        }
-        if (this.kind === 'void') {
-          // Humanoid proportions: long legs, a tall torso, arms from the shoulders, claws raised to slash.
-          B.y += -10;
-          if (side) {
-            p.legL!.setPosition(4, -32).setRotation(sw * 0.5);
-            p.legBack!.setPosition(-4, -32).setRotation(-sw * 0.5);
-            p.eye!.setPosition(13, -64).setScale(0.55, 0.55 * blink);
-          } else {
-            p.legL!.setPosition(-9, -32 - Math.max(0, sw) * 5);
-            p.legR!.setPosition(9, -32 - Math.max(0, -sw) * 5);
-            p.eye!.setPosition(playerDir.x * 2, -64 + playerDir.y).setScale(0.7, 0.7 * blink);
-          }
-          p.antenna!.setPosition(side ? 7 : 0, -70).setRotation(this.antA * 0.15).setScale(0.8);
-          for (const [i, c] of [aL!, aR!].entries()) {
-            const s = i === 0 ? -1 : 1;
-            const j = p[i === 0 ? 'jawL1' : 'jawR1']!;
-            if (side) {
-              c.root.setPosition(2, -42);
-              // Claw sweeps: raised back on the wind-up, a slash down and forward on the strike.
-              c.root.rotation = -sw * 0.5 + wind * (1 - hit) * 1.5 - strike * 2.1 - 0.15;
-            } else {
-              c.root.setPosition(s * 22, -42);
-              c.root.rotation = -s * (0.18 + sw * s * 0.25) - s * wind * 0.9 + s * strike * 1.3;
-              c.root.scaleY = 1 - strike * 0.25;
-            }
-            // Talons flex open on the wind-up and clench through the slash.
-            j.rotation = s * (0.1 + wind * 0.35 - strike * 0.3) * (side ? 0 : 1);
-            j.setScale(1, 1 + wind * 0.1);
-          }
         }
         break;
       }
@@ -482,6 +457,22 @@ export class RobotRig {
   }
 
   /** Begin the break-apart animation (sparks are spawned by the caller). */
+  /** The evil twin: walks like the cadet, and its melee is the cadet's kick. */
+  private syncTwin(r: Robot, time: number): void {
+    const t = this.twin!;
+    const walking = r.state === 'walk' && Math.abs(r.x - r.tx) + Math.abs(r.y - r.ty) > 1e-3;
+    const a = r.state === 'attack' ? Phaser.Math.Clamp(1 - r.timer / (r.stateTotal || MELEE_WINDUP), 0, 1) : 0;
+    t.base = this.base;
+    t.root.setPosition(this.root.x + (Math.random() - 0.5) * 1.2, this.root.y).setDepth(this.root.depth + 0.01);
+    t.update({
+      dir: r.dir, moving: walking, anim: r.anim, kick: r.state === 'attack' ? Math.max(0.001, 0.3 * (1 - a)) : 0,
+      flash: r.flash, ghost: false, dead: false, deadT: 0, won: false, wonT: 0, time,
+    });
+    const aura = this.p.aura!;
+    aura.setPosition(0, -50).setScale(1.1 + Math.sin(time * 7 + r.id) * 0.15).setAlpha(0.6 + Math.sin(time * 11 + r.id) * 0.2);
+    this.root.scaleX = this.root.scaleY = this.base;
+  }
+
   startDeath(): void {
     if (this.dying) return;
     this.dying = true;
@@ -492,6 +483,18 @@ export class RobotRig {
   updateDeath(dt: number, onPop: () => void): boolean {
     this.deathT += dt;
     const t = this.deathT;
+    if (this.twin) {
+      // Dies the way the cadet does (shakes, flashes, breaks apart), then the pieces fade away.
+      this.p.aura!.setVisible(false);
+      this.twin.root.setPosition(this.root.x, this.root.y);
+      this.twin.update({ dir: 2, moving: false, anim: 0, kick: 0, flash: 0, ghost: false, dead: true, deadT: t, won: false, wonT: 0, time: t });
+      if (t >= 0.5 && !this.popped) {
+        this.popped = true;
+        onPop();
+      }
+      this.twin.fadeDebris(1 - Phaser.Math.Clamp((t - 1.3) / 0.6, 0, 1));
+      return t < 1.9;
+    }
     const imgs = this.imgs.filter((i) => i.visible && (!i.parentContainer || i.parentContainer.visible));
     if (t < 0.32) {
       // Malfunction: shake, flash, wobble.
@@ -557,6 +560,7 @@ export class RobotRig {
 
   destroy(): void {
     for (const d of this.debris) d.img.destroy();
+    this.twin?.destroy();
     this.root.destroy();
   }
 }

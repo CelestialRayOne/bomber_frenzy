@@ -474,6 +474,11 @@ export class CadetRig {
     this.root.setVisible(false);
   }
 
+  /** Fades the broken-off pieces (used by the void bots' evil twins, whose remains don't stay). */
+  fadeDebris(alpha: number): void {
+    for (const d of this.debris) d.img.setAlpha(alpha);
+  }
+
   destroy(): void {
     for (const d of this.debris) d.img.destroy();
     this.root.destroy();
