@@ -19,6 +19,8 @@ export interface CadetPose {
   ghost: boolean;
   dead: boolean;
   deadT: number;
+  /** Which death (owner): kinetic bursts apart, shutdown powers down, burn carbonises then crumbles to ash. */
+  deathKind?: 'burn' | 'kinetic' | 'shutdown';
   won: boolean;
   wonT: number;
   time: number;
@@ -88,6 +90,12 @@ export class CadetRig {
   private readonly debris: Piece[] = [];
   private broken = false;
   private lastDeadT = 0;
+  /** Burn death: smoke puffs, the ash heap left behind and where it lies. */
+  private smoke: { img: Img; vx: number; vy: number; t: number }[] = [];
+  private ash: Phaser.GameObjects.Graphics | null = null;
+  private smokeAcc = 0;
+  private ashX = 0;
+  private ashY = 0;
 
   constructor(scene: Phaser.Scene, prefix = 'cadet') {
     this.scene = scene;
@@ -393,6 +401,14 @@ export class CadetRig {
 
   /** Death: a violent jolt (0-0.5 s), then the suit bursts into parts that scatter and settle on the floor. */
   private die(pose: CadetPose): void {
+    if (pose.deathKind === 'shutdown') {
+      this.shutDown(pose.deadT);
+      return;
+    }
+    if (pose.deathKind === 'burn') {
+      this.burn(pose.deadT);
+      return;
+    }
     const t = pose.deadT;
     const dt = Phaser.Math.Clamp(t - this.lastDeadT, 0, 0.05);
     this.lastDeadT = t;
@@ -438,6 +454,135 @@ export class CadetRig {
     }
   }
 
+  /**
+   * Power-down death (owner): a last stutter of the lights, then the suit leans slightly forward and sags as its
+   * lights die down, and stays there, dark.
+   */
+  private shutDown(t: number): void {
+    const side = this.facing === 'side';
+    const k = Phaser.Math.Easing.Cubic.Out(Phaser.Math.Clamp((t - 0.15) / 1.1, 0, 1));
+    // Lean forward (side view: the way it faces; front and back: head and shoulders drop).
+    this.root.rotation = side ? 0.13 * k : 0;
+    this.root.y += 6 * k;
+    this.head.rotation = (side ? 0.2 : 0) * k;
+    this.head.y += 7 * k;
+    this.torso.scaleY = 1 - 0.05 * k;
+    for (const a of [this.armN, this.armF]) {
+      a.root.rotation = Phaser.Math.Linear(a.root.rotation, side ? 0.35 : 0, Math.min(1, k * 1.5));
+      a.joint.rotation = Phaser.Math.Linear(a.joint.rotation, side ? 0.4 : 0.15, k);
+    }
+    for (const l of [this.legN, this.legF]) {
+      l.root.rotation = Phaser.Math.Linear(l.root.rotation, side ? -0.1 : 0, k);
+      l.joint.rotation = Phaser.Math.Linear(l.joint.rotation, side ? 0.22 : 0, k);
+    }
+    for (const j of this.jets) j.setVisible(false);
+    this.crack.setVisible(false);
+    // Lights die down: a few flickers first, then a slow fade to dark.
+    const flick = t < 0.6 && Math.sin(t * 70) > 0.3 ? 0.35 : 0;
+    const dark = Phaser.Math.Clamp(k - flick, 0, 1);
+    const v = Math.round(255 - dark * 150);
+    const tint = Phaser.Display.Color.GetColor(v, v, Math.min(255, v + 18));
+    for (const i of this.imgs) {
+      if (this.jets.includes(i) || i === this.shadow) continue;
+      i.setTint(tint);
+      i.setTintMode(Phaser.TintModes.MULTIPLY);
+    }
+  }
+
+  /**
+   * Own-fire death (owner): it flares up, stands there carbonised and smouldering for about a second, then crumbles
+   * to a heap of ash.
+   */
+  private burn(t: number): void {
+    const dt = Phaser.Math.Clamp(t - this.lastDeadT, 0, 0.05);
+    this.lastDeadT = t;
+    for (const j of this.jets) j.setVisible(false);
+    this.crack.setVisible(false);
+    const crumbleAt = 1.3;
+    if (t < crumbleAt) {
+      // 0-0.3 s: flaring orange and white; then charred black, embers glowing through here and there.
+      if (t < 0.3) this.root.x += (Math.random() - 0.5) * 3;
+      this.root.y += Math.min(1, t / 0.3) * 2;
+      for (const i of this.imgs) {
+        if (this.jets.includes(i) || i === this.shadow) continue;
+        if (t < 0.3) {
+          i.setTint(Math.floor(t * 30) % 2 ? 0xffa040 : 0xfff0c0);
+          i.setTintMode(Phaser.TintModes.FILL);
+        } else {
+          i.setTint(Math.random() < 0.06 ? 0xff6a20 : 0x2e2622);
+          i.setTintMode(Phaser.TintModes.MULTIPLY);
+        }
+      }
+    } else if (!this.broken) {
+      this.crumble();
+    }
+    // Smoke rises the whole time, thinning out.
+    this.smokeAcc += dt * (t < crumbleAt ? 14 : 6);
+    const x0 = this.broken ? this.ashX : this.root.x;
+    const y0 = this.broken ? this.ashY - 10 : this.root.y - 40;
+    while (this.smokeAcc >= 1) {
+      this.smokeAcc -= 1;
+      if (t > 2.6) continue;
+      const img = this.scene.add.image(x0 + (Math.random() - 0.5) * 30, y0 - Math.random() * 30, 'smoke')
+        .setDepth(this.root.depth + 2).setScale(0.3 + Math.random() * 0.3).setAlpha(0.7);
+      this.smoke.push({ img, vx: (Math.random() - 0.5) * 20, vy: -40 - Math.random() * 40, t: 0 });
+    }
+    for (const p of this.smoke) {
+      p.t += dt;
+      p.img.x += p.vx * dt;
+      p.img.y += p.vy * dt;
+      p.img.setScale(p.img.scale + dt * 0.6).setAlpha(Math.max(0, 0.7 - p.t * 0.6));
+    }
+    this.smoke = this.smoke.filter((p) => {
+      if (p.img.alpha > 0.01) return true;
+      p.img.destroy();
+      return false;
+    });
+    // Crumbling: the charred parts sag straight down, shrinking into the ash heap.
+    for (const d of this.debris) {
+      d.t += dt;
+      if (d.t < 0) continue;
+      d.vy += 500 * dt;
+      d.img.x += d.vx * dt;
+      d.img.y = Math.min(d.ground, d.img.y + d.vy * dt);
+      const k = Phaser.Math.Clamp(d.t / 0.6, 0, 1);
+      d.img.setScale(d.sy * (1 - k * 0.85)).setAlpha(1 - k);
+    }
+    if (this.ash) {
+      const k = Phaser.Math.Clamp((t - crumbleAt) / 0.5, 0, 1);
+      this.ash.clear();
+      this.ash.fillStyle(0x1a1716, 0.9).fillEllipse(this.ashX, this.ashY, 26 + 34 * k, 6 + 12 * k);
+      this.ash.fillStyle(0x3a3533, 0.9).fillEllipse(this.ashX - 4, this.ashY - 3 * k, 14 + 22 * k, 4 + 8 * k);
+      // A few embers dying out in the heap.
+      for (let e = 0; e < 4; e++) {
+        const a = Math.max(0, 0.9 - (t - crumbleAt) * 0.5) * (0.5 + 0.5 * Math.sin(t * 9 + e * 2));
+        if (a > 0) this.ash.fillStyle(0xff7a2a, a).fillCircle(this.ashX - 14 + e * 9, this.ashY - 2 + (e % 2) * 3, 2.2);
+      }
+    }
+  }
+
+  private crumble(): void {
+    this.broken = true;
+    const scene = this.scene;
+    this.ashX = this.root.x;
+    this.ashY = this.root.y;
+    const depth = this.root.depth;
+    for (const img of this.imgs) {
+      if (!img.visible || img === this.shadow || this.jets.includes(img) || img === this.crack) continue;
+      const m = img.getWorldTransformMatrix();
+      img.parentContainer?.remove(img);
+      scene.add.existing(img);
+      img.setPosition(m.tx, m.ty).setScale(m.scaleX, m.scaleY).setRotation(m.rotation).setDepth(depth + 1);
+      // Top parts go last, so it collapses from the feet up.
+      this.debris.push({
+        img, vx: (this.ashX - m.tx) * 0.6 + (Math.random() - 0.5) * 20, vy: Math.random() * 40, vr: 0,
+        ground: this.ashY - 4, bounced: false, t: -Math.random() * 0.25 - Math.max(0, this.ashY - m.ty) * 0.002, sy: m.scaleY,
+      });
+    }
+    this.ash = scene.add.graphics().setDepth(depth);
+    this.root.setVisible(false);
+  }
+
   private breakApart(): void {
     this.broken = true;
     const scene = this.scene;
@@ -481,6 +626,8 @@ export class CadetRig {
 
   destroy(): void {
     for (const d of this.debris) d.img.destroy();
+    for (const p of this.smoke) p.img.destroy();
+    this.ash?.destroy();
     this.root.destroy();
   }
 }

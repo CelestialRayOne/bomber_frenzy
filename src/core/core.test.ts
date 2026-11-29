@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { breakBrick, explode, playerLayBomb } from './bombs';
-import { damageRobot, knockPlayer, scrapTier } from './combat';
-import { asteroidKnockRadius } from './hazards';
+import { damageRobot, deathKindOf, killRobot, knockPlayer, SCRAP_BURST, scrapTier } from './combat';
+import { waterTank } from './gen';
+import { asteroidKnockRadius, asteroidSize } from './hazards';
+import { updateAttacks } from './boss';
 import { damageBoss } from './boss';
 import { dangerMap, makeRobot } from './robots';
 import { aiSmarts, isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
@@ -973,7 +975,7 @@ describe('round: toxic, held bombs, kicker reach, asteroids, smarter robots (own
     expect(run(true) / run(false)).toBeCloseTo(0.67, 1);
   });
 
-  it('holding the bomb button keeps laying bombs: 0.3 s wait for the first, then at once', () => {
+  it('holding the bomb button keeps laying bombs: a 0.25 s wait for the first, then at once', () => {
     const w = open();
     w.load.bombs = 5;
     w.player.x = 5;
@@ -988,8 +990,8 @@ describe('round: toxic, held bombs, kicker reach, asteroids, smarter robots (own
       t += 1 / 60;
     }
     expect(w.bombs.length).toBe(2);
-    expect(t).toBeGreaterThan(0.25);
-    expect(t).toBeLessThan(0.36);
+    expect(t).toBeGreaterThan(0.2);
+    expect(t).toBeLessThan(0.3);
     // After that first wait, each new free cell gets a bomb straight away.
     w.player.x = 11;
     step(w, { ...NO_INPUT, bombHeld: true });
@@ -1122,5 +1124,152 @@ describe('round: hook, charger overrun, scrap piles (owner)', () => {
     expect(scrapTier(60, 1)).toBe(0);
     expect(scrapTier(60, 15)).toBe(1);
     expect(scrapTier(60, 300)).toBe(2);
+  });
+});
+
+describe('held bomb delay (owner)', () => {
+  it('the second tile you walk onto always gets a bomb, at any speed', async () => {
+    const { bombRepeat } = await import('./player');
+    for (let lv = 0; lv <= 10; lv++) {
+      const speed = 3 + 0.3 * lv;
+      expect(bombRepeat(speed)).toBeCloseTo(Math.min(0.25 - 0.01 * lv, 0.95 / speed), 5);
+      // Pressed just before leaving the first tile: about a tile of walking before the second one is left behind.
+      expect(bombRepeat(speed) * speed).toBeLessThan(1);
+    }
+  });
+});
+
+describe('round: air bubbles, big asteroids, black ice, deaths, scrap bursts (owner)', () => {
+  const firstOf = (type: string, from = 50) => {
+    let l = from;
+    while (levelType(l) !== type || isBossLevel(l)) l++;
+    return l;
+  };
+  const open = (level: number) => {
+    const w = createLevel(level, loadoutOf(defaultProgress()));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.player.hp = w.player.maxHp = 1e9;
+    w.viewX0 = 0;
+    w.viewX1 = w.W;
+    return w;
+  };
+
+  it('later water levels: a much smaller tank, and reachable air bubbles that refill it', () => {
+    expect(waterTank(30, 40)).toBeGreaterThan(150);
+    expect(waterTank(50, 60)).toBe(60);
+    expect(waterTank(150, 60)).toBe(35);
+    const w = createLevel(firstOf('water'), loadoutOf(defaultProgress()));
+    const pockets = w.hazards.water!.pockets!;
+    expect(pockets.length).toBeGreaterThan(2);
+    const seen = reachable(w);
+    for (const a of pockets) expect(seen.has(a.y * w.W + a.x)).toBe(true);
+    w.robots = [];
+    w.player.hp = w.player.maxHp = 1e9;
+    w.hazards.water!.left = 5;
+    w.player.x = pockets[0]!.x;
+    w.player.y = pockets[0]!.y;
+    for (let i = 0; i < 60; i++) step(w, NO_INPUT);
+    expect(w.hazards.water!.left).toBeGreaterThan(20);
+  });
+
+  it('later asteroid levels: 2x2 and 3x3 rocks, rarer than 1x1', () => {
+    const count = (level: number) => {
+      const n: number[] = [0, 0, 0, 0];
+      for (let i = 0; i < 1000; i++) n[asteroidSize(level, i / 1000)]! += 1;
+      return n;
+    };
+    expect(count(40)).toEqual([0, 1000, 0, 0]);
+    const late = count(120);
+    expect(late[3]).toBeGreaterThan(0);
+    expect(late[2]).toBeGreaterThan(0);
+    expect(late[1]).toBeGreaterThan(late[2]! + late[3]!);
+  });
+
+  it('a big rock kills anywhere in its footprint; a wall between you and the impact blocks its shockwave', () => {
+    const w = open(120);
+    const cells = [{ x: 10, y: 5 }, { x: 11, y: 5 }, { x: 10, y: 6 }, { x: 11, y: 6 }];
+    const strike = () => w.telegraphs.push({ id: 900, cells, t: 0, total: 1.7, damage: 0, style: 'asteroid', hpFraction: 0.45, knockback: true, hold: 0, fired: false, kbRadius: 6, kbDist: 3, kbWalls: true });
+    // Out in the open, 3 tiles away: pushed.
+    w.player.x = 14;
+    w.player.y = 5;
+    strike();
+    updateAttacks(w, 1 / 60);
+    expect(w.player.kbLeft).toBeGreaterThan(0);
+    // Behind a wall: not pushed.
+    w.telegraphs = [];
+    w.player.kbLeft = 0;
+    w.tiles[5 * w.W + 13] = Tile.Hard;
+    strike();
+    updateAttacks(w, 1 / 60);
+    expect(w.player.kbLeft).toBe(0);
+    // In the footprint (not its first cell): dead.
+    w.telegraphs = [];
+    w.player.x = 11;
+    w.player.y = 6;
+    strike();
+    updateAttacks(w, 1 / 60);
+    expect(w.player.dead).toBe(true);
+  });
+
+  it('black ice: no control, you slide straight across; magnet skates make it plain ice', () => {
+    const run = (magnet: boolean) => {
+      const prog = defaultProgress();
+      if (magnet) {
+        prog.owned = ['magnet'];
+        prog.equipped.move = 'magnet';
+      }
+      const w = createLevel(firstOf('ice'), loadoutOf(prog));
+      for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+      w.robots = [];
+      w.hazards.pads = [];
+      w.hazards.ice = null;
+      w.player.hp = w.player.maxHp = 1e9;
+      w.hazards.blackIce = new Uint8Array(w.W * w.H);
+      for (let x = 5; x <= 12; x++) w.hazards.blackIce[5 * w.W + x] = 1;
+      w.player.x = 3;
+      w.player.y = 5;
+      for (let i = 0; i < 60 && w.player.x < 5.2; i++) step(w, { ...NO_INPUT, dir: 1 });
+      // On the black ice now: press the other way.
+      const x0 = w.player.x;
+      for (let i = 0; i < 20; i++) step(w, { ...NO_INPUT, dir: 3 });
+      return w.player.x - x0;
+    };
+    expect(run(false)).toBeGreaterThan(1); // kept sliding right, ignoring the input
+    expect(run(true)).toBeLessThan(1); // magnet: plain ice, it can brake and turn
+    expect(createLevel(firstOf('ice'), loadoutOf(defaultProgress())).hazards.blackIce?.some((v) => v === 1)).toBe(true);
+  });
+
+  it('death kinds: own fire burns, lasers and sludge power down, hits smash', () => {
+    expect(deathKindOf('your own bomb')).toBe('burn');
+    expect(deathKindOf('a laser beam')).toBe('shutdown');
+    expect(deathKindOf('a laser bot')).toBe('shutdown');
+    expect(deathKindOf('toxic sludge')).toBe('shutdown');
+    expect(deathKindOf('running out of oxygen')).toBe('shutdown');
+    expect(deathKindOf('a walker bot')).toBe('kinetic');
+    expect(deathKindOf('an asteroid')).toBe('kinetic');
+    expect(deathKindOf('a train')).toBe('kinetic');
+  });
+
+  it('scraps burst out of a wreck and land before they can be picked up', () => {
+    const w = open(30);
+    const r = makeRobot(w, 'walker', 8, 5, false);
+    w.robots = [r];
+    w.player.x = 8;
+    w.player.y = 5;
+    w.player.x = 20;
+    killRobot(w, r);
+    const scraps = w.pickups.filter((p) => p.kind === 'gold');
+    expect(scraps.length).toBeGreaterThan(0);
+    for (const pk of scraps) {
+      expect(pk.fromX).toBe(8);
+      expect(pk.fromY).toBe(5);
+    }
+    // Standing right on one: not collected mid-flight.
+    w.player.x = scraps[0]!.x;
+    w.player.y = scraps[0]!.y;
+    const n = w.pickups.length;
+    for (let t = 0; t < SCRAP_BURST - 0.05; t += 1 / 60) step(w, NO_INPUT);
+    expect(w.pickups.length).toBe(n);
   });
 });

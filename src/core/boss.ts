@@ -1,7 +1,7 @@
 // Bosses: hovering 2x2 machines built from a shared attack toolkit. Each has its own moveset and enrages at 50%.
 import { damagePlayer, killPlayer, knockPlayer, spawnPickup } from './combat';
 import { bossName } from './levels';
-import { isSoft, isWall, nearestCell } from './physics';
+import { isSoft, isWall, lineOfSight, nearestCell } from './physics';
 import { bossGold } from './progress';
 import { makeRobot } from './robots';
 import { DX, DY, type BossKind, type Dir, type RobotKind, Tile } from './types';
@@ -180,7 +180,9 @@ function killBoss(w: World): void {
   const sum = wts.reduce((a, b) => a + b, 0);
   for (let k = 0; k < n; k++) {
     const c = nearestCell(w, cx + w.rng.int(-2, 2), cy + w.rng.int(-2, 2), (x, y) => !isWall(w, x, y) && !isSoft(w, x, y) && !(x === spot[0] && y === spot[1])) ?? spot;
-    spawnPickup(w, k === 0 && !special ? 'goldBig' : 'gold', c[0], c[1], Math.max(1, Math.round((total * wts[k]!) / sum)));
+    const pk = spawnPickup(w, k === 0 && !special ? 'goldBig' : 'gold', c[0], c[1], Math.max(1, Math.round((total * wts[k]!) / sum)));
+    pk.fromX = cx;
+    pk.fromY = cy;
   }
 }
 
@@ -649,7 +651,8 @@ export function updateAttacks(w: World, dt: number): void {
     }
     if (!p.dead && Math.hypot(p.x - pr.x, p.y - pr.y) < pr.radius + 0.3) {
       pr.life = 0;
-      damagePlayer(w, pr.damage, w.boss?.name ?? 'a projectile');
+      // Energy shots power the cadet down; ice shards hit like anything solid.
+      damagePlayer(w, pr.damage, w.boss?.name ?? 'a projectile', pr.style === 'shard' ? 'kinetic' : 'shutdown');
       if (pr.puddle) addPuddle(w, cx, cy);
     } else if (pr.puddle && pr.life < 6 - 1.1) {
       // Goo lands after a short flight.
@@ -688,13 +691,15 @@ export function updateAttacks(w: World, dt: number): void {
         const dmg = t.hpFraction > 0 ? p.maxHp * t.hpFraction : t.damage;
         // Asteroids never one-shot from full (owner).
         const safe = t.hpFraction > 0 && p.hp >= p.maxHp ? Math.min(dmg, p.hp - 1) : dmg;
-        if (safe > 0) damagePlayer(w, safe, t.style === 'asteroid' ? 'an asteroid' : (w.boss?.name ?? 'a strike'));
+        if (safe > 0) damagePlayer(w, safe, t.style === 'asteroid' ? 'an asteroid' : (w.boss?.name ?? 'a strike'), t.style === 'bubble' ? 'shutdown' : 'kinetic');
       }
-      if (t.knockback) knockPlayer(w, cx, cy, t.kbRadius ?? 1.8, t.kbDist ?? 2.0);
+      // Hiding behind a wall (or brick) dodges an asteroid's shockwave (owner).
+      const shielded = t.kbWalls && !lineOfSight(w, cx, cy, p.x, p.y, true);
+      if (t.knockback && !shielded) knockPlayer(w, cx, cy, t.kbRadius ?? 1.8, t.kbDist ?? 2.0);
     } else if (t.hold > 0) {
       t.hold -= dt;
       if (t.damage > 0 && !p.dead && t.cells.some((c) => c.x === Math.round(p.x) && c.y === Math.round(p.y))) {
-        damagePlayer(w, t.damage, w.boss?.name ?? 'a beam');
+        damagePlayer(w, t.damage, w.boss?.name ?? 'a beam', 'shutdown');
         t.damage = 0;
       }
     }

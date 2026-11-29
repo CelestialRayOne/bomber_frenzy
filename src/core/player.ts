@@ -18,8 +18,15 @@ const LEAVE_BOMB = 0.66;
 
 /** Toxic sludge slows the cadet by a third (owner). */
 export const TOXIC_SLOW = 0.33;
-/** Holding the bomb button: the wait after the press before it starts laying more (owner: 0.3 s, first one only). */
-export const BOMB_REPEAT = 0.3;
+/**
+ * Holding the bomb button: the wait after the press before it starts laying more (owner: first one only). Owner:
+ * 0.25 s, 0.01 s less per speed upgrade, so the next tile you walk onto always gets a bomb at any speed. It's also
+ * capped at the time to walk 0.95 tiles (choice: covers pressing late, just before leaving the first tile).
+ */
+export function bombRepeat(speed: number): number {
+  const lv = Math.max(0, Math.round((speed - 3) / 0.3));
+  return Math.min(0.25 - 0.01 * lv, 0.95 / Math.max(0.1, speed));
+}
 
 function speedNow(w: World): number {
   const p = w.player;
@@ -96,7 +103,7 @@ export function updatePlayer(w: World, input: Input, dt: number): void {
   p.bombHoldT = Math.max(0, (p.bombHoldT ?? 0) - dt);
   if (input.bomb) {
     playerLayBomb(w);
-    p.bombHoldT = BOMB_REPEAT;
+    p.bombHoldT = bombRepeat(w.load.speed);
   } else if (input.bombHeld && p.bombHoldT <= 0 && !bombAt(w, Math.round(p.x), Math.round(p.y))) {
     playerLayBomb(w);
   }
@@ -189,7 +196,12 @@ function movement(w: World, input: Input, dt: number): void {
   const p = w.player;
   const blocked = (x: number, y: number) => playerBlocked(w, x, y);
   const max = speedNow(w);
-  const ice = w.hazards.ice && w.load.specials.move !== 'magnet' ? w.hazards.ice : null;
+  const magnet = w.load.specials.move === 'magnet';
+  const black = w.hazards.blackIce?.[Math.round(p.y) * w.W + Math.round(p.x)] === 1;
+  // Black ice (owner): no control at all, you slide straight across. Magnet skates turn it into plain ice.
+  if (black && !magnet && blackSlide(w, input, dt, max)) return;
+  if (!black) p.blackDir = null;
+  const ice = w.hazards.ice && (!magnet || black) ? w.hazards.ice : null;
   const dirIn = input.dir;
   p.moving = false;
   if (dirIn !== null) p.facing = dirIn;
@@ -302,6 +314,50 @@ function movement(w: World, input: Input, dt: number): void {
   if (p.moving) p.facing = Math.abs(mx) >= Math.abs(my) * 0.8 ? (mx > 0 ? 1 : 3) : (my > 0 ? 2 : 0);
   p.moveDir = p.facing;
   if (!p.moving && dirIn !== null) tryKick(w, dirIn);
+}
+
+/** Speed on black ice: at least this fast (tiles/s), so a patch always carries you across. */
+export const BLACK_ICE_SPEED = 4;
+
+/**
+ * Sliding on black ice: once you're on it you keep going the way you came, input ignored, until you're off it or
+ * something stops you (then you choose a new way). Returns false when standing still with nothing pressed.
+ */
+function blackSlide(w: World, input: Input, dt: number, max: number): boolean {
+  const p = w.player;
+  const blocked = (x: number, y: number) => playerBlocked(w, x, y);
+  if (p.blackDir === undefined || p.blackDir === null) {
+    const sp = Math.hypot(p.mvx, p.mvy);
+    if (sp > 0.3) p.blackDir = Math.abs(p.mvx) >= Math.abs(p.mvy) ? (p.mvx > 0 ? 1 : 3) : (p.mvy > 0 ? 2 : 0);
+    else if (input.dir !== null) p.blackDir = input.dir;
+    else {
+      p.moving = false;
+      return false;
+    }
+  }
+  const d = p.blackDir;
+  const horiz = d === 1 || d === 3;
+  const s = Math.max(max, BLACK_ICE_SPEED);
+  // Drift onto the middle of the lane, so the slide runs clean.
+  const perp = horiz ? Math.round(p.y) - p.y : Math.round(p.x) - p.x;
+  if (Math.abs(perp) > 1e-3) moveAxis(p, horiz ? 'y' : 'x', Math.sign(perp) * Math.min(Math.abs(perp), 4 * dt), 0, blocked);
+  const moved = moveAxis(p, horiz ? 'x' : 'y', (horiz ? DX[d]! : DY[d]!) * s * dt, 0.3, blocked);
+  p.facing = d;
+  p.moveDir = d;
+  if (Math.abs(moved) < s * dt * 0.3) {
+    // Stopped against something: control comes back.
+    p.blackDir = null;
+    p.mvx = 0;
+    p.mvy = 0;
+    p.vel = 0;
+    p.moving = false;
+    return true;
+  }
+  p.mvx = horiz ? DX[d]! * s : 0;
+  p.mvy = horiz ? 0 : DY[d]! * s;
+  p.vel = s;
+  p.moving = true;
+  return true;
 }
 
 /** Quantum wall reappearing on the player (owner: instant death). */

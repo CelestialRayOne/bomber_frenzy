@@ -331,10 +331,7 @@ export class PlayScene extends Phaser.Scene {
         this.sfx('playerHurt');
         break;
       case 'playerDie':
-        // The two heavy crash clips at once; the bright clinking clip (the first, "snd_metal_smash") repeats a little
-        // later as the suit's parts scatter and bounce (owner).
-        for (const v of [1, 2]) ctx().sfx('playerDeath', { vol: 0.85, variant: v });
-        [0.5, 0.72, 0.98, 1.3].forEach((t, k) => this.time.delayedCall(t * 1000, () => ctx().sfx('playerDeath', { vol: 0.8 - k * 0.15, variant: 0, rate: 0.95 + Math.random() * 0.15 })));
+        this.deathSound(ev.kind);
         ctx().music(null);
         break;
       case 'kick':
@@ -348,6 +345,9 @@ export class PlayScene extends Phaser.Scene {
         if (r) this.sfxAt('laserCharge', 0.8, r.x, r.y, 11);
         break;
       }
+      case 'oxygenRefill':
+        this.sfx('bubbles', 0.9);
+        break;
       case 'hookAim': {
         const r = this.robotAt(ev.id);
         if (r) this.sfxAt('robotSwing', 0.7, r.x, r.y, 11);
@@ -552,6 +552,33 @@ export class PlayScene extends Phaser.Scene {
       time: w.time, firstClear,
     };
     this.result = result;
+  }
+
+  /**
+   * Death sounds by kind (owner). Hits: one of three at random, the old pack (two heavy crashes, then the bright clink
+   * repeating as the parts scatter), or one of the two playerDeathCrash clips. Power-down: one of three. Own fire:
+   * playerDeathBurn (until it has files, a fire-on-metal burst and a crumble as the ash falls).
+   */
+  private deathSound(kind: 'burn' | 'kinetic' | 'shutdown'): void {
+    const c = ctx();
+    if (kind === 'shutdown') {
+      c.sfx('playerDeathShutdown', { vol: 0.9 });
+      return;
+    }
+    if (kind === 'burn') {
+      if (c.sfx('playerDeathBurn', { vol: 0.9 })) return;
+      c.sfx('robotHurt', { vol: 1 });
+      c.sfx('fuse', { vol: 0.8 });
+      this.time.delayedCall(1250, () => c.sfx('brickBreak', { vol: 0.45, rate: 0.8 }));
+      return;
+    }
+    const pick = Math.floor(Math.random() * 3);
+    if (pick > 0) {
+      c.sfx('playerDeathCrash', { vol: 0.9, variant: pick - 1 });
+      return;
+    }
+    for (const v of [1, 2]) c.sfx('playerDeath', { vol: 0.85, variant: v });
+    [0.5, 0.72, 0.98, 1.3].forEach((t, k) => this.time.delayedCall(t * 1000, () => c.sfx('playerDeath', { vol: 0.8 - k * 0.15, variant: 0, rate: 0.95 + Math.random() * 0.15 })));
   }
 
   restart(level = this.level): void {

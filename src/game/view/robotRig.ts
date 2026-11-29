@@ -299,9 +299,20 @@ export class RobotRig {
         p.eye!.setPosition(ex + (side ? 2 : playerDir.x * 4), -40 + playerDir.y * 2).setScale(1, blink);
         const [aL, aR] = this.chains;
         const open = 0.18 + Math.sin(time * 3 + id) * 0.08 + wind * 0.55 - strike * 0.3;
+        // Hook (owner): the throwing arm reaches slowly out along the lane while it charges, stays out while the claw
+        // flies, and cranks back hand over hand while it reels you in, the body leaning back into the pull.
+        const reach = r.state === 'aim' ? Math.pow(aim, 0.7) : r.state === 'hook' ? 1 : 0;
+        const pulling = r.state === 'hook' && !!r.hookHit;
+        const crank = pulling ? Math.sin(time * 22) : 0;
+        if (pulling) {
+          B.rotation += side ? -0.16 + crank * 0.04 : 0;
+          B.y += side ? 0 : -2 + crank * 1.5;
+          B.x += side ? -4 : 0;
+        }
         for (const [i, c] of [aL!, aR!].entries()) {
           const s = i === 0 ? -1 : 1;
           const arm = c.root;
+          const thrower = side ? i === 0 : i === 1;
           if (side) {
             arm.setPosition(6, -34);
             arm.rotation = -sw * 0.5 - wind * 0.6 - strike * 1.7;
@@ -311,10 +322,18 @@ export class RobotRig {
             arm.rotation = -s * (0.25 + sw * s * 0.3) - s * wind * 0.45 + s * strike * 1.0;
             arm.scaleY = 1 - strike * 0.3;
           }
+          if (thrower && reach > 0) {
+            // Side view: swing up to point straight ahead; front/back: raised up and out toward the lane.
+            const target = side ? -Math.PI / 2 : -s * 2.2;
+            arm.rotation = arm.rotation + (target - arm.rotation) * reach + crank * 0.35;
+            arm.scaleY = 1 + 0.45 * reach - (pulling ? 0.2 + 0.15 * Math.abs(crank) : 0);
+          }
           const j1 = p[i === 0 ? 'jawL1' : 'jawR1']!;
           const j2 = p[i === 0 ? 'jawL2' : 'jawR2']!;
-          j1.rotation = Math.max(-0.1, open);
-          j2.rotation = Math.max(-0.1, open);
+          // The throwing hand is empty while its claw is out on the chain.
+          const gone = thrower && r.state === 'hook';
+          j1.setVisible(!gone).rotation = Math.max(-0.1, open);
+          j2.setVisible(!gone).rotation = Math.max(-0.1, open);
         }
         break;
       }

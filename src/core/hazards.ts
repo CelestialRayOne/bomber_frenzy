@@ -1,6 +1,6 @@
 // Special level hazards: quantum walls, laser beams, water, asteroids, trains, toxic pools, teleport pads,
 // slime and boss puddles, plus belt-carried pickups.
-import { damagePlayer, killPlayer } from './combat';
+import { damagePlayer, killPlayer, SCRAP_BURST } from './combat';
 import { crushCheck } from './player';
 import { isSoft, isWall, nearestCell, robotBlocked } from './physics';
 import { DX, DY, type Dir } from './types';
@@ -126,10 +126,26 @@ function updateBeams(w: World, dt: number): void {
   }
 }
 
+/** Share of a full tank an air bubble refills per second (choice: empty to full in under 3 s). */
+export const AIR_REFILL = 0.35;
+
 function updateWater(w: World, dt: number): void {
   const water = w.hazards.water;
   if (!water || w.player.dead || w.player.won) return;
   const before = water.left;
+  // Air bubbles (owner, later levels): standing in one refills the tank, fast.
+  const p = w.player;
+  const cx = Math.round(p.x);
+  const cy = Math.round(p.y);
+  const inAir = water.pockets?.some((a) => cx >= a.x && cx < a.x + a.w && cy >= a.y && cy < a.y + a.h) ?? false;
+  if (inAir) {
+    if (water.left < water.total - 0.5 && (w.time - (water.refillT ?? -9)) > 1.2) {
+      water.refillT = w.time;
+      w.events.push({ e: 'oxygenRefill' });
+    }
+    water.left = Math.min(water.total, water.left + water.total * AIR_REFILL * dt);
+    return;
+  }
   water.left = Math.max(0, water.left - dt);
   const warn = (f: number) => before > water.total * f && water.left <= water.total * f;
   if (warn(0.25) || warn(0.1) || (water.left < 10 && Math.floor(before) !== Math.floor(water.left))) w.events.push({ e: 'oxygenLow' });
@@ -148,6 +164,18 @@ export function asteroidKnockDist(level: number): number {
   return 2.4 + Math.min(1, Math.max(0, (level - 24) / 120));
 }
 
+/**
+ * Footprint of the next asteroid (owner: 2x2 and 3x3 on later levels, rarer than 1x1). Choice: 2x2 a quarter of the
+ * time from level 60, 3x3 one in eight from level 100.
+ */
+export function asteroidSize(level: number, roll: number): 1 | 2 | 3 {
+  if (level >= 100 && roll < 0.125) return 3;
+  if (level >= 60 && roll < (level >= 100 ? 0.375 : 0.25)) return 2;
+  return 1;
+}
+/** Shockwave reach for 1x1, 2x2, 3x3 rocks (owner: much wider for the big ones). */
+export const ASTEROID_KB_SCALE = [1, 1.6, 2.2];
+
 function updateAsteroids(w: World, dt: number): void {
   const a = w.hazards.asteroids;
   const p = w.player;
@@ -161,19 +189,36 @@ function updateAsteroids(w: World, dt: number): void {
   let target: [number, number] | null = null;
   const px = Math.round(p.x);
   const py = Math.round(p.y);
+  // Big rocks on later levels (owner): 2x2 and 3x3, rarer than the small ones.
+  const size = asteroidSize(w.info.level, w.rng.next());
+  // The whole footprint must be open floor.
+  const fits = (x: number, y: number) => {
+    for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) if (!ok(x + dx, y + dy)) return false;
+    return true;
+  };
   // Owner: rarer, but closer to the player. Choice: half the time on your tile, otherwise within 2 tiles.
-  if (w.rng.chance(0.5) && ok(px, py)) target = [px, py];
+  if (w.rng.chance(0.5)) {
+    for (let t = 0; t < size * size && !target; t++) {
+      const x = px - (t % size);
+      const y = py - Math.floor(t / size);
+      if (fits(x, y)) target = [x, y];
+    }
+  }
   for (let t = 0; t < 30 && !target; t++) {
-    const x = px + w.rng.int(-2, 2);
-    const y = py + w.rng.int(-2, 2);
-    if (ok(x, y)) target = [x, y];
+    const x = px + w.rng.int(-2 - (size - 1), 2);
+    const y = py + w.rng.int(-2 - (size - 1), 2);
+    if (fits(x, y)) target = [x, y];
   }
   if (!target) return;
+  const cells: { x: number; y: number }[] = [];
+  for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) cells.push({ x: target[0] + dx, y: target[1] + dy });
   w.telegraphs.push({
-    id: w.nextId++, cells: [{ x: target[0], y: target[1] }], t: 1.7, total: 1.7, damage: 0, style: 'asteroid',
-    hpFraction: 0.45, knockback: true, hold: 0, fired: false, kbRadius: asteroidKnockRadius(w.info.level), kbDist: asteroidKnockDist(w.info.level),
+    id: w.nextId++, cells, t: 1.7, total: 1.7, damage: 0, style: 'asteroid',
+    hpFraction: 0.45, knockback: true, hold: 0, fired: false,
+    kbRadius: asteroidKnockRadius(w.info.level) * ASTEROID_KB_SCALE[size - 1]!, kbDist: asteroidKnockDist(w.info.level) + (size - 1) * 1.2, kbWalls: true,
   });
-  w.events.push({ e: 'asteroidWarn', x: target[0], y: target[1] });
+  const c = (size - 1) / 2;
+  w.events.push({ e: 'asteroidWarn', x: target[0] + c, y: target[1] + c });
 }
 
 function updateTrains(w: World, dt: number): void {
@@ -329,7 +374,7 @@ export function updatePickups(w: World, dt: number): void {
   const pcx = Math.round(p.x);
   const pcy = Math.round(p.y);
   for (const pk of w.pickups) {
-    if ((pk.kind !== 'gold' && pk.kind !== 'goldBig') || pk.age <= 0.25) continue;
+    if ((pk.kind !== 'gold' && pk.kind !== 'goldBig') || pk.age <= (pk.fromX !== undefined ? SCRAP_BURST : 0.25)) continue;
     if (!pk.homing && Math.abs(Math.round(pk.x) - pcx) <= SCRAP_REACH && Math.abs(Math.round(pk.y) - pcy) <= SCRAP_REACH) pk.homing = true;
     if (pk.homing) {
       const dx = p.x - pk.x;
@@ -350,7 +395,7 @@ export function updatePickups(w: World, dt: number): void {
   let cursedWin = false;
   for (const pk of w.pickups) {
     const d = Math.hypot(pk.x - p.x, pk.y - p.y);
-    if (pk.age > 0.25 && d < 0.6) {
+    if (pk.age > (pk.fromX !== undefined ? SCRAP_BURST : 0.25) && d < 0.6) {
       if (pk.kind === 'special') {
         // Unlocked on the spot; the level still ends through the portal (owner).
         w.rewardTaken = true;

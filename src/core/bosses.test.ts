@@ -39,6 +39,8 @@ function run(w: World, seconds: number, onStep?: () => void): { hurt: number; us
     w.viewX1 = w.W;
     // A passive test cadet can't dodge the level's asteroids (a direct hit kills: owner).
     if (w.hazards.asteroids) w.hazards.asteroids.next = 1e9;
+    // ...nor swim to air bubbles (later water levels have a small tank).
+    if (w.hazards.water) w.hazards.water.left = w.hazards.water.total;
     step(w);
     for (const e of w.events) if (e.e === 'playerHurt') hurt++;
     // Percent-of-max-HP hazards (asteroids) would still wear down a huge HP pool: keep the test cadet topped up.

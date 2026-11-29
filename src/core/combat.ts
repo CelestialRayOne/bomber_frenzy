@@ -3,34 +3,47 @@ import { aiSmarts } from './levels';
 import { brickGold, robotGold, SPECIAL_NUMBERS } from './progress';
 import { isSoft, isWall } from './physics';
 import type { Dir } from './types';
-import type { Pickup, Robot, World } from './world';
+import type { DeathKind, Pickup, Robot, World } from './world';
 
 export function goldMult(w: World): number {
   // Replays of a level already cleared pay half (owner); set by the game layer.
   return w.goldScale;
 }
 
-export function damagePlayer(w: World, dmg: number, cause: string): void {
+/** Causes that power the cadet down rather than smash it (owner: anything that isn't a hit or its own fire). */
+const SHUTDOWN_CAUSES = new Set(['a laser beam', 'running out of oxygen', 'toxic sludge', 'a laser bot', 'a beam']);
+/** Its own bomb's fire (owner): the burn death. */
+const BURN_CAUSES = new Set(['your own bomb', 'lingering fire']);
+
+export function deathKindOf(cause: string): DeathKind {
+  return BURN_CAUSES.has(cause) ? 'burn' : SHUTDOWN_CAUSES.has(cause) ? 'shutdown' : 'kinetic';
+}
+
+export function damagePlayer(w: World, dmg: number, cause: string, kind?: DeathKind): void {
   const p = w.player;
   if (p.dead || p.won || dmg <= 0) return;
   const d = Math.max(1, Math.round(dmg));
   p.hp -= d;
   p.flash = 0.25;
   w.events.push({ e: 'playerHurt', dmg: d, x: p.x, y: p.y });
-  if (p.hp <= 0) killPlayer(w, cause);
+  if (p.hp <= 0) killPlayer(w, cause, kind);
 }
 
-export function killPlayer(w: World, cause: string): void {
+export function killPlayer(w: World, cause: string, kind: DeathKind = deathKindOf(cause)): void {
   const p = w.player;
   if (p.dead || p.won) return;
   p.hp = 0;
   p.dead = true;
   p.deadT = 0;
   p.deathCause = cause;
+  p.deathKind = kind;
   p.kbLeft = 0;
   p.ghostT = 0;
-  w.events.push({ e: 'playerDie', cause });
+  w.events.push({ e: 'playerDie', cause, kind });
 }
+
+/** How long scraps take to fly out of a wreck onto their tiles (can't be picked up before they land). */
+export const SCRAP_BURST = 0.4;
 
 export function spawnPickup(w: World, kind: Pickup['kind'], x: number, y: number, amount: number): Pickup {
   const pk: Pickup = { id: w.nextId++, kind, x, y, amount, age: 0, slideDir: null };
@@ -126,7 +139,12 @@ export function killRobot(w: World, r: Robot): void {
     const first = spots.shift()!;
     const picked = [first, ...w.rng.shuffle(spots).slice(0, pieces - 1)];
     const parts = unevenSplit(w, total, picked.length);
-    picked.forEach(([x, y], k) => spawnPickup(w, 'gold', x, y, parts[k]!));
+    // They burst out of the wreck onto their tiles (owner).
+    picked.forEach(([x, y], k) => {
+      const pk = spawnPickup(w, 'gold', x, y, parts[k]!);
+      pk.fromX = r.x;
+      pk.fromY = r.y;
+    });
   }
 }
 

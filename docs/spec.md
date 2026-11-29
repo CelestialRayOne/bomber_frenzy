@@ -32,8 +32,14 @@ building, tunable at any time; change this file when a choice changes.
   cracked bricks in the level's colour. Every special level type has its own palette **(owner: distinct art)**.
 - Bombs **(owner)**: a plain sphere, no ring or band around it; a fuse that is long at first and burns down to nothing as the timer runs out.
 - Regular floor: dark teal hex-panel deck with soft glowing seams.
-- Death animations: robots break apart and their debris disappears after a short time **(owner)**. The cadet's
-  suit bursts into metal parts that scatter and crumple on the floor **(owner)**.
+- Death animations: robots break apart and their debris disappears after a short time **(owner)**. The cadet has
+  three deaths, by what killed it **(owner)**:
+  - Hits, crashes and impacts (robot melee, chargers, phantoms, asteroids, trains, quantum walls, bosses' blows and
+    blasts): the suit bursts into metal parts that scatter and crumple on the floor.
+  - Its own bomb's fire (and lingering fire): it flares up, stands carbonised and smoking for about a second, then
+    crumbles into a heap of ash with dying embers.
+  - Everything else (lasers, laser bots, sludge, running out of oxygen, bosses' energy shots and beams): a stutter of
+    the lights, then it leans slightly forward and sags as its lights die down.
 
 ## Arena
 
@@ -58,8 +64,10 @@ building, tunable at any time; change this file when a choice changes.
   special, E/L = movement special, Esc/P = pause. One button per category **(owner)**. Only categories with an
   active ability show a button (bomb type: remote and cluster; movement: wall passer). Rebindable in the Controls
   menu.
-- Holding the bomb button keeps laying bombs as you move **(owner)**: after the press, a 0.3 s wait before the first
+- Holding the bomb button keeps laying bombs as you move **(owner)**: after the press, a short wait before the first
   extra bomb, then a bomb on every free cell you reach, straight away **(owner: the delay is for the first one only)**.
+  The wait is 0.25 s, 0.01 s less per speed upgrade **(owner)**, so the next tile you walk onto always gets a bomb
+  at any speed; choice: also never longer than it takes to walk 0.95 tiles.
   A held button never triggers the line bomb's double tap (that needs a second press; choice).
 - Bombs block everyone. Only the bomb you just placed can be walked off **(owner)**. You count as off it once 70%
   of you is outside its square **(owner)**; from then on it blocks you (and you can kick it) like any bomb.
@@ -137,7 +145,9 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 
 | Robot | Colour | From level | Speed (tiles/s) | HP (base) | Behaviour |
 |---|---|---|---|---|---|
-| Walker | yellow **(owner)** | 1 | 0.85 **(owner: a bit faster)** | 20 | Walks towards the player on a slightly random, clumsy path **(owner)**. From level 21 it has a hook **(owner)**: lined up with you, it charges as long as the laser bot (shorter on later levels), then throws a claw on a chain along the lane; if it reaches you, it pulls you right up to the robot (no damage of its own). Choice: reach 4 tiles at level 21, +1 every 25 levels up to 8; the claw flies 14 tiles/s and is stopped by walls, bricks and bombs; 4 s before the next throw (all faster with the level's pace). After level 20 walkers are as common as the other kinds **(owner)** (choice: the average of the other kinds' shares) |
+| Walker | yellow **(owner)** | 1 | 0.85 **(owner: a bit faster)** | 20 | Walks towards the player on a slightly random, clumsy path **(owner)**. From level 21 it has a hook **(owner)**: lined up with you, it charges as long as the laser bot (shorter on later levels), then throws a claw on a chain along the lane; if it reaches you, it pulls you right up to the robot (no damage of its own). While charging it slowly reaches its arm out along the lane, with a thin continuous
+  yellow aim line like the laser bot's, and it cranks the chain in hand over hand, leaning back, while it reels you in
+  **(owner)**. Choice: reach 4 tiles at level 21, +1 every 25 levels up to 8; the claw flies 14 tiles/s and is stopped by walls, bricks and bombs; 4 s before the next throw (all faster with the level's pace). After level 20 walkers are as common as the other kinds **(owner)** (choice: the average of the other kinds' shares) |
 | Laser | red **(owner)** | 3 | 0.85, same as the walker **(owner)** | 20 | Lined up with the player and ready: charges up (visible), then fires a laser. The beam is blocked by walls and bricks, passes bombs, damages nothing but the player **(owner)**. Creeps towards the player during cooldown **(owner)** |
 | Hunter | green **(owner)** | 6 | wander 0.75, chase 1.5 (1/2) **(owner)** | 32 | Wanders until it sees the player (shorter sight than other bots) or takes damage **(owner)**, then rushes in |
 | Charger | orange | 16 | 1.0, dash 10 (faster with the level) **(owner)** | 28 | Lined up with the player with nothing in between, from up to 12 tiles away (owner: from a distance, not just up close): revs up, then dashes in a straight line to where you stood plus 3 tiles, or until it hits something **(owner: no more charging across the whole level)**. Dash hit = 2.5x melee (25 base) **(owner)**. No stun after the dash; 2 s before it can charge again **(owner)** |
@@ -263,6 +273,8 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 - Scraps are picked up from the cadet's tile plus 2 tiles in every direction, diagonals too (they drift for a moment, then
   accelerate hard to the cadet) **(owner)**. Nothing is collected automatically at the portal **(owner)**. Robots scatter their scraps
   over their tile and the tiles right around it (up to 3 pieces); bosses over up to 2 tiles around **(owner)**.
+  They burst out of the wreck in arcs onto their tiles **(owner)**; choice: a 0.4 s flight, and they can't be picked
+  up until they land.
 - Scrap drops are drawn twice as big as the first version **(owner)**.
 - Pickups show what they are (owner: no vague orbs): the hidden upgrade shows its upgrade's icon (decided when
   the brick breaks), a boss's special drop shows that special's icon.
@@ -315,6 +327,11 @@ levels, pricier than basic upgrades **(owner)**.
 - **Ice**: only the player slides **(owner)**: momentum, slow braking, overshooting corners. Magnet skates make you
   immune. Grows slipperier on later levels. Corner gliding works exactly as on normal floor, diagonals too, and
   it's less punishing than at first **(owner)**; choice: acceleration 8.5 and braking 3.8 tiles/s² at the start.
+  Later levels add black ice **(owner)**: step on it and you slide straight across the way you came, with no control
+  at all, until you're off it or something stops you. With Magnet Skates it acts like plain ice instead **(owner)**.
+  Patches vary in size, bigger on higher levels, and there are full-height strips you have to cross **(owner)**.
+  Choice: from level 50, 2 + 1 per 20 columns + 1 per 30 levels patches of 3 to 4 + (level - 50) / 15 tiles (at most
+  14); strips one tile wide, one from level 70, two from 110; you slide at your speed, at least 4 tiles/s.
 - **Conveyor**: a rectangular belt loop around the level, 2-3 tiles in from the edges **(owner)**. From level 50 the
   layout changes from level to level with more turns **(owner)**; choice, one of: two or three loops of different
   sizes and directions; a snake winding up and down across the level; the loop crossed by full-height belts. It carries the
@@ -336,13 +353,19 @@ levels, pricier than basic upgrades **(owner)**.
   50 a beam runs the full height of the level, so you have to cross it **(owner)**; choice: one from level 50, two
   from 100.
 - **Water**: an oxygen bar that runs out; when it's empty the player dies **(owner)**. It lasts longer on wider
-  maps **(owner)**.
+  maps **(owner)**. From level 50 it runs out much faster and air bubbles refill it, so you have to reach them
+  **(owner)**. Choice: the tank lasts 60 s at level 50, down to 35 s at level 150; a 2x2 bubble every 10-13 columns,
+  always reachable, refilling an empty tank in under 3 s.
 - **Asteroid**: impacts on floor tiles only (never on walls or bricks), announced by a flashing circle **(owner)**.
   Rarer, but close to the player **(owner)**. Choice: one every 4-6.5 s; half on the player's tile, the rest within
   2 tiles.
   A direct hit kills instantly **(owner)**, and the level's intro card says so; the shockwave around it knocks
   you back. The rock falls from the very top of the screen at the same speed as before, its long flaming tail
-  streaming behind it; the rock doesn't spin **(owner)**. They detonate bombs
+  streaming behind it; the rock doesn't spin **(owner)**. Later levels add 2x2 and 3x3 rocks, rarer than the small
+  ones, drawn to fit their footprint; a hit anywhere in the footprint kills **(owner)**. Their shockwave reaches much
+  further, but a wall or brick between you and the impact shields you from it (all asteroids) **(owner)**. Choice: 2x2
+  a quarter of the time from level 60, 3x3 one in eight from level 100 (2x2 then a quarter); shockwave reach x1.6 and
+  x2.2, the push 1.2 tiles longer per size step. They detonate bombs
   **(owner)** and leave robots unhurt **(owner)**.
 - **Train**: full-width horizontal tracks. Trains come out of tunnels on the far right **(owner)**. A "!" warning and
   the track flashing red 3 s before a train passes **(owner)**. Very fast, but not instant **(owner)**. A hit kills
@@ -377,6 +400,8 @@ levels, pricier than basic upgrades **(owner)**.
 
 ## Audio
 
+- `dev-plans/` (git-ignored) is the owner's scratch folder for sounds and ideas kept for later.
+
 - Sound effects and music are CC0 recordings from public libraries, picked by the owner from 20 candidates each
   at `/dev/preview.html` **(owner)**.
 - All audio is silent while the game's tab or window does not have focus **(owner)**.
@@ -384,8 +409,11 @@ levels, pricier than basic upgrades **(owner)**.
   autoplay). Boss levels play level music until the boss comes on screen, then the boss track **(owner)**.
 - Special-level hazard sounds (belts, beams, trains, asteroids, quantum walls...) are positional: silent far
   away, louder as you approach, at most 70% of their earlier loudness **(owner)**. The train rumble loops while a
-  train is moving **(owner)**. Robot sounds fade with distance too (choice). The death's metal clinking (the bright "snd_metal_smash"
-  clip) repeats as the suit's parts scatter (0.5-1.3 s in) **(owner)**. Sounds with several variants pick one
+  train is moving **(owner)**. Robot sounds fade with distance too (choice). Death sounds by kind **(owner)**: a hit
+  plays one of three at random: the old pack (the three death clips together, then the bright "snd_metal_smash"
+  clink repeating as the parts scatter, 0.5-1.3 s in), or one of two `playerDeathCrash` clips. A power-down plays one
+  of three `playerDeathShutdown` clips. Its own fire plays `playerDeathBurn` (candidates in the `deathBurn` set; until
+  one is picked, a fire burst and a sizzle, then a crumble). Sounds with several variants pick one
   at random, equal odds, no order **(owner)**. The three death clips play together, levelled to the same loudness
   **(owner)**. Conveyor arrows scroll smoothly at the belt's real speed **(owner)**. Credits go in CREDITS.md.
 - Robot melee: a swing sound every time an attack starts and a hit sound only when it lands **(owner)**. The

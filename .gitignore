@@ -12,3 +12,5 @@ dev/sfx-candidates/
 dev/sfx-raw/
 bomber-frenzy-crazygames.zip
 __pycache__/
+# Owner's scratch folder (sounds and ideas for later), not tracked
+dev-plans/

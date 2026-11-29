@@ -30,6 +30,15 @@ const SHAPES: readonly Shape[] = [
   [[0, 0], [0, 2]],
 ];
 
+/**
+ * Oxygen tank in seconds. Before level 50 it lasts long, more on wider maps; from level 50 it runs out much faster
+ * (owner) and air bubbles refill it. Choice: 60 s at level 50 down to 35 s at level 150.
+ */
+export function waterTank(level: number, width: number): number {
+  if (level < 50) return Math.round(55 + width * 4.2);
+  return Math.round(60 - 25 * Math.min(1, (level - 50) / 100));
+}
+
 export function generate(info: LevelInfo, load: Loadout): World {
   const W = info.width;
   const H = ROWS;
@@ -275,6 +284,11 @@ export function generate(info: LevelInfo, load: Loadout): World {
   };
   const featureCell = new Uint8Array(N); // cells holding a feature (no bricks there)
 
+  const freeFloorAll = (): number[] => {
+    const out: number[] = [];
+    for (let i = 0; i < N; i++) if (interior(i % W, Math.floor(i / W)) && tiles[i] === Tile.Floor && !reserved[i] && !featureCell[i]) out.push(i);
+    return out;
+  };
   /** Late-level gates (owner: from level 50 you HAVE to use the level's feature): x positions spread over the maze. */
   const gateCount = (lv50: number, lv2: number) => (info.level >= lv2 ? 2 : info.level >= lv50 ? 1 : 0);
   const gateColumns = (n: number): number[] => {
@@ -289,6 +303,42 @@ export function generate(info: LevelInfo, load: Loadout): World {
     const k = info.intensity;
     // Owner: ice was too punishing. Choice: quicker to steer and to stop than before (was 6/2.6 at the start).
     hz.ice = { accel: 8.5 - 2.5 * k, decel: 3.8 - 1.2 * k };
+    // Black ice (owner, later levels): patches with no control at all, bigger on higher levels, and full-height
+    // strips you have to cross. Choice: from level 50, 2 + 1 per 20 columns + 1 per 30 levels patches of 3 to
+    // 4 + (level - 50) / 15 tiles (at most 14); strips one tile wide, one from level 70 and two from 110.
+    if (info.level >= 50) {
+      const bi = new Uint8Array(N);
+      const patches = 2 + Math.floor(W / 20) + Math.floor((info.level - 50) / 30);
+      const maxSize = Math.min(14, 4 + Math.floor((info.level - 50) / 15));
+      const okCell = (x: number, y: number) => interior(x, y) && tiles[idx(x, y)] === Tile.Floor && !reserved[idx(x, y)] &&
+        Math.abs(x - START_X) + Math.abs(y - START_Y) > 3 && x < bossArenaX - 1;
+      for (let k2 = 0; k2 < patches; k2++) {
+        const cand = freeFloorAll().filter((c) => okCell(c % W, Math.floor(c / W)) && !bi[c]);
+        if (!cand.length) break;
+        const blob = [rng.pick(cand)];
+        bi[blob[0]!] = 1;
+        const size = rng.int(3, maxSize);
+        for (let t = 0; t < size * 6 && blob.length < size; t++) {
+          const c = rng.pick(blob);
+          const d = rng.int(0, 3);
+          const nx = (c % W) + [0, 1, 0, -1][d]!;
+          const ny = Math.floor(c / W) + [-1, 0, 1, 0][d]!;
+          if (!okCell(nx, ny) || bi[idx(nx, ny)]) continue;
+          bi[idx(nx, ny)] = 1;
+          blob.push(idx(nx, ny));
+        }
+      }
+      for (const sx of gateColumns(info.level >= 110 ? 2 : info.level >= 70 ? 1 : 0)) {
+        for (let y = 1; y < H - 1; y++) {
+          const i = idx(sx, y);
+          if (reserved[i]) continue;
+          tiles[i] = Tile.Floor;
+          bi[i] = 1;
+        }
+      }
+      for (let i = 0; i < N; i++) if (bi[i]) featureCell[i] = 1;
+      hz.blackIce = bi;
+    }
   }
   if (beltDirs) hz.belt = { dirs: beltDirs, speed: 1.1 + 0.9 * info.intensity };
 
@@ -632,7 +682,40 @@ export function generate(info: LevelInfo, load: Loadout): World {
     hz.toxic = toxic;
   }
 
-  if (info.type === 'water') hz.water = { total: Math.round(55 + W * 4.2), left: Math.round(55 + W * 4.2) };
+  if (info.type === 'water') {
+    const tank = waterTank(info.level, W);
+    hz.water = { total: tank, left: tank };
+    // Air bubbles (owner, later levels): the tank runs out much sooner, so you have to reach these to breathe.
+    // Choice: a 2x2 bubble every 10-13 columns, from level 50; each on open floor you can walk to.
+    if (info.level >= 50) {
+      const seen = reachFromStart();
+      const pockets: { x: number; y: number; w: number; h: number }[] = [];
+      for (let x = 8 + rng.int(0, 3); x < (info.boss ? bossArenaX : W) - 4; x += rng.int(10, 13)) {
+        const cand: number[] = [];
+        for (let y = 1; y < H - 2; y++) {
+          for (let dx = 0; dx < 3; dx++) {
+            const i = idx(x + dx, y);
+            if (seen[i] && tiles[i] === Tile.Floor && !reserved[i] && !featureCell[i]) cand.push(i);
+          }
+        }
+        if (!cand.length) continue;
+        const c = rng.pick(cand);
+        const ax = Math.min(c % W, W - 3);
+        const ay = Math.min(Math.floor(c / W), H - 3);
+        for (let y = ay; y < ay + 2; y++) {
+          for (let xx = ax; xx < ax + 2; xx++) {
+            const i = idx(xx, y);
+            if (!interior(xx, y)) continue;
+            tiles[i] = Tile.Floor;
+            featureCell[i] = 1;
+            noBrick[i] = 1;
+          }
+        }
+        pockets.push({ x: ax, y: ay, w: 2, h: 2 });
+      }
+      hz.water.pockets = pockets;
+    }
+  }
   // Owner: rarer asteroids (choice: about half as often as before).
   if (info.type === 'asteroid') hz.asteroids = { next: 5, interval: 6.5 - 2.5 * info.intensity };
   if (info.type === 'train') {

@@ -64,6 +64,13 @@ export interface Linger {
   damage: number;
 }
 
+/**
+ * How the cadet died, for its death animation and sound (owner): burn = its own bomb's fire (carbonised, then
+ * crumbles to ash); kinetic = hits, crashes and impacts (bursts into scattering parts); shutdown = everything else
+ * (lasers, sludge, oxygen, energy: leans forward and powers down).
+ */
+export type DeathKind = 'burn' | 'kinetic' | 'shutdown';
+
 export type RobotState = 'walk' | 'attack' | 'charge' | 'fire' | 'rev' | 'dash' | 'stun' | 'dying' | 'aim' | 'hook';
 
 export interface Robot {
@@ -152,6 +159,9 @@ export interface Pickup {
   amount: number;
   /** Scraps: 0 small, 1 medium, 2 large pile, by how much it's worth (owner: bigger piles pay more). */
   tier?: 0 | 1 | 2;
+  /** Burst out of a wreck (owner): flies from here to its tile over SCRAP_BURST seconds. */
+  fromX?: number;
+  fromY?: number;
   /** Pop-in animation and pickup delay. */
   age: number;
   slideDir: Dir | null;
@@ -188,6 +198,8 @@ export interface Telegraph {
   /** Knockback reach (tiles) and the push at the centre; defaults 1.8 and 2.0. */
   kbRadius?: number;
   kbDist?: number;
+  /** Walls between the impact and you shield you from the shockwave (owner). */
+  kbWalls?: boolean;
   /** Beam lasts this long after triggering (damage once). */
   hold: number;
   fired: boolean;
@@ -262,6 +274,8 @@ export interface Player {
   deadT: number;
   /** Cause shown on death. */
   deathCause: string;
+  /** Which death animation and sound (owner): see DeathKind. */
+  deathKind?: DeathKind;
   /** Remote/cluster quota left this level. */
   quota: number;
   /** Wall passer: time left active, cooldown left. */
@@ -270,6 +284,8 @@ export interface Player {
   /** Line bombs: last bomb cell laid (for the double-tap). */
   lastBombCell: number;
   lastBombTime: number;
+  /** Black ice: the way you're sliding with no control (null when not on black ice or stopped). */
+  blackDir?: Dir | null;
   /** Holding the bomb button: seconds until it may lay the next bomb. */
   bombHoldT?: number;
   /** Hazard damage timers. */
@@ -332,7 +348,10 @@ export interface Hazards {
   beams: { x0: number; y0: number; x1: number; y1: number }[];
   /** cells covered by beams (1 = beam) */
   beamCells: Uint8Array | null;
-  water: { total: number; left: number } | null;
+  /** pockets: air bubbles (owner, later levels) where oxygen refills; each a rectangle of cells. */
+  water: { total: number; left: number; refillT?: number; pockets?: { x: number; y: number; w: number; h: number }[] } | null;
+  /** Black ice (owner, later ice levels): 1 = no control, you slide straight across. */
+  blackIce?: Uint8Array | null;
   asteroids: { next: number; interval: number } | null;
   trains: { tracks: Track[]; list: Train[]; interval: [number, number]; speed: number } | null;
   /** 1 = toxic pool; puddles from bosses are temporary (puddleT). */
@@ -363,7 +382,7 @@ export type GameEvent =
   /** A charger finished revving and starts its dash. */
   | { e: 'dash'; id: number }
   | { e: 'playerHurt'; dmg: number; x: number; y: number }
-  | { e: 'playerDie'; cause: string }
+  | { e: 'playerDie'; cause: string; kind: DeathKind }
   | { e: 'kick'; x: number; y: number }
   | { e: 'bump'; x: number; y: number }
   | { e: 'laserCharge'; id: number }
@@ -393,6 +412,7 @@ export type GameEvent =
   | { e: 'win' }
   | { e: 'step' }
   | { e: 'toxic' }
+  | { e: 'oxygenRefill' }
   | { e: 'hookAim'; id: number }
   | { e: 'hookFire'; id: number }
   | { e: 'hooked'; id: number }

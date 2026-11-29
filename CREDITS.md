@@ -11,7 +11,9 @@ seamless loops (fade-in / fade-out removed), loudness-matched (`musicBoss3.mp3` 
 `musicBoss2.mp3` and `musicBoss3.mp3` come from the musicBoss candidate set; `footstep-3.wav` is from an earlier candidate
 set ("old#6"); `conveyor-1.wav` is 3.5 dB quieter than the other clips; the three `playerDeath` clips are levelled to the
 same loudness and played together; `bombPlace-3.wav` is turned down to sit a little under the other two; `explode-2.wav` is cut
-to the length of `explode-1.wav`.
+to the length of `explode-1.wav`. `playerDeathCrash-2.wav` mixes two recordings (both credited); `playerDeathShutdown-2.wav`
+and `-3.wav` are time-compressed (pitch kept) to the length of `-1.wav`; all five are levelled to the `playerDeath` clips
+(`scripts/audio/death_sounds.py`).
 
 This file is rewritten by `node scripts/use-sound.mjs <id> <n>` (pick candidates at /dev/preview.html in the dev server).
 Only the table below is kept between runs.
@@ -39,6 +41,12 @@ Only the table below is kept between runs.
 | `playerDeath` | `sfx/playerDeath-1.wav` | [snd_metal_smash.wav](https://freesound.org/people/gristi/sounds/562198/) | gristi | CC0 |
 | `playerDeath` | `sfx/playerDeath-2.wav` | [metallic crash.wav](https://freesound.org/people/BehanSean/sounds/422438/) | BehanSean | CC0 |
 | `playerDeath` | `sfx/playerDeath-3.wav` | [Metal Hit](https://freesound.org/people/NachtmahrTV/sounds/556708/) | NachtmahrTV | CC0 |
+| `playerDeathCrash` | `sfx/playerDeathCrash-1.wav` | [Casse_porte_metallique-finale](https://freesound.org/people/w_ortiz/sounds/712810/) | w_ortiz | CC0 |
+| `playerDeathCrash` | `sfx/playerDeathCrash-2.wav` | [Destruction_Metal_Pole](https://freesound.org/people/1noxaj/sounds/586114/) | 1noxaj | CC0 |
+| `playerDeathCrash` | `sfx/playerDeathCrash-2.wav` | [MetalDrop.wav](https://freesound.org/people/nickronk123/sounds/489767/) | nickronk123 | CC0 |
+| `playerDeathShutdown` | `sfx/playerDeathShutdown-1.wav` | [MnG - Power Down.wav](https://freesound.org/people/SergeyIonov/sounds/467405/) | SergeyIonov | CC0 |
+| `playerDeathShutdown` | `sfx/playerDeathShutdown-2.wav` | [Cutting Power](https://freesound.org/people/swag1773/sounds/636578/) | swag1773 | CC0 |
+| `playerDeathShutdown` | `sfx/playerDeathShutdown-3.wav` | [No battery](https://freesound.org/people/DAN2008/sounds/710280/) | DAN2008 | CC0 |
 | `robotHurt` | `sfx/robotHurt-1.wav` | [flame burst ignite bbq barbecue.flac](https://freesound.org/people/kyles/sounds/637533/) | kyles | CC0 |
 | `robotHurt` | `sfx/robotHurt-2.wav` | [Flame Burst](https://freesound.org/people/magnuswaker/sounds/592572/) | magnuswaker | CC0 |
 | `robotHurt` | `sfx/robotHurt-3.wav` | [Combust.wav](https://freesound.org/people/GrimGrum/sounds/412558/) | GrimGrum | CC0 |

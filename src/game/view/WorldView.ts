@@ -1,5 +1,6 @@
 // Draws a World: static arena sprites built once, dynamic entities synced every frame, plus effects.
 import Phaser from 'phaser';
+import { SCRAP_BURST } from '../../core/combat';
 import { SPECIAL_NUMBERS } from '../../core/progress';
 import { DX, DY, Tile } from '../../core/types';
 import type { Bomb, Explosion, GameEvent, Pickup, Projectile, Robot, Telegraph, World } from '../../core/world';
@@ -85,6 +86,7 @@ export class WorldView {
   private embers: Phaser.GameObjects.Particles.ParticleEmitter;
   private bubbles: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private caustics: Phaser.GameObjects.TileSprite | null = null;
+  private airGlows: Phaser.GameObjects.Graphics[] = [];
   private time = 0;
   private beltT = 0;
   shakeEnabled = true;
@@ -224,6 +226,37 @@ export class WorldView {
           this.addCrate(x, y);
         }
       }
+    }
+
+    // Black ice (owner, later ice levels): dark, glossy patches.
+    if (hz.blackIce) {
+      const g = scene.add.graphics().setDepth(D_OVER + 0.2);
+      for (let i = 0; i < hz.blackIce.length; i++) {
+        if (!hz.blackIce[i]) continue;
+        const x = i % w.W;
+        const y = (i - x) / w.W;
+        const px = wx(x) - T / 2;
+        const py = wy(y) - T / 2;
+        g.fillStyle(0x070b18, 0.82).fillRect(px, py, T, T);
+        g.lineStyle(3, 0xbfe6ff, 0.28);
+        g.lineBetween(px + T * 0.15, py + T * 0.55, px + T * 0.45, py + T * 0.25);
+        g.lineBetween(px + T * 0.5, py + T * 0.85, px + T * 0.85, py + T * 0.5);
+        g.lineStyle(2, 0x6fa8ff, 0.18).strokeRect(px + 1, py + 1, T - 2, T - 2);
+      }
+    }
+    // Air bubbles (owner, later water levels): a glowing dome with bubbles streaming up.
+    for (const a of hz.water?.pockets ?? []) {
+      const cx = wx(a.x + (a.w - 1) / 2);
+      const cy = wy(a.y + (a.h - 1) / 2);
+      const glow = scene.add.graphics().setDepth(D_OVER + 0.7).setBlendMode(Phaser.BlendModes.ADD);
+      for (let k = 6; k >= 1; k--) glow.fillStyle(0x7ff6ff, 0.06).fillCircle(cx, cy, (T * a.w * 0.62 * k) / 6);
+      glow.lineStyle(4, 0xc8ffff, 0.55).strokeCircle(cx, cy, T * a.w * 0.6);
+      this.airGlows.push(glow);
+      scene.add.particles(0, 0, 'bubble', {
+        x: { min: cx - T * 0.8, max: cx + T * 0.8 }, y: { min: cy - T * 0.2, max: cy + T * 0.8 }, lifespan: 1400,
+        speedY: { min: -60, max: -120 }, speedX: { min: -15, max: 15 }, scale: { min: 0.6, max: 1.6 }, alpha: { start: 0.95, end: 0 },
+        frequency: 70, quantity: 1,
+      }).setDepth(row(a.y + a.h) + 1);
     }
 
     if (type === 'water') {
@@ -631,6 +664,7 @@ export class WorldView {
     this.syncTelegraphs(time);
     this.syncTrains(time);
     this.syncGround(time);
+    for (const [k, g] of this.airGlows.entries()) g.setAlpha(0.75 + Math.sin(time * 3 + k) * 0.25);
   }
 
   private syncBombs(time: number): void {
@@ -773,10 +807,21 @@ export class WorldView {
         this.pickups.set(pk.id, img);
       }
       const pop = Math.min(1, pk.age / 0.25);
-      const hop = pk.age < 0.4 ? -Math.sin((pk.age / 0.4) * Math.PI) * 30 : 0;
+      let hop = pk.age < 0.4 ? -Math.sin((pk.age / 0.4) * Math.PI) * 30 : 0;
       const big = pk.kind === 'special' || pk.kind === 'upgrade';
       const bob = Math.sin(time * 4 + pk.id) * (big ? 8 : 3);
-      img.setPosition(wx(pk.x), wy(pk.y) + hop + bob - (big ? 20 : 0)).setDepth(row(pk.y) - 25).setScale(pop * (big ? 1.15 + Math.sin(time * 5) * 0.06 : 0.85));
+      // Scraps burst out of a wreck in an arc onto their tiles (owner).
+      let px = pk.x;
+      let py = pk.y;
+      if (pk.fromX !== undefined && pk.fromY !== undefined && pk.age < SCRAP_BURST && !pk.homing) {
+        const k = pk.age / SCRAP_BURST;
+        const e = 1 - (1 - k) * (1 - k);
+        px = pk.fromX + (pk.x - pk.fromX) * e;
+        py = pk.fromY + (pk.y - pk.fromY) * e;
+        hop = -Math.sin(k * Math.PI) * (40 + Math.hypot(pk.x - pk.fromX, pk.y - pk.fromY) * 30);
+        img.rotation = k * Math.PI * 2 * (pk.id % 2 ? 1 : -1);
+      } else if (!big) img.rotation = 0;
+      img.setPosition(wx(px), wy(py) + hop + bob - (big ? 20 : 0)).setDepth(row(pk.y) - 25).setScale(pop * (big ? 1.15 + Math.sin(time * 5) * 0.06 : 0.85));
       if (big) img.rotation = Math.sin(time * 2) * 0.15;
       const iconKey = pk.kind === 'special' && this.w.info.reward ? `icon_sp_${this.w.info.reward}` : pk.kind === 'upgrade' && pk.upgrade ? `icon_${pk.upgrade}` : null;
       let icon = this.pickupIcons.get(pk.id);
@@ -869,14 +914,24 @@ export class WorldView {
     const sy = wy(Math.round(r.y)) - 34;
     g.setDepth(row(r.y) + (dy > 0 ? 7 : 5));
     if (r.state === 'aim') {
-      // Charging: a dashed yellow aim line out to its reach, brighter as it's about to throw.
+      // Charging: a thin, continuous yellow aim line out to its reach (owner: like the laser bot's), stopped by walls,
+      // bricks and bombs, brightening as it's about to throw.
       const k = 1 - r.timer / (r.stateTotal || 0.8);
-      const reach = (r.hookMax ?? 4) * T;
-      const blink = 0.35 + 0.5 * k + (Math.floor(time * 14) % 2 ? 0.1 : 0);
-      for (let d = T * 0.5; d < reach; d += 30) {
-        g.fillStyle(0x14182c, blink * 0.8).fillCircle(sx + dx * d, sy + dy * d, 10);
-        g.fillStyle(0xffd23a, blink).fillCircle(sx + dx * d, sy + dy * d, 7);
+      let n = 0;
+      const cx = Math.round(r.x);
+      const cy = Math.round(r.y);
+      for (let s = 1; s <= (r.hookMax ?? 4); s++) {
+        const x = cx + dx * s;
+        const y = cy + dy * s;
+        const t = this.w.tiles[y * this.w.W + x];
+        if (t === undefined || t === Tile.Hard || t === Tile.Border || t === Tile.Soft || t === Tile.Emitter || (t === Tile.Quantum && this.w.qSolid[y * this.w.W + x])) break;
+        if (this.w.bombs.some((b) => Math.round(b.x) === x && Math.round(b.y) === y)) break;
+        n = s;
       }
+      const len = (n + 0.4) * T;
+      g.lineStyle(6, 0xffd23a, 0.25 + 0.45 * k).lineBetween(sx + dx * 30, sy + dy * 30, sx + dx * len, sy + dy * len);
+      g.lineStyle(2, 0xfff6c0, 0.4 + 0.5 * k).lineBetween(sx + dx * 30, sy + dy * 30, sx + dx * len, sy + dy * len);
+      void time;
       return;
     }
     // The chain: dark links from the robot to the claw.
@@ -960,7 +1015,7 @@ export class WorldView {
     const { x, y } = this.playerPx();
     this.cadet.root.setPosition(x, y).setDepth(row(p.y) - 11);
     this.cadet.update({
-      dir: p.facing, moving: p.moving, anim: p.anim, kick: p.kickT, flash: p.flash, ghost: p.ghostT > 0, dead: p.dead, deadT: p.deadT,
+      dir: p.facing, moving: p.moving, anim: p.anim, kick: p.kickT, flash: p.flash, ghost: p.ghostT > 0, dead: p.dead, deadT: p.deadT, deathKind: p.deathKind,
       won: p.won, wonT: p.wonT, time,
     });
     if (p.won && p.wonT < 0.05) this.ring(x, y - 40, 0x7ff6ff, 120);
@@ -1092,9 +1147,10 @@ export class WorldView {
         if (v.rock) {
           // Owner: it falls from the very top of the screen, at the same speed as before, its burning tail streaming
           // behind it (no spinning).
-          const c = t.cells[0]!;
-          const ix = wx(c.x);
-          const iy = wy(c.y);
+          // Big rocks (owner): sprite sized to the 2x2 / 3x3 footprint, falling on its centre.
+          const size = Math.round(Math.sqrt(t.cells.length));
+          const ix = wx(t.cells.reduce((a, c) => a + c.x, 0) / t.cells.length);
+          const iy = wy(t.cells.reduce((a, c) => a + c.y, 0) / t.cells.length);
           const top = this.scene.cameras.main.worldView.y - 80;
           const path = Math.max(0, (iy - top) / ROCK_DIR.y);
           const left = Math.max(0, t.t) * ROCK_SPEED;
@@ -1103,9 +1159,10 @@ export class WorldView {
           const x = ix - ROCK_DIR.x * d;
           const y = iy - ROCK_DIR.y * d;
           const near = path > 0 ? 1 - d / path : 1;
-          v.rock.setVisible(on).setPosition(x, y).setScale(0.85 + near * 0.35).setRotation(0);
+          const grow = (0.85 + near * 0.35) * (size > 1 ? size * 0.95 : 1);
+          v.rock.setVisible(on).setPosition(x, y).setScale(grow).setRotation(0);
           v.tail?.setVisible(on).setPosition(x, y).setRotation(Math.atan2(-ROCK_DIR.x, ROCK_DIR.y))
-            .setScale((0.85 + Math.random() * 0.25) * (0.85 + near * 0.35), (0.9 + Math.sin(time * 40) * 0.08 + Math.random() * 0.1) * (0.85 + near * 0.35))
+            .setScale((0.85 + Math.random() * 0.25) * grow, (0.9 + Math.sin(time * 40) * 0.08 + Math.random() * 0.1) * grow)
             .setAlpha(0.85 + Math.random() * 0.15);
         }
       } else {
@@ -1135,7 +1192,15 @@ export class WorldView {
     const color = t.style === 'beam' ? 0xff3fa4 : t.style === 'crate' ? 0xffd23a : t.style === 'bubble' ? 0x7fffe0 : t.style === 'asteroid' || t.style === 'meteor' ? 0xff9a3c : t.style === 'dash' ? 0xff5050 : 0xff3a4a;
     const imgs: Img[] = [];
     const round = t.style === 'asteroid' || t.style === 'meteor';
-    for (const c of t.cells) {
+    const bigRock = round && t.cells.length > 1;
+    if (bigRock) {
+      // One big target over the whole footprint (owner: 2x2 and 3x3 asteroids).
+      const n = Math.round(Math.sqrt(t.cells.length));
+      const cx = t.cells.reduce((a, c) => a + c.x, 0) / t.cells.length;
+      const cy = t.cells.reduce((a, c) => a + c.y, 0) / t.cells.length;
+      imgs.push(this.scene.add.image(wx(cx), wy(cy), 'target').setTint(color).setDepth(D_OVER + 0.8).setBlendMode(Phaser.BlendModes.ADD).setScale(n));
+    }
+    for (const c of bigRock ? [] : t.cells) {
       const key = round ? 'target' : 'warn';
       const img = this.scene.add.image(wx(c.x), wy(c.y), key).setTint(color).setDepth(D_OVER + 0.8).setBlendMode(Phaser.BlendModes.ADD);
       if (t.style === 'beam' || t.style === 'dash') img.setTexture('white').setDisplaySize(T * 0.96, T * 0.7).setDepth(row(c.y) + 6);
