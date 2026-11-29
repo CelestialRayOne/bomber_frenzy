@@ -18,7 +18,7 @@ const LEAVE_BOMB = 0.66;
 
 /** Toxic sludge slows the cadet by a third (owner). */
 export const TOXIC_SLOW = 0.33;
-/** Holding the bomb button lays a bomb at most this often (owner: 0.3 s). */
+/** Holding the bomb button: the wait after the press before it starts laying more (owner: 0.3 s, first one only). */
 export const BOMB_REPEAT = 0.3;
 
 function speedNow(w: World): number {
@@ -91,17 +91,14 @@ export function updatePlayer(w: World, input: Input, dt: number): void {
     movement(w, input, dt);
   }
 
-  // Bombs. Holding the button keeps laying them as you go, at most one every BOMB_REPEAT s (owner); a held button
-  // never sets off the line bomb's double tap (that needs a real second press).
+  // Bombs. Holding the button keeps laying them as you go (owner): after the press, a 0.3 s wait, then a bomb on
+  // every free cell at once. A held button never sets off the line bomb's double tap (that needs a second press).
   p.bombHoldT = Math.max(0, (p.bombHoldT ?? 0) - dt);
   if (input.bomb) {
-    const n = w.bombs.length;
     playerLayBomb(w);
-    if (w.bombs.length > n) p.bombHoldT = BOMB_REPEAT;
+    p.bombHoldT = BOMB_REPEAT;
   } else if (input.bombHeld && p.bombHoldT <= 0 && !bombAt(w, Math.round(p.x), Math.round(p.y))) {
-    const n = w.bombs.length;
     playerLayBomb(w);
-    if (w.bombs.length > n) p.bombHoldT = BOMB_REPEAT;
   }
   playerSpecial(w, input.specialDown);
 

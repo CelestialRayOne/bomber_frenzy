@@ -34,12 +34,33 @@ export function killPlayer(w: World, cause: string): void {
 
 export function spawnPickup(w: World, kind: Pickup['kind'], x: number, y: number, amount: number): Pickup {
   const pk: Pickup = { id: w.nextId++, kind, x, y, amount, age: 0, slideDir: null };
+  if (kind === 'gold' || kind === 'goldBig') pk.tier = kind === 'goldBig' ? 2 : scrapTier(w.info.level, amount);
   w.pickups.push(pk);
   return pk;
 }
 
+/**
+ * How big a scrap pickup looks, from its worth against a brick's usual drop on that level (owner: like gold piles,
+ * bigger = more). Choice: under 1.6 bricks small, under 3.5 medium, else a large pile.
+ */
+export function scrapTier(level: number, amount: number): 0 | 1 | 2 {
+  const r = amount / Math.max(1, brickGold(level));
+  return r < 1.6 ? 0 : r < 3.5 ? 1 : 2;
+}
+
+/** Random split of `total` into `n` positive parts of uneven size (owner: drops vary a bit). */
+function unevenSplit(w: World, total: number, n: number): number[] {
+  const wts = Array.from({ length: n }, () => w.rng.range(0.5, 1.6));
+  const sum = wts.reduce((a, b) => a + b, 0);
+  const out = wts.map((v) => Math.max(1, Math.round((total * v) / sum)));
+  return out;
+}
+
 export function dropBrickGold(w: World, x: number, y: number): void {
-  spawnPickup(w, 'gold', x, y, Math.max(1, Math.round(brickGold(w.info.level) * goldMult(w))));
+  // Owner: amounts vary a bit. Choice: usually 60-110% of the base, 12% of bricks a jackpot of 200-280% (a bigger
+  // pile), about the same on average.
+  const k = w.rng.chance(0.12) ? w.rng.range(2, 2.8) : w.rng.range(0.6, 1.1);
+  spawnPickup(w, 'gold', x, y, Math.max(1, Math.round(brickGold(w.info.level) * goldMult(w) * k)));
 }
 
 /** Seconds a robot can't be hurt again after a hit. */
@@ -91,7 +112,8 @@ export function killRobot(w: World, r: Robot): void {
   // Void bots pay scraps like regular robots (owner); other summoned robots don't.
   if (!r.minion || r.kind === 'void') {
     // Scattered over up to 3 pieces on the robot's cell and the open cells right around it (owner).
-    const total = Math.max(1, Math.round(robotGold(w.info.level, r.kind) * goldMult(w)));
+    // Owner: amounts vary a bit (choice: 80-125% of the robot's base, split unevenly over the pieces).
+    const total = Math.max(1, Math.round(robotGold(w.info.level, r.kind) * goldMult(w) * w.rng.range(0.8, 1.25)));
     const spots: [number, number][] = [[cx, cy]];
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
@@ -103,10 +125,8 @@ export function killRobot(w: World, r: Robot): void {
     const pieces = Math.min(total, 3, spots.length);
     const first = spots.shift()!;
     const picked = [first, ...w.rng.shuffle(spots).slice(0, pieces - 1)];
-    picked.forEach(([x, y], k) => {
-      const amt = Math.floor(total / pieces) + (k < total % pieces ? 1 : 0);
-      if (amt > 0) spawnPickup(w, 'gold', x, y, amt);
-    });
+    const parts = unevenSplit(w, total, picked.length);
+    picked.forEach(([x, y], k) => spawnPickup(w, 'gold', x, y, parts[k]!));
   }
 }
 

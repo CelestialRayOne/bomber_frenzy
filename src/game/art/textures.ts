@@ -58,6 +58,7 @@ export function registerShared(scene: Phaser.Scene): void {
   add(scene, 'dot_lime', 24, 24, (c) => FX.paintDot(c, [160, 255, 80], 24));
   add(scene, 'coin', T, T, (c) => FX.paintCoin(c, false));
   add(scene, 'coin_big', T, T, (c) => FX.paintCoin(c, true));
+  for (const tier of [0, 1, 2] as const) for (let v = 0; v < 3; v++) add(scene, `scrap_${tier}_${v}`, T, T, (c) => FX.paintScrap(c, tier, v));
   add(scene, 'orb', Math.round(T * 1.2), Math.round(T * 1.2), (c) => FX.paintSpecialOrb(c));
   add(scene, 'portal_open', T, T, (c) => FX.paintPortal(c, true));
   add(scene, 'portal_locked', T, T, (c) => FX.paintPortal(c, false));
@@ -65,6 +66,7 @@ export function registerShared(scene: Phaser.Scene): void {
   add(scene, 'warn', T, T, (c) => FX.paintWarn(c));
   add(scene, 'target', T, T, (c) => FX.paintTarget(c));
   add(scene, 'asteroid', T, T, (c) => FX.paintAsteroid(c));
+  add(scene, 'asteroid_tail', FX.ASTEROID_TAIL.w, FX.ASTEROID_TAIL.h, (c) => FX.paintAsteroidTail(c));
   add(scene, 'beam_red', T, T, (c) => FX.paintBeamSeg(c, [255, 50, 70]));
   add(scene, 'beam_white', T, T, (c) => FX.paintBeamSeg(c, [255, 255, 255]));
   for (const s of ['bolt', 'orb', 'shard', 'goo', 'spark'] as const) add(scene, `proj_${s}`, 48, 48, (c) => FX.paintProjectile(c, s));

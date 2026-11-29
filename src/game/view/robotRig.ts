@@ -254,7 +254,9 @@ export class RobotRig {
     const sw = Math.sin(ph) * mv;
     // Melee: wind-up (pull back), strike (snap forward), then follow-through while the cooldown starts.
     const a = r.state === 'attack' ? Phaser.Math.Clamp(1 - r.timer / (r.stateTotal || MELEE_WINDUP), 0, 1) : 0;
-    const wind = r.state === 'attack' ? Math.min(1, a / 0.55) : 0;
+    // Walker hook: the claws wind open while it charges and stay open while the claw is out.
+    const aim = r.state === 'aim' ? Phaser.Math.Clamp(1 - r.timer / (r.stateTotal || 0.8), 0, 1) : r.state === 'hook' ? 1 : 0;
+    const wind = r.state === 'attack' ? Math.min(1, a / 0.55) : aim;
     const hit = r.state === 'attack' ? Math.max(0, (a - 0.55) / 0.45) : 0;
     const cdMax = r.meleeCdMax || 1;
     const recover = r.state === 'walk' && r.meleeCd > cdMax * 0.75 ? (r.meleeCd - cdMax * 0.75) / (cdMax * 0.25) : 0;

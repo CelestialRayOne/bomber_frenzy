@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { breakBrick, explode, playerLayBomb } from './bombs';
-import { damageRobot, knockPlayer } from './combat';
+import { damageRobot, knockPlayer, scrapTier } from './combat';
 import { asteroidKnockRadius } from './hazards';
 import { damageBoss } from './boss';
 import { dangerMap, makeRobot } from './robots';
@@ -307,11 +307,49 @@ describe('level layout (owner rules)', () => {
     }
     return false;
   };
+  const gatedType = (w: World) => w.info.level >= 50 && (w.info.type === 'teleport' || w.info.type === 'quantum' || w.info.type === 'toxic');
+  it('level 50+: teleport, quantum, toxic and laser levels make you cross a rift, gate, moat or beam (owner)', () => {
+    for (const type of ['teleport', 'quantum', 'toxic', 'laser'] as const) {
+      let l = 50;
+      while (levelType(l) !== type || isBossLevel(l)) l++;
+      const w = createLevel(l, loadoutOf(defaultProgress()));
+      const goalX = w.W - 3;
+      // Not across without using the feature (beam cells count as blocked for this check)...
+      expect(reach(w, (i) => blocks(w, i, true) || w.hazards.beamCells?.[i] === 1, goalX), `${type} ${l}`).toBe(false);
+      // ...but across with it.
+      const seen = reachable(w);
+      expect([...seen].some((i) => i % w.W >= goalX), `${type} ${l} reachable`).toBe(true);
+    }
+  });
+  it('level 50+: conveyor layouts vary from level to level (owner)', () => {
+    const shapes = new Set<string>();
+    for (let l = 50; l <= 120; l++) {
+      if (levelType(l) !== 'conveyor' || isBossLevel(l)) continue;
+      const w = createLevel(l, loadoutOf(defaultProgress()));
+      shapes.add(Array.from(w.hazards.belt!.dirs).join(','));
+    }
+    expect(shapes.size).toBeGreaterThan(2);
+  });
   it('every level: two ways across (no single-cell chokepoint), pads can be stepped off, pools block nothing', () => {
     for (let l = 1; l <= LEVEL_COUNT; l++) {
       const w = createLevel(l, loadoutOf(defaultProgress()));
       const goalX = w.info.boss ? w.W - 14 : w.W - 3;
       const block = (i: number) => blocks(w, i, true);
+      // Owner (level 50+): teleport, quantum and toxic levels are cut by a rift / gate / moat you have to use. There,
+      // every open cell must still be reachable (through pads, gates and sludge).
+      if (gatedType(w)) {
+        const seen = reachable(w);
+        for (let i = 0; i < w.W * w.H; i++) {
+          const t = w.tiles[i];
+          if (t === Tile.Hard || t === Tile.Border || t === Tile.Emitter) continue;
+          expect(seen.has(i), `level ${l}: (${i % w.W},${Math.floor(i / w.W)}) reachable`).toBe(true);
+        }
+        for (const pd of w.hazards.pads) {
+          const free = [[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) => w.tiles[(pd.y + dy!) * w.W + pd.x + dx!] === Tile.Floor);
+          expect(free, `level ${l} pad ${pd.id}`).toBe(true);
+        }
+        continue;
+      }
       expect(reach(w, block, goalX), `level ${l} reachable`).toBe(true);
       for (let i = 0; i < w.W * w.H; i++) {
         const x = i % w.W;
@@ -935,7 +973,7 @@ describe('round: toxic, held bombs, kicker reach, asteroids, smarter robots (own
     expect(run(true) / run(false)).toBeCloseTo(0.67, 1);
   });
 
-  it('holding the bomb button keeps laying bombs, at most one every 0.3 s', () => {
+  it('holding the bomb button keeps laying bombs: 0.3 s wait for the first, then at once', () => {
     const w = open();
     w.load.bombs = 5;
     w.player.x = 5;
@@ -952,9 +990,13 @@ describe('round: toxic, held bombs, kicker reach, asteroids, smarter robots (own
     expect(w.bombs.length).toBe(2);
     expect(t).toBeGreaterThan(0.25);
     expect(t).toBeLessThan(0.36);
+    // After that first wait, each new free cell gets a bomb straight away.
+    w.player.x = 11;
+    step(w, { ...NO_INPUT, bombHeld: true });
+    expect(w.bombs.length).toBe(3);
     // Standing on its own bomb, a held button never fires the double tap.
     for (let i = 0; i < 60; i++) step(w, { ...NO_INPUT, bombHeld: true });
-    expect(w.bombs.length).toBe(2);
+    expect(w.bombs.length).toBe(3);
   });
 
   it('the kicker reaches a bomb two tiles off and kicks it your general way, not only when lined up', () => {
@@ -1011,5 +1053,74 @@ describe('round: toxic, held bombs, kicker reach, asteroids, smarter robots (own
     };
     expect(backOff(1)).toBe(0);
     expect(backOff(140)).toBeGreaterThan(5);
+  });
+});
+
+describe('round: hook, charger overrun, scrap piles (owner)', () => {
+  const open = (level: number) => {
+    const w = createLevel(level, loadoutOf(defaultProgress()));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.hazards.pads = [];
+    w.player.hp = w.player.maxHp = 1e9;
+    w.viewX0 = 0;
+    w.viewX1 = w.W;
+    return w;
+  };
+  it('past level 20 a yellow walker lined up with you hooks you and reels you in', () => {
+    const w = open(41);
+    w.robots = [makeRobot(w, 'walker', 12, 5, false)];
+    const r = w.robots[0]!;
+    r.cooldown = 0;
+    r.aggro = Infinity;
+    w.player.x = 8;
+    w.player.y = 5;
+    let hooked = false;
+    for (let i = 0; i < 90 && !hooked; i++) {
+      step(w, NO_INPUT);
+      hooked = w.events.some((e) => e.e === 'hooked');
+      w.events.length = 0;
+    }
+    expect(hooked).toBe(true);
+    for (let i = 0; i < 60; i++) step(w, NO_INPUT);
+    expect(Math.abs(w.player.x - r.x)).toBeLessThan(1.6);
+  });
+  it('walkers on level 20 and below never hook', () => {
+    const w = open(20);
+    w.robots = [makeRobot(w, 'walker', 12, 5, false)];
+    w.robots[0]!.cooldown = 0;
+    w.player.x = 8;
+    w.player.y = 5;
+    for (let i = 0; i < 120; i++) {
+      step(w, NO_INPUT);
+      expect(w.events.some((e) => e.e === 'hookAim')).toBe(false);
+      w.events.length = 0;
+    }
+  });
+  it('the charger stops 3 tiles past where you stood', () => {
+    const w = open(30);
+    w.robots = [makeRobot(w, 'charger', 25, 5, false)];
+    const r = w.robots[0]!;
+    r.cooldown = 0;
+    r.aggro = Infinity;
+    w.player.x = 15;
+    w.player.y = 5;
+    let dashed = false;
+    for (let i = 0; i < 240; i++) {
+      step(w, NO_INPUT);
+      if (r.state === 'dash') {
+        dashed = true;
+        w.player.y = 9; // out of the way: it runs on past
+      }
+      w.events.length = 0;
+      if (dashed && r.state !== 'dash') break;
+    }
+    expect(dashed).toBe(true);
+    expect(r.x).toBe(12);
+  });
+  it('bigger scrap drops look bigger', () => {
+    expect(scrapTier(60, 1)).toBe(0);
+    expect(scrapTier(60, 15)).toBe(1);
+    expect(scrapTier(60, 300)).toBe(2);
   });
 });

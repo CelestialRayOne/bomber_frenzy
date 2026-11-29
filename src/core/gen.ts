@@ -65,14 +65,70 @@ export function generate(info: LevelInfo, load: Loadout): World {
       beltDirs![idx(x, y)] = d;
       reserved[idx(x, y)] = 1;
     };
-    for (let x = left; x < right; x++) set(x, top, 1);
-    for (let y = top; y < bot; y++) set(right, y, 2);
-    for (let x = right; x > left; x--) set(x, bot, 3);
-    for (let y = bot; y > top; y--) set(left, y, 0);
+    /** A rectangular loop, clockwise or not. */
+    const loop = (l: number, t: number, r: number, b: number, cw: boolean) => {
+      if (cw) {
+        for (let x = l; x < r; x++) set(x, t, 1);
+        for (let y = t; y < b; y++) set(r, y, 2);
+        for (let x = r; x > l; x--) set(x, b, 3);
+        for (let y = b; y > t; y--) set(l, y, 0);
+      } else {
+        for (let y = t; y < b; y++) set(l, y, 2);
+        for (let x = l; x < r; x++) set(x, b, 1);
+        for (let y = b; y > t; y--) set(r, y, 0);
+        for (let x = r; x > l; x--) set(x, t, 3);
+      }
+    };
+    // Owner: from level 50 the belts change from level to level, with more turns, and you have to deal with them.
+    const variant = info.level >= 50 && !info.boss ? rng.int(0, 2) : -1;
+    if (variant === 0) {
+      // Several loops of different sizes and turning directions.
+      const n = W >= 50 ? 3 : 2;
+      const x0 = 4;
+      const x1 = W - 4;
+      for (let k = 0; k < n; k++) {
+        const a0 = x0 + Math.floor(((x1 - x0) * k) / n) + 1;
+        const a1 = x0 + Math.floor(((x1 - x0) * (k + 1)) / n) - 1;
+        const l = a0 + rng.int(0, 2);
+        const r = Math.max(l + 4, a1 - rng.int(0, 2));
+        loop(l, rng.int(1, 3), Math.min(r, W - 3), rng.int(8, 11), rng.chance(0.5));
+      }
+    } else if (variant === 1) {
+      // A snake winding across the level: up and down, a few tiles further each time, all one way.
+      let x = 5;
+      let down = rng.chance(0.5);
+      const step = rng.int(4, 6);
+      const t = rng.int(1, 2);
+      const b = rng.int(10, 11);
+      while (x + step < W - 4) {
+        if (down) for (let y = t; y < b; y++) set(x, y, 2);
+        else for (let y = b; y > t; y--) set(x, y, 0);
+        const yy = down ? b : t;
+        for (let k = 0; k < step; k++) set(x + k, yy, 1);
+        x += step;
+        down = !down;
+      }
+    } else if (variant === 2) {
+      // The classic loop, crossed by full-height belts you have to get over.
+      loop(left, top, right, bot, rng.chance(0.5));
+      const cols = 2 + Math.floor(W / 40);
+      for (let k = 1; k <= cols; k++) {
+        const cx = left + Math.round(((right - left) * k) / (cols + 1));
+        const d: Dir = k % 2 ? 0 : 2;
+        for (let y = 1; y < H - 1; y++) if (beltDirs[idx(cx, y)] === -1) set(cx, y, d);
+      }
+    } else {
+      for (let x = left; x < right; x++) set(x, top, 1);
+      for (let y = top; y < bot; y++) set(right, y, 2);
+      for (let x = right; x > left; x--) set(x, bot, 3);
+      for (let y = bot; y > top; y--) set(left, y, 0);
+    }
   }
   let trackRows: number[] = [];
   if (info.type === 'train') {
     trackRows = info.intensity >= 0.45 ? [2, 9, 11] : [3, 9];
+    // Owner: later levels make you deal with the trains more. Choice: a fourth track from level 70.
+    if (info.level >= 70 && !info.boss) trackRows = [2, 4, 9, 11];
     for (const r of trackRows) for (let x = 1; x < W - 1; x++) reserved[idx(x, r)] = 1;
   }
 
@@ -219,6 +275,16 @@ export function generate(info: LevelInfo, load: Loadout): World {
   };
   const featureCell = new Uint8Array(N); // cells holding a feature (no bricks there)
 
+  /** Late-level gates (owner: from level 50 you HAVE to use the level's feature): x positions spread over the maze. */
+  const gateCount = (lv50: number, lv2: number) => (info.level >= lv2 ? 2 : info.level >= lv50 ? 1 : 0);
+  const gateColumns = (n: number): number[] => {
+    const lo = 9;
+    const hi = (info.boss ? bossArenaX : W) - 6;
+    if (n <= 0 || hi - lo < 6) return [];
+    return Array.from({ length: n }, (_, k) => lo + Math.round(((hi - lo) * (k + 1)) / (n + 1)) + rng.int(-1, 1));
+  };
+
+
   if (info.type === 'ice') {
     const k = info.intensity;
     // Owner: ice was too punishing. Choice: quicker to steer and to stop than before (was 6/2.6 at the start).
@@ -262,6 +328,16 @@ export function generate(info: LevelInfo, load: Loadout): World {
         group[i] = -1;
       }
     }
+    // Gates (owner, level 50+): a full-height quantum column, so you get across only while it's switched off.
+    // Choice: one from level 50, two from 100; each gate switches as one group.
+    gateColumns(gateCount(50, 100)).forEach((gx, k) => {
+      for (let y = 1; y < H - 1; y++) {
+        const i = idx(gx, y);
+        if (reserved[i]) continue;
+        tiles[i] = Tile.Quantum;
+        group[i] = k % nGroups;
+      }
+    });
     const period = 8 - 3 * info.intensity;
     const groups = Array.from({ length: nGroups }, (_, g) => ({ period, phase: (g / nGroups) * period, solid: true, warning: false }));
     hz.quantum = { group, groups };
@@ -269,6 +345,18 @@ export function generate(info: LevelInfo, load: Loadout): World {
 
   if (info.type === 'laser') {
     const beamCells = new Uint8Array(N);
+    // Gates (owner, level 50+): a beam running the full height of the level, so you have to cross it. Choice: one
+    // from level 50, two from 100.
+    for (const gx of gateColumns(gateCount(50, 100))) {
+      tiles[idx(gx, 1)] = Tile.Emitter;
+      tiles[idx(gx, H - 2)] = Tile.Emitter;
+      for (let y = 2; y < H - 2; y++) {
+        tiles[idx(gx, y)] = Tile.Floor;
+        beamCells[idx(gx, y)] = 1;
+        featureCell[idx(gx, y)] = 1;
+      }
+      hz.beams.push({ x0: gx, y0: 1, x1: gx, y1: H - 2 });
+    }
     const wanted = 2 + Math.round(info.intensity * 3) + Math.floor(W / 30);
     const segs: { x0: number; y0: number; x1: number; y1: number }[] = [];
     const isWall = (x: number, y: number) => interior(x, y) && tiles[idx(x, y)] === Tile.Hard;
@@ -330,12 +418,77 @@ export function generate(info: LevelInfo, load: Loadout): World {
     return out;
   };
 
+  /** Open cells reachable from the start, walking and through teleport pads. */
+  const reachFromStart = (): Uint8Array => {
+    const seen = new Uint8Array(N);
+    const s0 = idx(START_X, START_Y);
+    seen[s0] = 1;
+    const q = [s0];
+    for (let h = 0; h < q.length; h++) {
+      const c = q[h]!;
+      const x = c % W;
+      const y = (c - x) / W;
+      const next = [0, 1, 2, 3].map((d) => idx(x + [0, 1, 0, -1][d]!, y + [-1, 0, 1, 0][d]!));
+      for (const pd of hz.pads) {
+        if (idx(pd.x, pd.y) !== c) continue;
+        const to = hz.pads.find((o) => o.id === pd.partner);
+        if (to) next.push(idx(to.x, to.y));
+      }
+      for (const n of next) {
+        if (seen[n] || !interior(n % W, Math.floor(n / W)) || !isOpen(tiles[n] as number)) continue;
+        seen[n] = 1;
+        q.push(n);
+      }
+    }
+    return seen;
+  };
   if (info.type === 'teleport') {
     const pairs = 2 + Math.floor(W / 22) + Math.round(info.intensity);
-    const cand = rng.shuffle(freeFloor(3, bossArenaX - 2));
     const used: number[] = [];
     const far = Math.max(6, Math.floor(W / 4));
     let pid = 0;
+    // Rifts (owner, level 50+): full-height steel cuts the level apart; a pad pair is the only way on. Choice: one
+    // rift from level 50, two from 90. The far pad lands in a cleared 3x3 so it's never cramped (owner).
+    const rifts = gateColumns(info.level >= 90 ? 2 : info.level >= 50 ? 1 : 0);
+    for (const rx of rifts) {
+      for (let y = 1; y < H - 1; y++) {
+        tiles[idx(rx, y)] = Tile.Hard;
+        protect[idx(rx, y)] = 1;
+      }
+      const seen = reachFromStart();
+      const near: number[] = [];
+      const beyond: number[] = [];
+      for (let y = 2; y < H - 2; y++) {
+        for (let x = rx - 4; x <= rx - 2; x++) if (seen[idx(x, y)] && tiles[idx(x, y)] === Tile.Floor && !featureCell[idx(x, y)] && !reserved[idx(x, y)]) near.push(idx(x, y));
+        for (let x = rx + 2; x <= rx + 4; x++) if (!protect[idx(x, y)]) beyond.push(idx(x, y));
+      }
+      if (!near.length || !beyond.length) continue;
+      const a = rng.pick(near);
+      const bc = rng.pick(beyond);
+      const bx = bc % W;
+      const by = Math.floor(bc / W);
+      for (let y = by - 1; y <= by + 1; y++) {
+        for (let x = bx - 1; x <= bx + 1; x++) {
+          if (!interior(x, y) || protect[idx(x, y)]) continue;
+          tiles[idx(x, y)] = Tile.Floor;
+          noBrick[idx(x, y)] = 1;
+        }
+      }
+      const p = hz.pads.length / 2;
+      const ia = pid++;
+      const ib = pid++;
+      hz.pads.push({ id: ia, x: a % W, y: Math.floor(a / W), pair: p, partner: ib });
+      hz.pads.push({ id: ib, x: bx, y: by, pair: p, partner: ia });
+      featureCell[a] = 1;
+      featureCell[bc] = 1;
+      used.push(a, bc);
+    }
+    if (rifts.length) {
+      // Bits cut off from everything by the rifts become steel.
+      const seen = reachFromStart();
+      for (let i = 0; i < N; i++) if (interior(i % W, Math.floor(i / W)) && isOpen(tiles[i] as number) && !seen[i]) tiles[i] = Tile.Hard;
+    }
+    const cand = rng.shuffle(freeFloor(3, bossArenaX - 2));
     for (let p = 0; p < pairs; p++) {
       const a = cand.find((c) => !used.includes(c) && used.every((u) => Math.abs((u % W) - (c % W)) + Math.abs(Math.floor(u / W) - Math.floor(c / W)) > 3));
       if (a === undefined) break;
@@ -401,7 +554,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
         return;
       }
     };
-    if (!info.boss) tryPocket();
+    if (!info.boss && !rifts.length) tryPocket();
   }
 
   if (info.type === 'toxic') {
@@ -463,6 +616,17 @@ export function generate(info: LevelInfo, load: Loadout): World {
         }
         for (const c of blob) featureCell[c] = 1;
         break;
+      }
+    }
+    // Moats (owner, level 50+): a band of sludge across the whole height that you have to wade through. Choice: one
+    // from level 50, two from 100, one tile wide.
+    for (const gx of gateColumns(gateCount(50, 100))) {
+      for (let y = 1; y < H - 1; y++) {
+        const i = idx(gx, y);
+        if (reserved[i] || featureCell[i]) continue;
+        tiles[i] = Tile.Floor;
+        toxic[i] = 1;
+        featureCell[i] = 1;
       }
     }
     hz.toxic = toxic;

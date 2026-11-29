@@ -18,7 +18,7 @@ export const TYPE_INTRO: Readonly<Record<LevelType, string>> = {
   quantum: 'Crystal walls flicker in and out of existence. They flash before they come back: get out of the way, or you are crushed!',
   laser: 'Red emitters link laser beams. Crossing a beam hurts, so cross quickly. Bricks and walls are safe, beams never move.',
   water: 'Underwater! Your oxygen bar drains for the whole level. Clear the level before it runs out.',
-  asteroid: 'Asteroids fall close to you. A flashing target shows where each lands: step out of it! Impacts hurt badly and set off bombs.',
+  asteroid: 'Asteroids fall close to you. A flashing target shows where each lands: step out of it! A direct hit kills you instantly! The shockwave knocks you back and impacts set off bombs.',
   train: 'Trains race along the tracks. When a track flashes red, a train is coming: get off it. A train hit is fatal!',
   toxic: 'Green pools slow you down and burn while you stand in them. There is always a dry way around. Robots do not mind them.',
 };

@@ -1,5 +1,5 @@
 // Bosses: hovering 2x2 machines built from a shared attack toolkit. Each has its own moveset and enrages at 50%.
-import { damagePlayer, knockPlayer, spawnPickup } from './combat';
+import { damagePlayer, killPlayer, knockPlayer, spawnPickup } from './combat';
 import { bossName } from './levels';
 import { isSoft, isWall, nearestCell } from './physics';
 import { bossGold } from './progress';
@@ -175,9 +175,12 @@ function killBoss(w: World): void {
   // Scrap shower around the wreck; a beaten boss on a replay drops extra scraps instead of its special (owner).
   const total = bossGold(w.info.level, w.info.bossIndex) * w.goldScale * (w.info.reward && !special ? 2.5 : 1);
   const n = special ? 6 : 14;
+  // Uneven pieces (owner: drops vary; the bigger the pile, the more it's worth).
+  const wts = Array.from({ length: n }, () => w.rng.range(0.4, 1.8));
+  const sum = wts.reduce((a, b) => a + b, 0);
   for (let k = 0; k < n; k++) {
     const c = nearestCell(w, cx + w.rng.int(-2, 2), cy + w.rng.int(-2, 2), (x, y) => !isWall(w, x, y) && !isSoft(w, x, y) && !(x === spot[0] && y === spot[1])) ?? spot;
-    spawnPickup(w, k === 0 && !special ? 'goldBig' : 'gold', c[0], c[1], Math.round(total / n));
+    spawnPickup(w, k === 0 && !special ? 'goldBig' : 'gold', c[0], c[1], Math.max(1, Math.round((total * wts[k]!) / sum)));
   }
 }
 
@@ -679,7 +682,9 @@ export function updateAttacks(w: World, dt: number): void {
         for (const c of t.cells) for (const b of w.bombs) if (Math.round(b.x) === c.x && Math.round(b.y) === c.y) b.fuse = Math.min(b.fuse, 0);
       }
       if (t.hold > 0) continue; // beams damage during the hold
-      if (onIt) {
+      // Owner: a direct asteroid hit kills outright.
+      if (onIt && t.style === 'asteroid') killPlayer(w, 'an asteroid');
+      else if (onIt) {
         const dmg = t.hpFraction > 0 ? p.maxHp * t.hpFraction : t.damage;
         // Asteroids never one-shot from full (owner).
         const safe = t.hpFraction > 0 && p.hp >= p.maxHp ? Math.min(dmg, p.hp - 1) : dmg;

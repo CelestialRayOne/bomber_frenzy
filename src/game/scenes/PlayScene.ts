@@ -118,7 +118,10 @@ export class PlayScene extends Phaser.Scene {
     this.view = new WorldView(this, this.world);
     this.view.shakeEnabled = prog.settings.shake;
     this.input2 = new PlayerInput(prog.settings.keys);
-    this.input2.onPause = () => this.togglePause();
+    // Asleep while the Gear Shop is open: the pause key does nothing.
+    this.input2.onPause = () => {
+      if (this.scene.isActive()) this.togglePause();
+    };
     this.layoutCamera();
     this.camX = this.targetCamX(true);
     this.applyCamera();
@@ -129,6 +132,11 @@ export class PlayScene extends Phaser.Scene {
     const info = this.world.info;
     // Boss levels play the level music until the boss comes on screen (owner), then the boss track.
     c.music(info.type === 'regular' ? 'musicLevel' : 'musicLevel2');
+    // Back from the Gear Shop with the level kept (owner): its music again.
+    this.events.on('wake', () => {
+      const b = this.world.boss;
+      ctx().music(b && b.awake && !b.dead ? Phaser.Utils.Array.GetRandom(['musicBoss', 'musicBoss2', 'musicBoss3'] as const) : info.type === 'regular' ? 'musicLevel' : 'musicLevel2');
+    });
     // Hazard ambience is positional (owner): silent far away, louder as you approach, at most 70% of the old level.
     const belt = this.world.hazards.belt;
     if (belt) {
@@ -338,6 +346,21 @@ export class PlayScene extends Phaser.Scene {
       case 'laserCharge': {
         const r = this.robotAt(ev.id);
         if (r) this.sfxAt('laserCharge', 0.8, r.x, r.y, 11);
+        break;
+      }
+      case 'hookAim': {
+        const r = this.robotAt(ev.id);
+        if (r) this.sfxAt('robotSwing', 0.7, r.x, r.y, 11);
+        break;
+      }
+      case 'hookFire': {
+        const r = this.robotAt(ev.id);
+        if (r) this.sfxAt('chargerDash', 0.45, r.x, r.y, 11);
+        break;
+      }
+      case 'hooked': {
+        const r = this.robotAt(ev.id);
+        if (r) this.sfxAt('robotAttack', 0.9, r.x, r.y, 11);
         break;
       }
       case 'laserFire': {

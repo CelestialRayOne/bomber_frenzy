@@ -64,7 +64,7 @@ export interface Linger {
   damage: number;
 }
 
-export type RobotState = 'walk' | 'attack' | 'charge' | 'fire' | 'rev' | 'dash' | 'stun' | 'dying';
+export type RobotState = 'walk' | 'attack' | 'charge' | 'fire' | 'rev' | 'dash' | 'stun' | 'dying' | 'aim' | 'hook';
 
 export interface Robot {
   id: number;
@@ -112,6 +112,13 @@ export interface Robot {
   hurtAt?: number;
   /** Hit and backing off before it strikes again (seconds left); then `strikeT` seconds of a faster rush. */
   retreatT?: number;
+  /** Charger: tiles of its dash still to run (it stops 3 tiles past where you stood). */
+  dashLeft?: number;
+  /** Walker hook (after level 20): how far the claw is out (tiles), its reach, caught you, on its way back. */
+  hookLen?: number;
+  hookMax?: number;
+  hookHit?: boolean;
+  hookBack?: boolean;
   strikeT?: number;
   /** Splitter: time until it can kick a bomb again, and the kick animation timer (owner). */
   kickCd: number;
@@ -143,6 +150,8 @@ export interface Pickup {
   x: number;
   y: number;
   amount: number;
+  /** Scraps: 0 small, 1 medium, 2 large pile, by how much it's worth (owner: bigger piles pay more). */
+  tier?: 0 | 1 | 2;
   /** Pop-in animation and pickup delay. */
   age: number;
   slideDir: Dir | null;
@@ -384,6 +393,9 @@ export type GameEvent =
   | { e: 'win' }
   | { e: 'step' }
   | { e: 'toxic' }
+  | { e: 'hookAim'; id: number }
+  | { e: 'hookFire'; id: number }
+  | { e: 'hooked'; id: number }
   | { e: 'slime' }
   | { e: 'knock'; power: number }
   | { e: 'oxygenLow' }

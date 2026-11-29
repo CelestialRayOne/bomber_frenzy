@@ -58,8 +58,9 @@ building, tunable at any time; change this file when a choice changes.
   special, E/L = movement special, Esc/P = pause. One button per category **(owner)**. Only categories with an
   active ability show a button (bomb type: remote and cluster; movement: wall passer). Rebindable in the Controls
   menu.
-- Holding the bomb button keeps laying bombs as you move, at most one every 0.3 s **(owner)**. A held button never
-  triggers the line bomb's double tap (that needs a second press; choice).
+- Holding the bomb button keeps laying bombs as you move **(owner)**: after the press, a 0.3 s wait before the first
+  extra bomb, then a bomb on every free cell you reach, straight away **(owner: the delay is for the first one only)**.
+  A held button never triggers the line bomb's double tap (that needs a second press; choice).
 - Bombs block everyone. Only the bomb you just placed can be walked off **(owner)**. You count as off it once 70%
   of you is outside its square **(owner)**; from then on it blocks you (and you can kick it) like any bomb.
 
@@ -99,7 +100,11 @@ building, tunable at any time; change this file when a choice changes.
   hidden portal once the boss and all robots are dead.
 - The currency is **Scraps**: metal scraps (nuts, gears, bent plates), not gold **(owner)**. About 50% of bricks hide
   scraps, each worth a quarter of the old brick drop **(owner: a slight nerf)**; robots pay 20% less than before
-  **(owner)**. Robots drop more than bricks **(owner)**. Flames don't destroy them **(owner)**. Each level also
+  **(owner)**. Robots drop more than bricks **(owner)**. Flames don't destroy them **(owner)**. Amounts vary a bit
+  **(owner)**; choice: a brick pays 60-110% of its base, with a 12% chance of a 200-280% jackpot; a robot 80-125%,
+  split unevenly over its pieces; a boss's shower is split unevenly too. Scraps come in three sizes by worth
+  (small bits, a handful, a big glinting heap: owner, like gold piles), each with three looks picked at random;
+  choice: under 1.6 bricks' worth small, under 3.5 medium, else large. Each level also
   pays a completion bonus. Replaying a level you already cleared pays half, drops and bonus alike **(owner)**.
 - Death costs the scraps collected this round plus 5% of your saved scraps. Upgrades are never lost **(owner)**.
 - The level counts as won (and is saved) the instant the cadet enters the portal **(owner)**, even if the player
@@ -132,10 +137,10 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 
 | Robot | Colour | From level | Speed (tiles/s) | HP (base) | Behaviour |
 |---|---|---|---|---|---|
-| Walker | yellow **(owner)** | 1 | 0.85 **(owner: a bit faster)** | 20 | Walks towards the player on a slightly random, clumsy path **(owner)** |
+| Walker | yellow **(owner)** | 1 | 0.85 **(owner: a bit faster)** | 20 | Walks towards the player on a slightly random, clumsy path **(owner)**. From level 21 it has a hook **(owner)**: lined up with you, it charges as long as the laser bot (shorter on later levels), then throws a claw on a chain along the lane; if it reaches you, it pulls you right up to the robot (no damage of its own). Choice: reach 4 tiles at level 21, +1 every 25 levels up to 8; the claw flies 14 tiles/s and is stopped by walls, bricks and bombs; 4 s before the next throw (all faster with the level's pace). After level 20 walkers are as common as the other kinds **(owner)** (choice: the average of the other kinds' shares) |
 | Laser | red **(owner)** | 3 | 0.85, same as the walker **(owner)** | 20 | Lined up with the player and ready: charges up (visible), then fires a laser. The beam is blocked by walls and bricks, passes bombs, damages nothing but the player **(owner)**. Creeps towards the player during cooldown **(owner)** |
 | Hunter | green **(owner)** | 6 | wander 0.75, chase 1.5 (1/2) **(owner)** | 32 | Wanders until it sees the player (shorter sight than other bots) or takes damage **(owner)**, then rushes in |
-| Charger | orange | 16 | 1.0, dash 10 (faster with the level) **(owner)** | 28 | Lined up with the player with nothing in between, from up to 12 tiles away (owner: from a distance, not just up close): revs up, then dashes in a straight line until it hits something. Dash hit = 2.5x melee (25 base) **(owner)**. No stun after the dash; 2 s before it can charge again **(owner)** |
+| Charger | orange | 16 | 1.0, dash 10 (faster with the level) **(owner)** | 28 | Lined up with the player with nothing in between, from up to 12 tiles away (owner: from a distance, not just up close): revs up, then dashes in a straight line to where you stood plus 3 tiles, or until it hits something **(owner: no more charging across the whole level)**. Dash hit = 2.5x melee (25 base) **(owner)**. No stun after the dash; 2 s before it can charge again **(owner)** |
 | Phantom | purple | 31 | 1.0 | 24 | Floats through bricks and bombs **(owner)**. Evasive: keeps out of blast lines, hiding in bricks **(owner)**. Hurt, it rushes straight at you through everything for 1 s at double speed, then drops back onto the grid **(owner)**. A blast hit also gives it double speed for 0.5 s **(owner)** |
 | Kicker (id `splitter`) | silver **(owner)** | 51 | 1.2 | 30 | A new bot replacing the splitter, no splitting **(owner)**: a resting bomb within reach along its lane gets kicked the cadet's general way, not only when lined up **(owner)**, at 7 tiles/s (faster with the level); 3 s cooldown (choice). Reach is half a tile more than the next cell **(owner)**, since a kicked bomb stops about 1.5 tiles short of a robot (choice: 2 tiles, checked mid-step too). "General way" (choice): the cadet is 1-12 tiles ahead of the bomb in the kick direction and no further off that line than they are along it (at least 1.5 tiles). It goes out of its way to kick **(owner)**: it walks to the cell behind any bomb within reach that would go the cadet's way, if it can get there before the bomb goes off |
 
@@ -162,6 +167,8 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
   within the time it needs to walk ~1.3 tiles (robots read blasts as they really are: piercing flames go through the
   bricks they will pierce **(owner)**), only at a cell centre, 70% of the time. The green hunter is cautious 35% of the time, otherwise random
   like the rest **(owner: they waited for bombs too much)**. Choice: chasers are twice as common as each of the others.
+  The kicker is never cautious or a dodger and ducks out of blasts less, so it's there to kick your bombs back
+  **(owner: less evasive)**.
 - Robots get smarter as the levels go on **(owner: more evasive, come at you from behind, hide then strike)**. Choice,
   on a scale from 0 at level 1 to full at level 120: up to half the chasers and drifters become flankers,
   ambushers or dodgers; any robot ducks out of a blast about to go off up to 50% of the time; drifters are less
@@ -308,32 +315,44 @@ levels, pricier than basic upgrades **(owner)**.
 - **Ice**: only the player slides **(owner)**: momentum, slow braking, overshooting corners. Magnet skates make you
   immune. Grows slipperier on later levels. Corner gliding works exactly as on normal floor, diagonals too, and
   it's less punishing than at first **(owner)**; choice: acceleration 8.5 and braking 3.8 tiles/s² at the start.
-- **Conveyor**: a rectangular belt loop around the level, 2-3 tiles in from the edges **(owner)**. It carries the
+- **Conveyor**: a rectangular belt loop around the level, 2-3 tiles in from the edges **(owner)**. From level 50 the
+  layout changes from level to level with more turns **(owner)**; choice, one of: two or three loops of different
+  sizes and directions; a snake winding up and down across the level; the loop crossed by full-height belts. It carries the
   player when standing still, speeds them up going with it and slows them going against it. Bombs and gold ride it
   too, like Atomic **(owner)**. Robots are unaffected **(owner)**. The belt gets faster on later levels.
 - **Teleport**: colour-coded pad pairs, player only, step off before a pad works again **(owner)**. Every pad has
   at least one free tile next to it, so you can always step off **(owner)**. Some pockets of
-  the map can only be reached through a pad.
+  the map can only be reached through a pad. From level 50 the level is cut by full-height steel and a pad pair is the
+  only way on **(owner)**; choice: one cut from level 50, two from 90. The far pad lands in a cleared 3x3 so it's
+  never cramped **(owner)**, and anything the cuts wall off becomes steel.
 - **Quantum**: some hard walls flicker slowly in and out of existence, with a warning before they reappear
   **(owner)**, and a 1 s fade-out before they vanish (still solid while fading) so cover never disappears without
   notice **(owner)**. A wall reappearing on the player kills them **(owner)**. Robots are pushed out instead **(owner)**.
-  A bomb on a reappearing wall goes off. A vanished wall is fully gone (flames and units pass) **(owner)**.
+  A bomb on a reappearing wall goes off. A vanished wall is fully gone (flames and units pass) **(owner)**. From level
+  50 a full-height quantum gate crosses the level, so you get through only while it's off **(owner: you have to use
+  the feature)**; choice: one gate from level 50, two from 100.
 - **Laser**: always-on beams between emitter walls, blocking nothing **(owner)**. Player damage once every 0.5 s
-  while in a beam **(owner)**. A bomb in a beam goes off at once **(owner)**. Robots are immune **(owner)**.
+  while in a beam **(owner)**. A bomb in a beam goes off at once **(owner)**. Robots are immune **(owner)**. From level
+  50 a beam runs the full height of the level, so you have to cross it **(owner)**; choice: one from level 50, two
+  from 100.
 - **Water**: an oxygen bar that runs out; when it's empty the player dies **(owner)**. It lasts longer on wider
   maps **(owner)**.
 - **Asteroid**: impacts on floor tiles only (never on walls or bricks), announced by a flashing circle **(owner)**.
   Rarer, but close to the player **(owner)**. Choice: one every 4-6.5 s; half on the player's tile, the rest within
   2 tiles.
-  Heavy damage (45% of max HP, never a one-shot from full) **(owner)** plus knockback. They detonate bombs
+  A direct hit kills instantly **(owner)**, and the level's intro card says so; the shockwave around it knocks
+  you back. The rock falls from the very top of the screen at the same speed as before, its long flaming tail
+  streaming behind it; the rock doesn't spin **(owner)**. They detonate bombs
   **(owner)** and leave robots unhurt **(owner)**.
 - **Train**: full-width horizontal tracks. Trains come out of tunnels on the far right **(owner)**. A "!" warning and
   the track flashing red 3 s before a train passes **(owner)**. Very fast, but not instant **(owner)**. A hit kills
   the player instantly **(owner)**, sets off any bomb it runs over **(owner)** and pushes robots aside unhurt **(owner)**.
+  Later levels make you deal with them more **(owner)**; choice: four tracks from level 70.
 - **Toxic**: fixed pools **(owner)** that slow the player by a third **(owner)** and damage them **(owner)**, the same damage every 0.5 s as a
   laser **(owner)**; they don't set off bombs **(owner)**, but kicked bombs slide through them at half speed **(owner)**. Robots are unaffected **(owner)**.
   Each pool is drawn as one single blob **(owner)**. Many big pools spread over the whole level, never in the way: every dry tile can be reached without wading, and
-  there are still two ways across **(owner)**.
+  there are still two ways across **(owner)**. From level 50 a one-tile band of sludge runs the full height of the level,
+  so you have to wade through **(owner)**; choice: one from level 50, two from 100.
 
 ## Menus and onboarding
 
@@ -341,6 +360,10 @@ levels, pricier than basic upgrades **(owner)**.
   Choice: level number, level type, one tip, and a SOLID / BREAKABLE legend with the two block pictures. Level 1
   shows the mission briefing first; new level types and new robots get their own intro cards.
 - The Gear Shop is reachable from the main menu, the level map, the result cards and the pause menu **(owner)**.
+  From the pause menu the level is kept while you shop: BACK or RESUME returns to it as it was **(owner)**. Buying an
+  upgrade or changing a special restarts it: the first time, a dialog asks to confirm; after that it doesn't ask
+  again, since the level will restart anyway **(owner)**. Choice: from then on BACK goes to the map and PLAY starts
+  the level afresh.
 - Menu backgrounds run on the game clock, so moving between menus never restarts their animation **(owner)**.
 - Overlays (Controls & Settings) always draw above the screen that opened them **(owner)**.
 - TEMPORARY **(owner)**: every level is open on the map (`LEVEL_JUMP` in `src/game/config.ts`) so the owner can check

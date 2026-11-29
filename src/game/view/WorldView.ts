@@ -4,6 +4,7 @@ import { SPECIAL_NUMBERS } from '../../core/progress';
 import { DX, DY, Tile } from '../../core/types';
 import type { Bomb, Explosion, GameEvent, Pickup, Projectile, Robot, Telegraph, World } from '../../core/world';
 import { BELT_FRAMES, CRATE_VARIANTS, FLAME_FRAMES, FLOOR_VARIANTS, WALL_VARIANTS } from '../art/textures';
+import { ASTEROID_TAIL } from '../art/fx';
 import { CRATE_RISE } from '../art/tiles';
 import { PAD_COLORS } from '../art/themes';
 import { toInt } from '../art/paint';
@@ -11,6 +12,9 @@ import { CSS, FONT_UI, T, WALL_RISE } from '../config';
 import { BossRig, CadetRig, RobotRig } from './rigs';
 
 type Img = Phaser.GameObjects.Image;
+/** Falling asteroid: its direction of travel (down and to the left) and speed in px/s (as before: 581 px in 0.77 s). */
+const ROCK_DIR = { x: -0.447, y: 0.894 };
+const ROCK_SPEED = 760;
 
 export const TOP = WALL_RISE + 8;
 export const wx = (x: number): number => x * T + T / 2;
@@ -46,12 +50,14 @@ export class WorldView {
   private dyingRobots: RobotRig[] = [];
   private hpBars = new Map<number, Phaser.GameObjects.Graphics>();
   private projectiles = new Map<number, Img>();
-  private telegraphs = new Map<number, { imgs: Img[]; rock: Img | null; lit: boolean; ring: Phaser.GameObjects.Graphics | null }>();
+  private telegraphs = new Map<number, { imgs: Img[]; rock: Img | null; tail: Img | null; lit: boolean; ring: Phaser.GameObjects.Graphics | null }>();
   private trains = new Map<number, Img[]>();
   private slimes = new Map<string, Img>();
   private puddles = new Map<string, Img>();
   private lingers = new Map<string, Img>();
   private laserBeams = new Map<number, Img[]>();
+  /** Walker hooks: aim line while charging, then the chain and claw. */
+  private hooks = new Map<number, Phaser.GameObjects.Graphics>();
   private portalImg: Img;
   private portalSwirl: Img;
   /** Faint hint glow on the portal's brick, 15 s after it unlocks while still hidden (owner). */
@@ -759,7 +765,8 @@ export class WorldView {
       seen.add(pk.id);
       let img = this.pickups.get(pk.id);
       if (!img) {
-        img = this.scene.add.image(0, 0, pk.kind === 'special' || pk.kind === 'upgrade' ? 'orb' : pk.kind === 'goldBig' ? 'coin_big' : 'coin');
+        // Scraps: their size shows their worth, the look within a size is random (owner).
+        img = this.scene.add.image(0, 0, pk.kind === 'special' || pk.kind === 'upgrade' ? 'orb' : `scrap_${pk.tier ?? (pk.kind === 'goldBig' ? 2 : 0)}_${(pk.id * 7) % 3}`);
         // Specials and upgrades show what they are (owner): the icon over a soft glow.
         if (pk.kind === 'upgrade') img.setTint(0xffd23a).setAlpha(0.55);
         if (pk.kind === 'special') img.setAlpha(0.55);
@@ -812,7 +819,13 @@ export class WorldView {
       const inBrick = w.tiles[Math.round(r.y) * w.W + Math.round(r.x)] === Tile.Soft;
       rig.update(r, time, inBrick, { x: pdx / len, y: pdy / len });
       this.updateLaser(r);
+      this.updateHook(r, time);
       this.updateHpBar(r, x, y);
+    }
+    for (const [id, g] of this.hooks) {
+      if (w.robots.some((r) => r.id === id && r.state !== 'dying')) continue;
+      g.destroy();
+      this.hooks.delete(id);
     }
     for (const [id, rig] of this.robots) {
       if (w.robots.some((r) => r.id === id && r.state !== 'dying')) continue;
@@ -836,6 +849,59 @@ export class WorldView {
       if (w.robots.some((r) => r.id === id && (r.state === 'fire' || r.state === 'charge'))) continue;
       for (const i of imgs) i.destroy();
       this.laserBeams.delete(id);
+    }
+  }
+
+  private updateHook(r: Robot, time: number): void {
+    let g = this.hooks.get(r.id);
+    if (r.state !== 'aim' && r.state !== 'hook') {
+      g?.clear();
+      return;
+    }
+    if (!g) {
+      g = this.scene.add.graphics();
+      this.hooks.set(r.id, g);
+    }
+    g.clear();
+    const dx = DX[r.dir]!;
+    const dy = DY[r.dir]!;
+    const sx = wx(Math.round(r.x));
+    const sy = wy(Math.round(r.y)) - 34;
+    g.setDepth(row(r.y) + (dy > 0 ? 7 : 5));
+    if (r.state === 'aim') {
+      // Charging: a dashed yellow aim line out to its reach, brighter as it's about to throw.
+      const k = 1 - r.timer / (r.stateTotal || 0.8);
+      const reach = (r.hookMax ?? 4) * T;
+      const blink = 0.35 + 0.5 * k + (Math.floor(time * 14) % 2 ? 0.1 : 0);
+      for (let d = T * 0.5; d < reach; d += 30) {
+        g.fillStyle(0x14182c, blink * 0.8).fillCircle(sx + dx * d, sy + dy * d, 10);
+        g.fillStyle(0xffd23a, blink).fillCircle(sx + dx * d, sy + dy * d, 7);
+      }
+      return;
+    }
+    // The chain: dark links from the robot to the claw.
+    const len = Math.max(0, r.hookLen ?? 0) * T;
+    const ex = sx + dx * len;
+    const ey = sy + dy * len;
+    g.lineStyle(14, 0x14182c, 0.95).lineBetween(sx, sy, ex, ey);
+    for (let d = 16; d < len - 16; d += 22) {
+      g.fillStyle(0x14182c, 1).fillCircle(sx + dx * d, sy + dy * d, 12);
+      g.fillStyle(0xb8c2d6, 1).fillCircle(sx + dx * d, sy + dy * d, 9);
+      g.fillStyle(0x4a5268, 1).fillCircle(sx + dx * d, sy + dy * d, 4);
+    }
+    // The claw: two hooked prongs facing along the throw, closed once it has caught you.
+    const a = Math.atan2(dy, dx);
+    const spread = r.hookHit ? 0.35 : 0.85;
+    g.fillStyle(0xffd23a, 1).fillCircle(ex, ey, 22);
+    g.lineStyle(4, 0x14182c, 1).strokeCircle(ex, ey, 22);
+    for (const s of [-1, 1]) {
+      const b = a + s * spread;
+      const mx = ex + Math.cos(b) * 42;
+      const my = ey + Math.sin(b) * 42;
+      const tx = mx + Math.cos(a - s * 0.9) * 26;
+      const ty = my + Math.sin(a - s * 0.9) * 26;
+      g.lineStyle(18, 0x14182c, 1).beginPath().moveTo(ex, ey).lineTo(mx, my).lineTo(tx, ty).strokePath();
+      g.lineStyle(11, 0xdfe6f0, 1).beginPath().moveTo(ex, ey).lineTo(mx, my).lineTo(tx, ty).strokePath();
     }
   }
 
@@ -1024,12 +1090,27 @@ export class WorldView {
         // Knockback reach rings grow brighter as the strike nears.
         v.ring?.setAlpha(0.45 + 0.55 * k);
         if (v.rock) {
-          const fall = Phaser.Math.Clamp((k - 0.55) / 0.45, 0, 1);
+          // Owner: it falls from the very top of the screen, at the same speed as before, its burning tail streaming
+          // behind it (no spinning).
           const c = t.cells[0]!;
-          v.rock.setVisible(fall > 0).setPosition(wx(c.x) + (1 - fall) * 260, wy(c.y) - (1 - fall) * 520).setScale(0.6 + fall * 0.6).setRotation(time * 4);
+          const ix = wx(c.x);
+          const iy = wy(c.y);
+          const top = this.scene.cameras.main.worldView.y - 80;
+          const path = Math.max(0, (iy - top) / ROCK_DIR.y);
+          const left = Math.max(0, t.t) * ROCK_SPEED;
+          const on = left <= path;
+          const d = Math.min(left, path);
+          const x = ix - ROCK_DIR.x * d;
+          const y = iy - ROCK_DIR.y * d;
+          const near = path > 0 ? 1 - d / path : 1;
+          v.rock.setVisible(on).setPosition(x, y).setScale(0.85 + near * 0.35).setRotation(0);
+          v.tail?.setVisible(on).setPosition(x, y).setRotation(Math.atan2(-ROCK_DIR.x, ROCK_DIR.y))
+            .setScale((0.85 + Math.random() * 0.25) * (0.85 + near * 0.35), (0.9 + Math.sin(time * 40) * 0.08 + Math.random() * 0.1) * (0.85 + near * 0.35))
+            .setAlpha(0.85 + Math.random() * 0.15);
         }
       } else {
         if (v.rock) v.rock.setVisible(false);
+        v.tail?.setVisible(false);
         v.ring?.setVisible(false);
         if (t.style === 'beam') {
           // Beam hold: the warning strip becomes a laser along the row/column, flickering.
@@ -1044,12 +1125,13 @@ export class WorldView {
       if (seen.has(id)) continue;
       for (const i of v.imgs) i.destroy();
       v.rock?.destroy();
+      v.tail?.destroy();
       v.ring?.destroy();
       this.telegraphs.delete(id);
     }
   }
 
-  private makeTelegraph(t: Telegraph): { imgs: Img[]; rock: Img | null; lit: boolean; ring: Phaser.GameObjects.Graphics | null } {
+  private makeTelegraph(t: Telegraph): { imgs: Img[]; rock: Img | null; tail: Img | null; lit: boolean; ring: Phaser.GameObjects.Graphics | null } {
     const color = t.style === 'beam' ? 0xff3fa4 : t.style === 'crate' ? 0xffd23a : t.style === 'bubble' ? 0x7fffe0 : t.style === 'asteroid' || t.style === 'meteor' ? 0xff9a3c : t.style === 'dash' ? 0xff5050 : 0xff3a4a;
     const imgs: Img[] = [];
     const round = t.style === 'asteroid' || t.style === 'meteor';
@@ -1076,7 +1158,8 @@ export class WorldView {
         ring.strokeCircle(cx, cy, R * f);
       }
     }
-    const v = { imgs, rock, lit: false, ring };
+    const tail = round ? this.scene.add.image(0, 0, 'asteroid_tail').setOrigin(0.5, (ASTEROID_TAIL.h - ASTEROID_TAIL.w / 2) / ASTEROID_TAIL.h).setDepth(9199).setBlendMode(Phaser.BlendModes.ADD).setVisible(false) : null;
+    const v = { imgs, rock, tail, lit: false, ring };
     this.telegraphs.set(t.id, v);
     return v;
   }

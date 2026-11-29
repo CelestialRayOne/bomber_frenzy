@@ -1,6 +1,6 @@
 // Bombs, flames, pickups, portal, hazards, projectiles and particles.
 import { T } from '../config';
-import { scrapGear, scrapNut, scrapPile } from './icons';
+import { scrapGear, scrapNut, scrapPile, scrapPlate } from './icons';
 import { type C2D, type RGB, chamfer, ellipse, fillLine, glow, hex, lgrad, radial, rng, rr, shade, star } from './paint';
 
 const INK = 'rgba(6,8,22,0.95)';
@@ -153,6 +153,68 @@ export function paintCoin(ctx: C2D, big: boolean): void {
   }
 }
 
+/**
+ * Scrap pickups (owner: three sizes, a few looks each, picked at random; the bigger the heap, the more it's worth).
+ * tier 0: a piece or two; 1: a handful; 2: a big glinting heap.
+ */
+export function paintScrap(ctx: C2D, tier: 0 | 1 | 2, variant: number): void {
+  const cx = T / 2;
+  const cy = T / 2;
+  const sh = [30, 36, 44][tier]!;
+  ctx.fillStyle = 'rgba(0,0,16,0.35)';
+  ellipse(ctx, cx, cy + sh - 4, sh, 10 + tier);
+  ctx.fill();
+  glow(ctx, cx, cy, [36, 42, 50][tier]!, tier === 2 ? [255, 220, 140] : [200, 220, 255], [0.3, 0.38, 0.5][tier]!);
+  if (tier === 0) {
+    if (variant === 0) {
+      scrapNut(ctx, cx - 8, cy + 4, 22);
+      scrapGear(ctx, cx + 16, cy - 12, 14);
+    } else if (variant === 1) {
+      scrapGear(ctx, cx, cy, 24);
+    } else {
+      scrapPlate(ctx, cx - 2, cy + 6, 24);
+      scrapNut(ctx, cx + 14, cy - 10, 12);
+    }
+  } else if (tier === 1) {
+    if (variant === 0) {
+      scrapPlate(ctx, cx - 10, cy + 12, 22);
+      scrapGear(ctx, cx + 14, cy + 6, 18);
+      scrapNut(ctx, cx - 6, cy - 12, 15);
+    } else if (variant === 1) {
+      scrapGear(ctx, cx - 12, cy + 8, 20);
+      scrapGear(ctx, cx + 14, cy - 4, 15);
+      scrapNut(ctx, cx + 4, cy + 18, 12);
+    } else {
+      scrapNut(ctx, cx - 14, cy + 10, 16);
+      scrapPlate(ctx, cx + 10, cy + 10, 20);
+      scrapNut(ctx, cx + 2, cy - 12, 14);
+      scrapGear(ctx, cx + 22, cy - 16, 10);
+    }
+  } else {
+    // Big heaps: a pile plus extra bits around it and a few glints.
+    const r = rng(31 + variant * 7);
+    scrapPile(ctx, cx, cy + 6, 46);
+    if (variant === 0) {
+      scrapGear(ctx, cx - 30, cy + 18, 14);
+      scrapNut(ctx, cx + 30, cy + 20, 12);
+    } else if (variant === 1) {
+      scrapPlate(ctx, cx + 28, cy + 16, 16);
+      scrapGear(ctx, cx - 26, cy - 14, 12);
+      scrapNut(ctx, cx - 30, cy + 22, 10);
+    } else {
+      scrapGear(ctx, cx + 26, cy - 18, 15);
+      scrapGear(ctx, cx - 28, cy + 16, 13);
+      scrapNut(ctx, cx + 30, cy + 22, 11);
+    }
+    ctx.fillStyle = 'rgba(255,250,220,0.95)';
+    for (let k = 0; k < 4; k++) {
+      const s = 5 + r() * 4;
+      star(ctx, cx + (r() - 0.5) * 70, cy + (r() - 0.5) * 50, s * 0.35, s, 4);
+      ctx.fill();
+    }
+  }
+}
+
 export function paintSpecialOrb(ctx: C2D): void {
   const w = T * 1.2;
   const c = w / 2;
@@ -255,23 +317,74 @@ export function paintTarget(ctx: C2D): void {
 export function paintAsteroid(ctx: C2D): void {
   const w = T;
   const c = w / 2;
-  // Fiery trail.
-  ctx.fillStyle = lgrad(ctx, c, c, c + 50, c - 60, [[0, hex('#ff8a3a'), 0.9], [1, hex('#ffd23a'), 0]]);
+  // The rock alone (its burning tail is a separate image that trails behind it: owner, no spinning tail).
+  glow(ctx, c, c, 34, hex('#ff7a2a'), 0.55);
   ctx.beginPath();
-  ctx.moveTo(c - 18, c - 6);
-  ctx.lineTo(c + 46, c - 46);
-  ctx.lineTo(c + 10, c + 16);
-  ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  const pts = 10;
+  const pts = 12;
+  const r = rng(77);
   for (let i = 0; i < pts; i++) {
     const a = (i / pts) * Math.PI * 2;
-    const r = i % 2 ? 19 : 23;
-    ctx.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
+    const rad = 20 + r() * 5;
+    ctx.lineTo(c + Math.cos(a) * rad, c + Math.sin(a) * rad);
   }
   ctx.closePath();
-  fillLine(ctx, radial(ctx, c - 6, c - 6, 2, 26, [[0, hex('#ffd2a0')], [0.4, hex('#8a6a8a')], [1, hex('#2a2030')]]), INK, 3);
+  fillLine(ctx, radial(ctx, c + 6, c - 8, 2, 28, [[0, hex('#fff0b0')], [0.3, hex('#ff9a3c')], [0.65, hex('#7a3a2a')], [1, hex('#2a1a20')]]), INK, 3);
+  // Craters.
+  ctx.fillStyle = 'rgba(40,20,20,0.55)';
+  for (const [x, y, rr2] of [[-7, 5, 4], [6, 8, 3], [-2, -6, 3]] as const) {
+    ctx.beginPath();
+    ctx.arc(c + x, c + y, rr2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** Size of the asteroid's burning tail texture; the rock sits at (W/2, H - W/2), the flames stream upwards. */
+export const ASTEROID_TAIL = { w: 96, h: 340 };
+
+export function paintAsteroidTail(ctx: C2D): void {
+  const { w, h } = ASTEROID_TAIL;
+  const cx = w / 2;
+  const base = h - w / 2;
+  // Flame tongues: several wavy layers, wide and red outside, narrow and white-hot at the core (owner: flamier).
+  const layers: [number, number, RGB, number][] = [
+    [44, h * 0.98, hex('#ff3a1a'), 0.55],
+    [34, h * 0.85, hex('#ff7a1a'), 0.75],
+    [24, h * 0.66, hex('#ffb02e'), 0.85],
+    [14, h * 0.45, hex('#ffe680'), 0.95],
+    [7, h * 0.25, hex('#ffffff'), 0.95],
+  ];
+  const r = rng(13);
+  for (const [half, len, col, alpha] of layers) {
+    ctx.fillStyle = lgrad(ctx, cx, base, cx, base - len, [[0, col, alpha], [0.55, col, alpha * 0.7], [1, col, 0]]);
+    ctx.beginPath();
+    ctx.moveTo(cx - half, base);
+    const steps = 9;
+    // Left edge up to the tip, wobbling like flame tongues.
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const wob = Math.sin(t * 9 + half) * half * 0.22 * t + (r() - 0.5) * half * 0.25;
+      ctx.lineTo(cx - half * (1 - t) ** 0.8 + wob, base - len * t);
+    }
+    for (let i = steps; i >= 1; i--) {
+      const t = i / steps;
+      const wob = Math.sin(t * 8 + half * 2) * half * 0.22 * t + (r() - 0.5) * half * 0.25;
+      ctx.lineTo(cx + half * (1 - t) ** 0.8 + wob, base - len * t);
+    }
+    ctx.lineTo(cx + half, base);
+    ctx.arc(cx, base, half, 0, Math.PI);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Embers flying off the tail.
+  for (let i = 0; i < 26; i++) {
+    const t = r();
+    const x = cx + (r() - 0.5) * 60 * (0.3 + t);
+    const y = base - t * h * 0.9;
+    ctx.fillStyle = `rgba(255,${Math.round(150 + r() * 100)},60,${(0.9 - t * 0.7).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(x, y, 1.5 + r() * 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 export function paintBeamSeg(ctx: C2D, c: RGB): void {

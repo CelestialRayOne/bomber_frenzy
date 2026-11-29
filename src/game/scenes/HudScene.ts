@@ -426,12 +426,17 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     ctx().music('musicMenu');
   }
 
-  /** Leave the level from the pause menu (same as quitting to the map). */
+  /**
+   * Gear Shop from the pause menu (owner): the level is kept, asleep, while you shop. It only restarts if you buy
+   * something or change a special there (the shop asks first).
+   */
   private leaveTo(key: 'Workshop'): void {
     ctx().music('musicMenu');
     const level = this.play.world.info.level;
-    this.scene.stop(this.play.scene.key);
-    this.scene.start(key, { next: level });
+    this.scene.sleep(this.play.scene.key);
+    this.scene.sleep();
+    this.scene.launch(key, { next: level, live: level });
+    this.scene.bringToTop(key);
   }
 
   private goWorkshop(r: LevelResult): void {

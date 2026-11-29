@@ -8,7 +8,7 @@ import { BASIC_UPGRADES, type BasicUpgrade, CATEGORIES, type Category, LEVEL_COU
 import { CSS, UI } from '../config';
 import { ctx } from '../services';
 import { BASIC_NAMES } from '../strings';
-import { button, chamferFill, chamferStroke, drawPanel, formatGold, menuBackdrop, text } from '../ui';
+import { button, chamferFill, chamferStroke, dimmer, drawPanel, formatGold, menuBackdrop, text } from '../ui';
 
 const BASIC_ICON: Record<BasicUpgrade, string> = { damage: 'icon_damage', hp: 'icon_hp', range: 'icon_range', speed: 'icon_speed', bombs: 'icon_bombs' };
 
@@ -16,14 +16,64 @@ export class WorkshopScene extends Phaser.Scene {
   static readonly KEY = 'Workshop';
   private tab: 'basic' | 'special' = 'basic';
   private next = 1;
+  /** Opened from a level's pause menu: that level, kept asleep (owner); null otherwise. */
+  private live: number | null = null;
+  /** Gear changed since: the kept level restarts instead of resuming (owner). */
+  private dirty = false;
 
   constructor() {
     super(WorkshopScene.KEY);
   }
 
-  init(data: { next?: number; tab?: 'basic' | 'special' }): void {
+  init(data: { next?: number; tab?: 'basic' | 'special'; live?: number | null; dirty?: boolean }): void {
     this.next = data.next ?? ctx().progress.unlocked;
     this.tab = data.tab ?? this.tab;
+    this.live = data.live ?? null;
+    this.dirty = data.dirty ?? false;
+  }
+
+  /** Leave the shop: resume the kept level if nothing changed, otherwise drop it and go to `key`. */
+  private leave(key: 'Map' | 'Play', level?: number): void {
+    if (this.live !== null && !this.dirty) {
+      this.scene.stop();
+      this.scene.wake('Hud');
+      this.scene.wake('Play');
+      return;
+    }
+    if (this.live !== null) {
+      this.scene.stop('Hud');
+      this.scene.stop('Play');
+    }
+    this.scene.start(key, key === 'Play' ? { level } : undefined);
+  }
+
+  /**
+   * Buying or changing gear while a level is kept asleep restarts it (owner): ask the first time, then not again
+   * (the level is already going to restart).
+   */
+  private guard(fn: () => void): void {
+    if (this.live === null || this.dirty) {
+      fn();
+      return;
+    }
+    const { width, height } = this.scale;
+    const cont = this.add.container(0, 0).setDepth(1000);
+    cont.add(dimmer(this, 0.75).setInteractive());
+    const pw = Math.min(520, width - 24);
+    const ph = 230;
+    const g = this.add.graphics();
+    drawPanel(g, (width - pw) / 2, (height - ph) / 2, pw, ph, UI.gold, 20);
+    cont.add(g);
+    cont.add(text(this, width / 2, (height - ph) / 2 + 42, 'RESTART THE LEVEL?', 28, CSS.gold, { title: true }).setOrigin(0.5));
+    cont.add(text(this, width / 2, (height - ph) / 2 + 98, `Changing your gear restarts level ${this.live}.
+Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } }).setOrigin(0.5));
+    const by = (height + ph) / 2 - 46;
+    cont.add(button(this, width / 2 - 110, by, 190, 50, 'CANCEL', () => cont.destroy()).root);
+    cont.add(button(this, width / 2 + 110, by, 190, 50, 'CONTINUE', () => {
+      cont.destroy();
+      this.dirty = true;
+      fn();
+    }, { accent: UI.gold }).root);
   }
 
   create(): void {
@@ -35,7 +85,7 @@ export class WorkshopScene extends Phaser.Scene {
   }
 
   private redraw(): void {
-    this.scene.restart({ next: this.next, tab: this.tab });
+    this.scene.restart({ next: this.next, tab: this.tab, live: this.live, dirty: this.dirty });
   }
 
   private draw(): void {
@@ -54,8 +104,9 @@ export class WorkshopScene extends Phaser.Scene {
     const actY = compact ? 76 : row ? 130 : Math.min(height - 46, 552);
     const backX = compact ? 62 : row ? width / 2 - 330 : width / 2 - 170;
     const playX = compact ? width - 104 : row ? width / 2 + 370 : width / 2 + 90;
-    button(this, backX, actY, compact ? 104 : 150, compact ? 40 : row ? 46 : 54, 'BACK', () => this.scene.start('Map'), { icon: 'icon_back', iconScale: 0.5 });
-    const play = button(this, playX, actY, compact ? 184 : row ? 230 : 280, compact ? 40 : row ? 48 : 60, `PLAY LEVEL ${lv}`, () => this.scene.start('Play', { level: lv }), { accent: UI.lime, size: compact ? 16 : row ? 20 : 24 });
+    button(this, backX, actY, compact ? 104 : 150, compact ? 40 : row ? 46 : 54, 'BACK', () => this.leave('Map'), { icon: 'icon_back', iconScale: 0.5 });
+    const resume = this.live !== null && !this.dirty;
+    const play = button(this, playX, actY, compact ? 184 : row ? 230 : 280, compact ? 40 : row ? 48 : 60, resume ? `RESUME LEVEL ${lv}` : `PLAY LEVEL ${lv}`, () => this.leave('Play', lv), { accent: UI.lime, size: compact ? 16 : row ? 20 : 24 });
     this.tweens.add({ targets: play.root, scale: 1.04, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     // Gold: under the title on desktop, beside it on phones.
     const goldX = compact ? width / 2 + 120 : width / 2 - 70;
@@ -130,11 +181,17 @@ export class WorkshopScene extends Phaser.Scene {
       const cost = basicCost(id, lvl);
       const can = cost !== null && p.gold >= cost;
       const b = button(this, x + cw / 2, top + chh - (compact ? 32 : 44), cw - 30, compact ? 44 : 52,cost === null ? 'MAXED' : `${formatGold(cost)}`, () => {
-        if (buyBasic(p, id)) {
-          c.sfx('uiBuy');
-          c.commit();
-          this.redraw();
-        } else c.sfx('uiError');
+        if (!can) {
+          c.sfx('uiError');
+          return;
+        }
+        this.guard(() => {
+          if (buyBasic(p, id)) {
+            c.sfx('uiBuy');
+            c.commit();
+            this.redraw();
+          } else c.sfx('uiError');
+        });
       }, { accent: can ? UI.gold : UI.mute, icon: cost === null ? undefined : 'icon_gold', iconScale: 0.55, sound: false });
       b.setEnabled(cost !== null);
       if (cost !== null && !can) b.label.setColor(CSS.red);
@@ -161,20 +218,26 @@ export class WorkshopScene extends Phaser.Scene {
       const cl = p.cat[cat];
       text(this, x + 56, top + 42, `Category level ${cl} / ${CATEGORY_MAX}`, 13, CSS.dim);
       const items = SPECIAL_IDS.filter((s) => SPECIAL_CATEGORY[s] === cat);
-      const onTap = (s: SpecialId, eq: boolean) => {
+      const onTap = (s: SpecialId, eq: boolean) => this.guard(() => {
         equip(p, eq ? null : s, cat);
         c.sfx('uiClick');
         c.commit();
         this.redraw();
-      };
+      });
       const cost = categoryCost(cl);
       const can = cost !== null && p.gold >= cost;
       const upgrade = () => {
-        if (buyCategory(p, cat)) {
-          c.sfx('uiBuy');
-          c.commit();
-          this.redraw();
-        } else c.sfx('uiError');
+        if (!can) {
+          c.sfx('uiError');
+          return;
+        }
+        this.guard(() => {
+          if (buyCategory(p, cat)) {
+            c.sfx('uiBuy');
+            c.commit();
+            this.redraw();
+          } else c.sfx('uiError');
+        });
       };
       const sel = p.equipped[cat];
       const anyOwned = items.some((s) => p.owned.includes(s));

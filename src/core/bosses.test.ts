@@ -37,6 +37,8 @@ function run(w: World, seconds: number, onStep?: () => void): { hurt: number; us
     // Keep the arena "on screen" so AI stays awake.
     w.viewX0 = Math.max(0, w.boss!.minX - 6);
     w.viewX1 = w.W;
+    // A passive test cadet can't dodge the level's asteroids (a direct hit kills: owner).
+    if (w.hazards.asteroids) w.hazards.asteroids.next = 1e9;
     step(w);
     for (const e of w.events) if (e.e === 'playerHurt') hurt++;
     // Percent-of-max-HP hazards (asteroids) would still wear down a huge HP pool: keep the test cadet topped up.

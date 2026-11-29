@@ -46,6 +46,8 @@ const DODGE_CHANCE = 0.7;
 export const HUNTER_CHASE = 1.5 * ROBOT_SPEED;
 /** Charger dash speed at level 1, faster with the level's pace (owner: was 7). */
 export const CHARGER_DASH = 10;
+/** The charger's dash ends this many tiles past where you stood when it set off (owner). */
+export const CHARGER_OVERRUN = 3;
 /** Splitter bomb kick: cooldown and kick speed at level 1 (owner: kicks bombs at you). */
 export const ROBOT_KICK_CD = 3;
 export const ROBOT_KICK_SPEED = 7;
@@ -53,6 +55,15 @@ export const LASER_RANGE = 10;
 export const LASER_CHARGE = 0.8;
 export const LASER_FIRE = 0.3;
 export const LASER_COOLDOWN = 3.2;
+/** Walker hook (owner): from level 21 on, lined up with you it charges (as long as the laser bot) and throws a claw. */
+export const HOOK_LEVEL = 21;
+/** Claw speed out (tiles/s at level 1 pace; back 1.5x as fast) and the pause before it can throw again. */
+export const HOOK_SPEED = 14;
+export const HOOK_COOLDOWN = 4;
+/** Hook reach (owner: grows with the level). Choice: 4 tiles at level 21, one more every 25 levels, 8 at most. */
+export function hookRange(level: number): number {
+  return Math.min(8, 4 + Math.floor(Math.max(0, level - HOOK_LEVEL) / 25));
+}
 
 /** A random personality; later levels deal out more flankers, ambushers and dodgers (owner: smarter robots). */
 function pickAi(w: World): RobotAi {
@@ -62,6 +73,8 @@ function pickAi(w: World): RobotAi {
   return ai;
 }
 const SMART_AIS: readonly RobotAi[] = ['flanker', 'ambusher', 'dodger'];
+/** The kicker stays bold so it's in place to kick your bombs back (owner: less evasive): never cautious or a dodger. */
+const KICKER_AIS: readonly RobotAi[] = ['chaser', 'chaser', 'flanker', 'ambusher'];
 
 export function makeRobot(w: World, kind: RobotKind, x: number, y: number, minion: boolean): Robot {
   const def = ROBOT_DEFS[kind];
@@ -76,7 +89,7 @@ export function makeRobot(w: World, kind: RobotKind, x: number, y: number, minio
     // Green hunters lean careful, but not always (owner: they waited for bombs too much).
     boostT: 0, kickCd: w.rng.range(1, 3), kickT: 0, rushT: 0,
     // Phantoms stay evasive (owner): they keep out of blast lines, hiding in bricks.
-    ai: kind === 'phantom' || (kind === 'hunter' && w.rng.chance(0.35)) ? 'cautious' : pickAi(w), aggro: minion ? Infinity : 0,
+    ai: kind === 'phantom' || (kind === 'hunter' && w.rng.chance(0.35)) ? 'cautious' : kind === 'splitter' ? w.rng.pick(KICKER_AIS) : pickAi(w), aggro: minion ? Infinity : 0,
   };
 }
 
@@ -226,7 +239,8 @@ function chooseStep(w: World, r: Robot, cx: number, cy: number, homing: boolean,
   // Cautious robots avoid every blast line; dodgers only react to bombs about to blow, and not every time.
   const smarts = aiSmarts(w.info.level);
   // Later levels: every robot sometimes ducks out of a blast that's about to go off (owner: more evasive).
-  const dodging = r.ai === 'dodger' ? w.rng.chance(DODGE_CHANCE) : r.ai !== 'cautious' && w.rng.chance(0.5 * smarts);
+  // The kicker hangs around bombs to kick them (owner: less evasive), so it ducks out less often.
+  const dodging = r.ai === 'dodger' ? w.rng.chance(DODGE_CHANCE) : r.ai !== 'cautious' && w.rng.chance((r.kind === 'splitter' ? 0.2 : 0.5) * smarts);
   const careful = r.ai === 'cautious' || dodging;
   const map = r.ai === 'cautious' ? danger : dodging ? soon() : danger;
   const inDanger = careful && map[cy * w.W + cx] === 1;
@@ -536,11 +550,29 @@ export function updateRobots(w: World, dt: number): void {
       }
       continue;
     }
+    if (r.state === 'aim') {
+      r.timer -= dt;
+      if (r.timer <= 0) {
+        r.state = 'hook';
+        r.hookLen = 0;
+        r.hookHit = false;
+        r.hookBack = false;
+        w.events.push({ e: 'hookFire', id: r.id });
+      }
+      continue;
+    }
+    if (r.state === 'hook') {
+      updateHook(w, r, dt, pace);
+      continue;
+    }
     if (r.state === 'rev') {
       r.timer -= dt;
       if (r.timer <= 0) {
         r.state = 'dash';
         r.dashHit = false;
+        // Owner: it charges to where you are plus 3 tiles, not across the whole level.
+        const along = Math.round((p.x - r.x) * DX[r.dir]! + (p.y - r.y) * DY[r.dir]!);
+        r.dashLeft = Math.max(1, along) + CHARGER_OVERRUN;
         w.events.push({ e: 'dash', id: r.id });
       }
       continue;
@@ -556,13 +588,14 @@ export function updateRobots(w: World, dt: number): void {
         const cx = Math.round(r.x);
         const cy = Math.round(r.y);
         const at = Math.abs(r.x - cx) < 1e-6 && Math.abs(r.y - cy) < 1e-6;
-        if (at && robotBlocked(w, cx + DX[r.dir]!, cy + DY[r.dir]!, r.kind)) {
+        const ran = (r.dashLeft ?? Infinity) <= 1e-6;
+        if (at && (ran || robotBlocked(w, cx + DX[r.dir]!, cy + DY[r.dir]!, r.kind))) {
           // No stun after the dash any more (owner); 2 s before it can charge again.
           r.state = 'walk';
           r.cooldown = 2 / pace;
           r.tx = cx;
           r.ty = cy;
-          w.events.push({ e: 'bump', x: cx, y: cy });
+          if (!ran) w.events.push({ e: 'bump', x: cx, y: cy });
           break;
         }
         const tx = at ? cx + DX[r.dir]! : (DX[r.dir]! > 0 ? Math.floor(r.x) + 1 : DX[r.dir]! < 0 ? Math.ceil(r.x) - 1 : cx);
@@ -571,6 +604,7 @@ export function updateRobots(w: World, dt: number): void {
         const step = Math.min(need, dist);
         r.x += DX[r.dir]! * step;
         r.y += DY[r.dir]! * step;
+        if (r.dashLeft !== undefined) r.dashLeft -= step;
         if (Math.abs(r.x - tx) < 1e-6) r.x = tx;
         if (Math.abs(r.y - ty) < 1e-6) r.y = ty;
         dist -= step;
@@ -630,6 +664,19 @@ export function updateRobots(w: World, dt: number): void {
           continue;
         }
       }
+      // Walker hook (owner, past level 20): lined up with you, it charges up, then throws its claw.
+      if (r.kind === 'walker' && w.info.level >= HOOK_LEVEL && r.cooldown <= 0 && !p.dead) {
+        const range = hookRange(w.info.level);
+        const d = alignedDir(w, r, range, false);
+        if (d !== null && playerDist(w, r) >= 1.6) {
+          r.dir = d;
+          r.state = 'aim';
+          r.hookMax = range;
+          r.timer = r.stateTotal = LASER_CHARGE / pace;
+          w.events.push({ e: 'hookAim', id: r.id });
+          continue;
+        }
+      }
       if (r.kind === 'charger' && r.cooldown <= 0) {
         // Charges from far down a clear lane (owner: not only up close); an off-centre cadet still counts.
         // Right next to you there's no run-up: it swings instead.
@@ -682,6 +729,61 @@ export function updateRobots(w: World, dt: number): void {
   }
   // Remove finished death animations (renderer debris lives on its own).
   w.robots = w.robots.filter((r) => r.state !== 'dying' || r.timer < 1.2);
+}
+
+/**
+ * The claw in flight: out along the robot's lane until it reaches its range or hits a wall, brick or bomb, then
+ * back. If it reaches the cadet it catches them and reels them in to the robot (owner); no damage of its own.
+ */
+function updateHook(w: World, r: Robot, dt: number, pace: number): void {
+  const p = w.player;
+  const cx = Math.round(r.x);
+  const cy = Math.round(r.y);
+  const speed = HOOK_SPEED * pace;
+  const end = () => {
+    r.state = 'walk';
+    r.hookLen = 0;
+    r.hookHit = false;
+    r.hookBack = false;
+    r.cooldown = HOOK_COOLDOWN / pace;
+  };
+  const along = (p.x - cx) * DX[r.dir]! + (p.y - cy) * DY[r.dir]!;
+  const off = r.dir === 1 || r.dir === 3 ? Math.abs(p.y - cy) : Math.abs(p.x - cx);
+  if (r.hookHit) {
+    // Reeling in: the claw stays on the cadet until they're pulled up close (or stuck).
+    r.hookLen = Math.max(0, along);
+    if (p.dead || p.kbLeft <= 0 || along <= 1.05) {
+      end();
+      r.meleeCd = 0;
+    }
+    return;
+  }
+  if (r.hookBack) {
+    r.hookLen = (r.hookLen ?? 0) - speed * 1.5 * dt;
+    if (r.hookLen <= 0) end();
+    return;
+  }
+  const len = (r.hookLen ?? 0) + speed * dt;
+  r.hookLen = len;
+  // Caught: the cadet is in the lane and the claw has reached them.
+  if (!p.dead && off < 0.6 && along > 0.4 && along <= len + 0.3) {
+    r.hookHit = true;
+    r.hookLen = along;
+    p.kbDir = ((r.dir + 2) % 4) as Dir;
+    p.kbLeft = Math.max(0, along - 1);
+    p.mvx = 0;
+    p.mvy = 0;
+    p.vel = 0;
+    w.events.push({ e: 'hooked', id: r.id });
+    return;
+  }
+  const k = Math.max(1, Math.round(len));
+  const tx = cx + DX[r.dir]! * k;
+  const ty = cy + DY[r.dir]! * k;
+  if (len >= (r.hookMax ?? 4) || blocksFire(w, tx, ty) || bombAt(w, tx, ty)) {
+    r.hookLen = Math.min(len, r.hookMax ?? 4);
+    r.hookBack = true;
+  }
 }
 
 function slimeSlow(w: World): number {

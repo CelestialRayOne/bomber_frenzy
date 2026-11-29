@@ -137,6 +137,11 @@ function robotMix(level: number): Partial<Record<RobotKind, number>> {
   add('charger', ramp('charger', 1.3));
   add('phantom', ramp('phantom', 1.2));
   add('splitter', ramp('splitter', 1.1));
+  // Past level 20 the walker (now with its hook) is as common as the others (owner): the others' average share.
+  if (level > 20) {
+    const others = Object.entries(mix).filter(([k]) => k !== 'walker').map(([, v]) => v as number);
+    if (others.length) mix.walker = others.reduce((a, b) => a + b, 0) / others.length;
+  }
   return mix;
 }
 
