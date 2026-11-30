@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { breakBrick, explode, playerLayBomb } from './bombs';
+import { addBomb, breakBrick, explode, GOLDEN_BOSS_MULT, playerLayBomb } from './bombs';
 import { damageRobot, deathKindOf, killRobot, knockPlayer, SCRAP_BURST, scrapTier } from './combat';
-import { waterTank } from './gen';
+import { trainSpeed, waterTank } from './gen';
 import { asteroidKnockRadius, asteroidSize } from './hazards';
 import { updateAttacks } from './boss';
 import { damageBoss } from './boss';
@@ -10,7 +10,7 @@ import { aiSmarts, isBossLevel, levelInfo, levelType, TYPE_INTRO } from './level
 import { moveAlong, moveAxis, PLAYER_R, robotBlocked } from './physics';
 import { BASIC, defaultProgress, loadoutOf, pickHiddenUpgrade, SPECIAL_NUMBERS } from './progress';
 import { Rng } from './rng';
-import { createLevel, step } from './sim';
+import { BURN_DEATH_TIME, createLevel, DEATH_TIME, step } from './sim';
 import { BASIC_UPGRADES, LEVEL_COUNT, ROWS, SPECIAL_TYPES, Tile, type Dir, type Loadout } from './types';
 import { NO_INPUT, type Input, type World } from './world';
 
@@ -1273,3 +1273,132 @@ describe('round: air bubbles, big asteroids, black ice, deaths, scrap bursts (ow
     expect(w.pickups.length).toBe(n);
   });
 });
+
+describe('round: golden flame, kicker intercepts, trains, burn timing (owner)', () => {
+  const open = (level: number) => {
+    const w = createLevel(level, loadoutOf(defaultProgress()));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.hazards.pads = [];
+    w.player.hp = w.player.maxHp = 1e9;
+    w.viewX0 = 0;
+    w.viewX1 = w.W;
+    return w;
+  };
+  const bomb = (id: number, x: number, y: number, golden: boolean, damage = 20) =>
+    ({ id, x, y, fuse: 0, maxFuse: 2, kind: 'normal' as const, golden, range: 2, damage, owner: 'player' as const, slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+
+  it('a golden flame destroys any robot in one hit, even right after another hit; a normal one does not', () => {
+    for (const golden of [false, true]) {
+      const w = open(80);
+      w.player.x = 1;
+      w.player.y = 1;
+      const r = makeRobot(w, 'hunter', 8, 5, false);
+      r.hp = r.maxHp = 5000;
+      w.robots = [r];
+      damageRobot(w, r, 1); // just hit: in its brief invulnerability
+      explode(w, bomb(1, 7, 5, golden));
+      expect(r.state === 'dying', `golden ${golden}`).toBe(golden);
+    }
+  });
+
+  it('a golden flame deals bosses double damage', () => {
+    const loss = (golden: boolean) => {
+      const w = createLevel(30, loadoutOf(defaultProgress()));
+      w.robots = [];
+      const b = w.boss!;
+      Object.assign(b, { visible: true, invulnerable: false, awake: true, hp: 1e6, maxHp: 1e6, enraged: true });
+      w.player.x = 1;
+      w.player.y = 1;
+      const before = b.hp;
+      explode(w, bomb(1, Math.round(b.x), Math.round(b.y), golden, 40));
+      return before - b.hp;
+    };
+    expect(loss(false)).toBe(40);
+    expect(loss(true)).toBe(40 * GOLDEN_BOSS_MULT);
+  });
+
+  it('golden bombs are rolled when laid, remote bombs included, so they can be drawn golden at once', () => {
+    const prog = defaultProgress();
+    prog.owned = ['remote', 'golden'];
+    prog.equipped.bomb = 'remote';
+    prog.equipped.flame = 'golden';
+    const w = createLevel(80, loadoutOf(prog));
+    w.load.cat.flame = 15; // a 100% chance, to make it certain here
+    const b = addBomb(w, 3, 6, 'normal');
+    expect(b.kind).toBe('remote');
+    expect(b.golden).toBe(true);
+  });
+
+  it('the kicker steps into the lane of a bomb you kicked, stops it and kicks it straight back', () => {
+    const w = open(55);
+    const r = makeRobot(w, 'splitter', 12, 6, false);
+    r.kickCd = 0;
+    r.aggro = Infinity;
+    w.robots = [r];
+    w.player.x = 3;
+    w.player.y = 5;
+    w.bombs.push({ ...bomb(7, 5, 5, false), fuse: 6, maxFuse: 6, slideDir: 1 as Dir, slideSpeed: 6, kicked: true, kickedBy: 'player' as const, kickDir: 1 as Dir, kickSpeed: 6 });
+    const b = w.bombs[0]!;
+    let enteredLane = false;
+    let kickedBack = false;
+    for (let i = 0; i < 60 * 3 && !kickedBack; i++) {
+      step(w, NO_INPUT);
+      if (Math.round(r.y) === 5) enteredLane = true;
+      kickedBack = b.kickedBy === 'robot' && b.slideDir === 3;
+      w.events.length = 0;
+    }
+    expect(enteredLane).toBe(true);
+    expect(kickedBack).toBe(true);
+    // It never got past the kicker.
+    expect(b.x).toBeLessThan(12);
+  });
+
+  it('the kicker ignores bombs it kicked itself', () => {
+    const w = open(55);
+    const r = makeRobot(w, 'splitter', 12, 6, false);
+    r.kickCd = 0;
+    w.robots = [r];
+    w.player.x = 3;
+    w.player.y = 9;
+    w.bombs.push({ ...bomb(8, 5, 5, false), fuse: 6, maxFuse: 6, slideDir: 1 as Dir, slideSpeed: 6, kicked: true, kickedBy: 'robot' as const, kickDir: 1 as Dir, kickSpeed: 6 });
+    for (let i = 0; i < 20; i++) step(w, NO_INPUT);
+    expect(Math.round(r.y)).not.toBe(5);
+  });
+
+  it('trains get faster level by level, all through the campaign', () => {
+    expect(trainSpeed(26)).toBe(13);
+    expect(trainSpeed(146)).toBe(20);
+    expect(trainSpeed(120)).toBeGreaterThan(trainSpeed(100));
+    expect(trainSpeed(100)).toBeGreaterThan(trainSpeed(60));
+  });
+
+  it('burning to ash plays out a little longer before the level is lost', () => {
+    const lostAfter = (cause: string) => {
+      const w = open(5);
+      killRobotsOff(w);
+      w.player.hp = 1;
+      damagePlayerFor(w, cause);
+      let t = 0;
+      while (w.status === 'play' && t < 5) {
+        step(w, NO_INPUT);
+        t += 1 / 60;
+      }
+      return t;
+    };
+    expect(lostAfter('your own bomb')).toBeCloseTo(BURN_DEATH_TIME, 1);
+    expect(lostAfter('a walker bot')).toBeCloseTo(DEATH_TIME, 1);
+  });
+});
+
+function killRobotsOff(w: World): void {
+  w.robots = [];
+}
+
+function damagePlayerFor(w: World, cause: string): void {
+  w.player.hp = 0;
+  w.player.dead = true;
+  w.player.deadT = 0;
+  w.player.deathCause = cause;
+  w.player.deathKind = deathKindOf(cause);
+}

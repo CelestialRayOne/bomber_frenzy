@@ -6,6 +6,10 @@
 import { MUSIC, SFX as GAME_SFX } from '../src/platform/soundIds';
 import { CANDIDATE_SFX, CANDIDATE_TARGET } from './candidateSfx';
 
+// Owner: the picker only lists what still needs a pick (the sets in pending.json); /dev/preview.html?all shows every
+// sound, installed ones included.
+const SHOW_ALL = new URLSearchParams(location.search).has('all');
+
 // Game ids plus the candidate-only sets of dev/candidateSfx.ts (alternatives for a game sound).
 const SFX: Record<string, string> = { ...GAME_SFX, ...CANDIDATE_SFX };
 const target = (id: string): string | undefined => (CANDIDATE_TARGET as Record<string, string>)[id];
@@ -246,6 +250,13 @@ function refreshSound(id: string): void {
 }
 
 function refreshStats(): void {
+  if (!SHOW_ALL) {
+    const n = order.length;
+    stats.textContent = n
+      ? `${n} sound${n > 1 ? 's' : ''} still need${n > 1 ? '' : 's'} a pick · everything else is installed (add ?all to the address to see every sound)`
+      : 'Nothing left to pick: every sound is installed (add ?all to the address to see them all)';
+    return;
+  }
   const all = [...Object.keys(SFX), ...Object.keys(MUSIC)];
   const done = all.filter((id) => chosen[id]?.length).length;
   const fresh = all.filter((id) => id in pending);
@@ -336,7 +347,10 @@ function applyFilter(): void {
 function build(): void {
   main.innerHTML = '';
   nav.innerHTML = '';
-  for (const [name, ids] of GROUPS) {
+  order.length = 0;
+  for (const [name, all] of GROUPS) {
+    const ids = SHOW_ALL ? all : all.filter((id) => id in pending);
+    if (!ids.length) continue;
     const slug = name.toLowerCase().replace(/\W+/g, '-');
     const h = document.createElement('h2');
     h.id = `g-${slug}`;
@@ -356,6 +370,7 @@ function build(): void {
   }
   for (const id of order) refreshSound(id);
   refreshStats();
+  cur = '';
   if (order[0]) setCurrent(order[0], false);
 }
 
@@ -437,6 +452,8 @@ async function loadPending(): Promise<boolean> {
 
 async function loadChosen(): Promise<void> {
   if (await loadPending() && chosenStamp) {
+    // The list itself depends on what's pending.
+    if (!SHOW_ALL) build();
     for (const id of order) refreshSound(id);
     refreshStats();
   }
@@ -466,6 +483,7 @@ async function start(): Promise<void> {
   const res = await fetch('./sfx-candidates/index.json', { cache: 'no-store' });
   if (!res.ok) throw new Error(`dev/sfx-candidates/index.json: HTTP ${res.status} (run scripts/prep-sfx.mjs)`);
   index = (await res.json()) as Index;
+  await loadPending();
   build();
   await loadChosen();
   window.setInterval(() => void loadChosen(), 2000);

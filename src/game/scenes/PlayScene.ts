@@ -569,7 +569,7 @@ export class PlayScene extends Phaser.Scene {
       if (c.sfx('playerDeathBurn', { vol: 0.9 })) return;
       c.sfx('robotHurt', { vol: 1 });
       c.sfx('fuse', { vol: 0.8 });
-      this.time.delayedCall(1250, () => c.sfx('brickBreak', { vol: 0.45, rate: 0.8 }));
+      this.time.delayedCall(1150, () => c.sfx('brickBreak', { vol: 0.45, rate: 0.8 }));
       return;
     }
     const pick = Math.floor(Math.random() * 3);

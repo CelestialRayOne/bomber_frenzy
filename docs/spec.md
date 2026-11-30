@@ -36,10 +36,14 @@ building, tunable at any time; change this file when a choice changes.
   three deaths, by what killed it **(owner)**:
   - Hits, crashes and impacts (robot melee, chargers, phantoms, asteroids, trains, quantum walls, bosses' blows and
     blasts): the suit bursts into metal parts that scatter and crumple on the floor.
-  - Its own bomb's fire (and lingering fire): it flares up, stands carbonised and smoking for about a second, then
-    crumbles into a heap of ash with dying embers.
-  - Everything else (lasers, laser bots, sludge, running out of oxygen, bosses' energy shots and beams): a stutter of
-    the lights, then it leans slightly forward and sags as its lights die down.
+  - Its own bomb's fire (and lingering fire): it flares up white-hot, turns black and stands there charred and
+    smoking for about a second, then crumbles to ash bit by bit **(owner)**: from the helmet down, small pieces break
+    off (some glowing like embers for a moment), fall and turn to grey ash, gathering in a heap at its feet that keeps
+    a few dying embers. The level counts as lost 2.8 s after this death instead of 2.2, so the heap is seen (choice).
+  - Everything else (lasers, laser bots, sludge, running out of oxygen, bosses' energy shots and beams): the lights
+    stutter, then it visibly bends forward at the waist the way it faces **(owner)**, arms hanging limp and knees
+    giving a little, while its lights die down; then it stays there, dark. Facing the camera it bows towards you;
+    facing away, its helmet sinks behind the backpack. Choice: a 0.42 rad bend in side view, over about a second.
 
 ## Arena
 
@@ -152,7 +156,7 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 | Hunter | green **(owner)** | 6 | wander 0.75, chase 1.5 (1/2) **(owner)** | 32 | Wanders until it sees the player (shorter sight than other bots) or takes damage **(owner)**, then rushes in |
 | Charger | orange | 16 | 1.0, dash 10 (faster with the level) **(owner)** | 28 | Lined up with the player with nothing in between, from up to 12 tiles away (owner: from a distance, not just up close): revs up, then dashes in a straight line to where you stood plus 3 tiles, or until it hits something **(owner: no more charging across the whole level)**. Dash hit = 2.5x melee (25 base) **(owner)**. No stun after the dash; 2 s before it can charge again **(owner)** |
 | Phantom | purple | 31 | 1.0 | 24 | Floats through bricks and bombs **(owner)**. Evasive: keeps out of blast lines, hiding in bricks **(owner)**. Hurt, it rushes straight at you through everything for 1 s at double speed, then drops back onto the grid **(owner)**. A blast hit also gives it double speed for 0.5 s **(owner)** |
-| Kicker (id `splitter`) | silver **(owner)** | 51 | 1.2 | 30 | A new bot replacing the splitter, no splitting **(owner)**: a resting bomb within reach along its lane gets kicked the cadet's general way, not only when lined up **(owner)**, at 7 tiles/s (faster with the level); 3 s cooldown (choice). Reach is half a tile more than the next cell **(owner)**, since a kicked bomb stops about 1.5 tiles short of a robot (choice: 2 tiles, checked mid-step too). "General way" (choice): the cadet is 1-12 tiles ahead of the bomb in the kick direction and no further off that line than they are along it (at least 1.5 tiles). It goes out of its way to kick **(owner)**: it walks to the cell behind any bomb within reach that would go the cadet's way, if it can get there before the bomb goes off |
+| Kicker (id `splitter`) | silver **(owner)** | 51 | 1.2 | 30 | A new bot replacing the splitter, no splitting **(owner)**: a resting bomb within reach along its lane gets kicked the cadet's general way, not only when lined up **(owner)**, at 7 tiles/s (faster with the level); 3 s cooldown (choice). Reach is half a tile more than the next cell **(owner)**, since a kicked bomb stops about 1.5 tiles short of a robot (choice: 2 tiles, checked mid-step too). "General way" (choice): the cadet is 1-12 tiles ahead of the bomb in the kick direction and no further off that line than they are along it (at least 1.5 tiles). It goes out of its way to kick **(owner)**: it walks to the cell behind any bomb within reach that would go the cadet's way, if it can get there before the bomb goes off. When you kick a bomb, it steps into the bomb's lane ahead of it (or stays there) so the bomb stops right by it, and kicks it straight back **(owner)**; choice: only if it gets there in time, the bomb won't go off first and its kick will be ready, and never for bombs it kicked itself |
 
 - Robot AI is idle while the robot is off screen (plus a 1-tile margin) **(owner)**.
 - Robots overlap each other and the player **(owner)**. Bombs block them. Melee attacks have a wind-up animation
@@ -305,8 +309,11 @@ levels, pricier than basic upgrades **(owner)**.
   - Slime skates: you leave a yellow slime trail that lasts 1.5 s and slows robots by 30%, plus 8% per level
     **(owner)**.
 - **Flames** **(owner)**
-  - Golden flame: a chance (10% + 6% per level) that a normal bomb is golden, with infinite range until a hard
-    wall; it still stops at the first soft brick **(owner)**. Cluster bombs are never golden **(owner)**.
+  - Golden flame: a chance (10% + 6% per level) that a bomb is golden, rolled when it's laid and drawn golden from
+    that moment **(owner)**, remote bombs included (a golden remote bomb keeps its timer display and antenna). Golden
+    flames have infinite range until a hard wall (they still stop at the first soft brick), destroy any robot in one
+    hit, even one that was hit a moment ago, and deal bosses double damage **(owner)**; they hurt the cadet no more
+    than usual (choice). Cluster bombs are never golden **(owner)**.
   - Piercing flame: flames pass through 1 soft brick, plus 1 per level, destroying each one **(owner)**.
   - Lingering flame: flame tiles keep burning for 1.5 s and deal small damage over time, to the player as well
     **(owner)**. Upgrades raise the damage **(owner)**.
@@ -368,7 +375,10 @@ levels, pricier than basic upgrades **(owner)**.
   x2.2, the push 1.2 tiles longer per size step. They detonate bombs
   **(owner)** and leave robots unhurt **(owner)**.
 - **Train**: full-width horizontal tracks. Trains come out of tunnels on the far right **(owner)**. A "!" warning and
-  the track flashing red 3 s before a train passes **(owner)**. Very fast, but not instant **(owner)**. A hit kills
+  the track flashing red 3 s before a train passes **(owner)**; after that the track ahead of the train keeps a faint
+  red glow, pulsing the way it comes, until it has gone by, so you don't forget which track it's on **(owner)**. Very
+  fast, but not instant **(owner)**, and faster every level **(owner)**; choice: 13 tiles/s at level 26 up to 20 at
+  level 146 (it used to stop at 18 from level 106). A hit kills
   the player instantly **(owner)**, sets off any bomb it runs over **(owner)** and pushes robots aside unhurt **(owner)**.
   Later levels make you deal with them more **(owner)**; choice: four tracks from level 70.
 - **Toxic**: fixed pools **(owner)** that slow the player by a third **(owner)** and damage them **(owner)**, the same damage every 0.5 s as a
@@ -403,7 +413,8 @@ levels, pricier than basic upgrades **(owner)**.
 - `dev-plans/` (git-ignored) is the owner's scratch folder for sounds and ideas kept for later.
 
 - Sound effects and music are CC0 recordings from public libraries, picked by the owner from 20 candidates each
-  at `/dev/preview.html` **(owner)**.
+  at `/dev/preview.html` **(owner)**. The picker lists only the sounds that still need a pick **(owner)**;
+  `/dev/preview.html?all` shows every sound.
 - All audio is silent while the game's tab or window does not have focus **(owner)**.
 - Menu music starts as soon as the browser allows audio (a first click or key press anywhere if it blocks
   autoplay). Boss levels play level music until the boss comes on screen, then the boss track **(owner)**.

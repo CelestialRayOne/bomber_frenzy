@@ -39,6 +39,14 @@ export function waterTank(level: number, width: number): number {
   return Math.round(60 - 25 * Math.min(1, (level - 50) / 100));
 }
 
+/**
+ * Train speed in tiles/s (owner: faster every level). Choice: 13 at the first train level (26), +7 by level 146
+ * (it was 13 to 18, flat after level 106).
+ */
+export function trainSpeed(level: number): number {
+  return 13 + 7 * Math.min(1, Math.max(0, (level - 26) / 120));
+}
+
 export function generate(info: LevelInfo, load: Loadout): World {
   const W = info.width;
   const H = ROWS;
@@ -724,7 +732,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
       tracks: trackRows.map((row, k) => ({ row, next: 5 + k * 3 + rng.range(0, 3) })),
       list: [],
       interval: [lo, lo + 5],
-      speed: 13 + 5 * info.intensity,
+      speed: trainSpeed(info.level),
     };
   }
 

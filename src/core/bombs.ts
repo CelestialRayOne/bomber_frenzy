@@ -13,6 +13,8 @@ export const CHAIN_DELAY = 0.1;
 export const CURSE_BOTS = 40;
 /** Seconds a cursed portal ignores blasts after its warning (owner: a grace period). */
 export const CURSE_GRACE = 1.5;
+/** Golden Flame against bosses (owner: double damage; robots are destroyed outright). */
+export const GOLDEN_BOSS_MULT = 2;
 /** Kicked bombs move at this fraction of their speed through toxic sludge (owner: 50% slower). */
 export const TOXIC_BOMB_SLOW = 0.5;
 /** How long a blast's flames burn (owner: 0.1 s shorter than the first 0.55). */
@@ -378,7 +380,11 @@ function applyFlames(w: World, ex: Explosion): void {
     if (r.state === 'dying' || ex.hit.has(r.id)) continue;
     if (onCell(Math.round(r.x), Math.round(r.y))) {
       ex.hit.add(r.id);
-      damageRobot(w, r, ex.damage);
+      if (ex.golden) {
+        // Golden Flame (owner): destroys any robot in one hit, even one that was hit a moment ago.
+        r.hurtAt = undefined;
+        damageRobot(w, r, Math.max(ex.damage, r.hp));
+      } else damageRobot(w, r, ex.damage);
       if (r.kind === 'phantom') r.boostT = 0.5;
     }
   }
@@ -408,7 +414,7 @@ function applyFlames(w: World, ex: Explosion): void {
   const boss = w.boss;
   if (boss && !boss.dead && !ex.hit.has(-1) && ex.cells.some((c) => bossCovers(boss, c.x, c.y))) {
     ex.hit.add(-1);
-    damageBoss(w, ex.damage);
+    damageBoss(w, ex.golden ? ex.damage * GOLDEN_BOSS_MULT : ex.damage);
   }
 }
 

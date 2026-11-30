@@ -7,12 +7,13 @@ const INK = 'rgba(6,8,22,0.95)';
 
 // ---- Bombs ----
 
-export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'cluster' | 'child' | 'boss'): void {
+export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'golden_remote' | 'cluster' | 'child' | 'boss'): void {
   const w = T;
   const cx = w / 2;
   const cy = w * 0.56;
   const r = kind === 'child' ? 22 : 31;
-  const body: RGB = kind === 'golden' ? hex('#ffc93c') : kind === 'remote' ? hex('#2b3a66') : kind === 'boss' ? hex('#5a1050') : hex('#1c2446');
+  const gold = kind === 'golden' || kind === 'golden_remote';
+  const body: RGB = gold ? hex('#ffc93c') : kind === 'remote' ? hex('#2b3a66') : kind === 'boss' ? hex('#5a1050') : hex('#1c2446');
   const core: RGB = kind === 'golden' ? hex('#fff6c0') : kind === 'boss' ? hex('#ff3fa4') : kind === 'remote' ? hex('#ff4a5a') : hex('#3ee8ff');
   // Shadow.
   ctx.fillStyle = 'rgba(0,0,16,0.45)';
@@ -43,7 +44,7 @@ export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'clus
       fillLine(ctx, radial(ctx, cx + s * r * 0.7 - 3, cy + r * 0.45, 1, r * 0.4, [[0, hex('#ff9a5a')], [1, hex('#a0301a')]]), INK, 2.5);
     }
   }
-  if (kind === 'remote') {
+  if (kind === 'remote' || kind === 'golden_remote') {
     // LED display panel (the frozen red timer text is drawn on top by the view).
     rr(ctx, cx - 20, cy - 12, 40, 20, 4);
     fillLine(ctx, '#0a0306', INK, 2.5);

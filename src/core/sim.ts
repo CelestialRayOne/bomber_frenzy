@@ -10,6 +10,10 @@ import { STEP, type Loadout } from './types';
 import { makeRobot } from './robots';
 import { type Input, NO_INPUT, type World } from './world';
 
+/** Seconds of death animation before the level counts as lost; burning to ash takes a little longer (choice). */
+export const DEATH_TIME = 2.2;
+export const BURN_DEATH_TIME = 2.8;
+
 export function createLevel(level: number, load: Loadout): World {
   const w = generate(levelInfo(level), load);
   initHazards(w);
@@ -78,6 +82,6 @@ export function step(w: World, input: Input = NO_INPUT, dt = STEP): void {
     w.pickups = w.pickups.filter((pk) => pk.kind !== 'upgrade' || pk.wins);
     winLevel(w);
   }
-  if (p.dead && p.deadT > 2.2) w.status = 'lost';
+  if (p.dead && p.deadT > (p.deathKind === 'burn' ? BURN_DEATH_TIME : DEATH_TIME)) w.status = 'lost';
   if (p.won && p.wonT > 1.4) w.status = 'won';
 }

@@ -343,6 +343,7 @@ function robotKick(w: World, r: Robot): boolean {
     b.y = by;
     b.slideDir = d;
     b.kicked = true;
+    b.kickedBy = 'robot';
     b.kickDir = d;
     b.kickSpeed = b.slideSpeed = ROBOT_KICK_SPEED * w.info.speedScale;
     r.dir = d;
@@ -350,6 +351,53 @@ function robotKick(w: World, r: Robot): boolean {
     return true;
   }
   return false;
+}
+
+/**
+ * Kicker (owner): a bomb you kicked is sliding along; it gets into the bomb's lane ahead of it, so the bomb stops
+ * right by it (kicked bombs stop at a robot) and it kicks it straight back. Returns the first step, 'hold' when it's
+ * already standing in the lane, or null. Only when it can get there in time, the bomb won't blow first, and its
+ * kick will be ready when the bomb arrives.
+ */
+function kickIntercept(w: World, r: Robot, cx: number, cy: number): Dir | 'hold' | null {
+  const p = w.player;
+  let mine: Int16Array | null = null;
+  let best: { x: number; y: number; cost: number } | null = null;
+  for (const b of w.bombs) {
+    if (!b.kicked || b.slideDir === null || b.kickedBy === 'robot') continue;
+    if (Math.abs(b.x - cx) + Math.abs(b.y - cy) > 14) continue;
+    const d = b.slideDir;
+    const speed = Math.max(0.5, b.slideSpeed);
+    // The cells ahead of the bomb, starting with the one it's heading for, up to whatever would stop it.
+    let x = DX[d]! > 0 ? Math.floor(b.x + 1e-6) + 1 : DX[d]! < 0 ? Math.ceil(b.x - 1e-6) - 1 : Math.round(b.x);
+    let y = DY[d]! > 0 ? Math.floor(b.y + 1e-6) + 1 : DY[d]! < 0 ? Math.ceil(b.y - 1e-6) - 1 : Math.round(b.y);
+    for (let k = 0; k < 12; k++, x += DX[d]!, y += DY[d]!) {
+      const other = bombAt(w, x, y);
+      if (isWall(w, x, y) || isSoft(w, x, y) || (other && other !== b)) break;
+      if (!p.dead && Math.abs(p.x - x) < 0.9 && Math.abs(p.y - y) < 0.9) break;
+      if (w.robots.some((q) => q !== r && q.state !== 'dying' && Math.abs(q.x - x) < 0.75 && Math.abs(q.y - y) < 0.75)) break;
+      // The bomb needs a cell to stop in before the kicker.
+      if (k === 0) continue;
+      // Standing at (x, y), the bomb stops on the cell before it: how soon it gets there.
+      const arrive = (Math.abs(x - DX[d]! - b.x) + Math.abs(y - DY[d]! - b.y)) / speed;
+      if (b.fuse < arrive + 0.5) break; // it would go off before it could be kicked back
+      if (r.kickCd > arrive + 0.2) continue;
+      if (x === cx && y === cy) return 'hold';
+      mine ??= fieldFrom(w, cx, cy, false);
+      const dist = mine[y * w.W + x] ?? -1;
+      if (dist <= 0 || dist > 8) continue;
+      if (dist / Math.max(0.3, r.speed) + 0.15 > arrive) continue;
+      if (!best || dist < best.cost) best = { x, y, cost: dist };
+    }
+  }
+  if (!best) return null;
+  const field = fieldFrom(w, best.x, best.y, false);
+  for (let s = 0 as Dir; s < 4; s = (s + 1) as Dir) {
+    const nx = cx + DX[s]!;
+    const ny = cy + DY[s]!;
+    if ((field[ny * w.W + nx] ?? -1) === best.cost - 1 && !robotBlocked(w, nx, ny, r.kind)) return s;
+  }
+  return null;
 }
 
 /** The kicker's first step towards the best kicking spot (behind a bomb lined up with the player), or null. */
@@ -650,6 +698,17 @@ export function updateRobots(w: World, dt: number): void {
           r.state = 'charge';
           r.timer = r.stateTotal = LASER_CHARGE / pace;
           w.events.push({ e: 'laserCharge', id: r.id });
+          continue;
+        }
+      }
+      // Owner: a bomb you kicked is coming: the kicker steps into its lane (or stays there) to send it back.
+      if (r.kind === 'splitter' && !p.dead) {
+        const ic = kickIntercept(w, r, cx, cy);
+        if (ic === 'hold') continue;
+        if (ic !== null) {
+          r.dir = ic;
+          r.tx = cx + DX[ic]!;
+          r.ty = cy + DY[ic]!;
           continue;
         }
       }

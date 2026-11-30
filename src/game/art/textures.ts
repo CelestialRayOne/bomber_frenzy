@@ -43,7 +43,7 @@ export function registerShared(scene: Phaser.Scene): void {
   for (const k of ROBOT_KINDS) addParts(scene, robotParts(k));
   for (const b of BOSSES) addParts(scene, bossParts(b.kind));
 
-  for (const kind of ['normal', 'golden', 'remote', 'cluster', 'child', 'boss'] as const) add(scene, `bomb_${kind}`, T, T, (c) => FX.paintBomb(c, kind));
+  for (const kind of ['normal', 'golden', 'remote', 'golden_remote', 'cluster', 'child', 'boss'] as const) add(scene, `bomb_${kind}`, T, T, (c) => FX.paintBomb(c, kind));
   add(scene, 'spark', 32, 32, (c) => FX.paintSpark(c));
   for (const col of ['fire', 'gold', 'boss', 'linger'] as const) {
     for (let f = 0; f < FLAME_FRAMES; f++) {

@@ -9,7 +9,7 @@ export const CANDIDATE_TARGET = {
   deathMetalCrash: 'playerDeath',
   deathShortCircuit: 'playerDeath',
   deathSting: 'playerDeath',
-  deathBurn: 'playerDeath',
+  deathBurn: 'playerDeathBurn',
 } as const;
 
 export const CANDIDATE_SFX = {
@@ -18,5 +18,5 @@ export const CANDIDATE_SFX = {
   deathMetalCrash: 'Cadet dies (alternative): heavy metal crash, parts and debris falling (new recordings)',
   deathShortCircuit: 'Cadet dies (alternative): electrical sparks, short circuit burst, electric zap',
   deathSting: 'Cadet dies (alternative): dramatic game-over / defeat sting, dark impact with a tail',
-  deathBurn: 'Cadet dies (alternative): carbonized by fire, crumbling to ash: flamethrower / blowtorch, welding, burning metal, steam hiss',
+  deathBurn: 'Cadet burnt by its own bomb: charred, then crumbles to ash (installs as playerDeathBurn; pick 1 to 3)',
 } as const;

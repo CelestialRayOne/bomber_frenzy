@@ -20,6 +20,8 @@ export interface Bomb {
   slideDir: Dir | null;
   slideSpeed: number;
   kicked: boolean;
+  /** Who kicked it, while it's sliding from a kick. */
+  kickedBy?: 'player' | 'robot';
   /** The kick's own direction and speed (belts add to it, or turn it: owner). */
   kickDir?: Dir;
   kickSpeed?: number;

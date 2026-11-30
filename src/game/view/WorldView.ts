@@ -673,7 +673,9 @@ export class WorldView {
       seen.add(b.id);
       let v = this.bombs.get(b.id);
       if (!v) {
-        const key = b.kind === 'boss' ? 'bomb_boss' : b.kind === 'remote' ? 'bomb_remote' : b.kind === 'cluster' ? 'bomb_cluster' : b.kind === 'child' ? 'bomb_child' : b.golden ? 'bomb_golden' : 'bomb_normal';
+        // A golden bomb is golden from the moment it's laid (owner), remote bombs included.
+        const key = b.kind === 'boss' ? 'bomb_boss' : b.kind === 'remote' ? (b.golden ? 'bomb_golden_remote' : 'bomb_remote') : b.kind === 'cluster' ? 'bomb_cluster'
+          : b.kind === 'child' ? 'bomb_child' : b.golden ? 'bomb_golden' : 'bomb_normal';
         const img = this.scene.add.image(0, 0, key);
         const label = b.kind === 'remote' ? this.scene.add.text(0, 0, '2.2', { fontFamily: FONT_UI, fontSize: '20px', fontStyle: 'bold', color: '#ff2a3a', stroke: '#120004', strokeThickness: 3 }).setOrigin(0.5) : null;
         const spark = b.kind !== 'remote' ? this.scene.add.image(0, 0, 'spark').setBlendMode(Phaser.BlendModes.ADD) : null;
@@ -1269,9 +1271,20 @@ export class WorldView {
       for (const c of cars) c.destroy();
       this.trains.delete(id);
     }
+    // A train on its way (owner): after the flashing warning, the track ahead of it keeps a faint glow, pulsing
+    // towards you the way the train comes, until it has gone by, so you never forget which track it's on.
+    const coming = new Map<number, number>();
+    for (const t of tr.list) if (t.warn <= 0) coming.set(t.row, Math.min(coming.get(t.row) ?? Infinity, t.x));
     for (const [r, imgs] of this.trackWarn) {
-      const on = warnRows.has(r) && Math.floor(time * 6) % 2 === 0;
-      for (const i of imgs) i.setVisible(on);
+      const warning = warnRows.has(r);
+      const blink = warning && Math.floor(time * 6) % 2 === 0;
+      const head = coming.get(r);
+      imgs.forEach((img, k) => {
+        const x = k + 1;
+        if (warning) img.setVisible(blink).setAlpha(1);
+        else if (head !== undefined && x < head + 0.5) img.setVisible(true).setAlpha(0.2 + 0.13 * Math.sin(time * 7 + x * 0.45));
+        else img.setVisible(false);
+      });
     }
   }
 
