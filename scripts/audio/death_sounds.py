@@ -3,6 +3,7 @@
 #   playerDeathCrash-2.wav    = deathMetalCrash #15 and #10 mixed together
 #   playerDeathShutdown-1.wav = deathPowerDown #4
 #   playerDeathShutdown-2/3   = deathPowerDown #6 / #7, time-compressed (pitch kept, WSOLA) to #4's length
+#   playerDeathBurn-1.wav     = deathBurn #1 ("INCINERATE", owner's pick 2026-11-30)
 # All levelled to the loudness of the existing playerDeath clips. Usage: python scripts/audio/death_sounds.py
 import numpy as np, wave, os
 
@@ -96,4 +97,6 @@ write(OUT + 'playerDeathShutdown-1.wav', level(p4))
 for i, n in ((2, '06'), (3, '07')):
     x = read(C + pd + n + '.wav')
     write(OUT + f'playerDeathShutdown-{i}.wav', level(wsola(x, len(p4))))
+
+write(OUT + 'playerDeathBurn-1.wav', level(read(C + 'deathBurn/01.wav')))
 print('ref rms', round(ref, 3), 'shutdown length', round(len(p4) / SR, 3))

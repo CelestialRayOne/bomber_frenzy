@@ -100,7 +100,7 @@ seamless loops (fade-in / fade-out removed), loudness-matched (\`musicBoss3.mp3\
 set ("old#6"); \`conveyor-1.wav\` is 3.5 dB quieter than the other clips; the three \`playerDeath\` clips are levelled to the
 same loudness and played together; \`bombPlace-3.wav\` is turned down to sit a little under the other two; \`explode-2.wav\` is cut
 to the length of \`explode-1.wav\`. \`playerDeathCrash-2.wav\` mixes two recordings (both credited); \`playerDeathShutdown-2.wav\`
-and \`-3.wav\` are time-compressed (pitch kept) to the length of \`-1.wav\`; all five are levelled to the \`playerDeath\` clips
+and \`-3.wav\` are time-compressed (pitch kept) to the length of \`-1.wav\`; these five and \`playerDeathBurn-1.wav\` are levelled to the \`playerDeath\` clips
 (\`scripts/audio/death_sounds.py\`).
 
 This file is rewritten by \`node scripts/use-sound.mjs <id> <n>\` (pick candidates at /dev/preview.html in the dev server).

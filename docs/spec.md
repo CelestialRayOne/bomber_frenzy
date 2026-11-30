@@ -423,8 +423,8 @@ levels, pricier than basic upgrades **(owner)**.
   train is moving **(owner)**. Robot sounds fade with distance too (choice). Death sounds by kind **(owner)**: a hit
   plays one of three at random: the old pack (the three death clips together, then the bright "snd_metal_smash"
   clink repeating as the parts scatter, 0.5-1.3 s in), or one of two `playerDeathCrash` clips. A power-down plays one
-  of three `playerDeathShutdown` clips. Its own fire plays `playerDeathBurn` (candidates in the `deathBurn` set; until
-  one is picked, a fire burst and a sizzle, then a crumble). Sounds with several variants pick one
+  of three `playerDeathShutdown` clips. Its own fire plays `playerDeathBurn`: "INCINERATE" (`deathBurn` #1)
+  **(owner: "it's perfect")**, played at its own pitch, without the usual small random variation (choice). Sounds with several variants pick one
   at random, equal odds, no order **(owner)**. The three death clips play together, levelled to the same loudness
   **(owner)**. Conveyor arrows scroll smoothly at the belt's real speed **(owner)**. Credits go in CREDITS.md.
 - Robot melee: a swing sound every time an attack starts and a hit sound only when it lands **(owner)**. The

@@ -557,7 +557,7 @@ export class PlayScene extends Phaser.Scene {
   /**
    * Death sounds by kind (owner). Hits: one of three at random, the old pack (two heavy crashes, then the bright clink
    * repeating as the parts scatter), or one of the two playerDeathCrash clips. Power-down: one of three. Own fire:
-   * playerDeathBurn (until it has files, a fire-on-metal burst and a crumble as the ash falls).
+   * playerDeathBurn, played exactly as picked (owner: "it's perfect").
    */
   private deathSound(kind: 'burn' | 'kinetic' | 'shutdown'): void {
     const c = ctx();
@@ -566,10 +566,7 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
     if (kind === 'burn') {
-      if (c.sfx('playerDeathBurn', { vol: 0.9 })) return;
-      c.sfx('robotHurt', { vol: 1 });
-      c.sfx('fuse', { vol: 0.8 });
-      this.time.delayedCall(1150, () => c.sfx('brickBreak', { vol: 0.45, rate: 0.8 }));
+      c.sfx('playerDeathBurn', { vol: 0.9, rate: 1 });
       return;
     }
     const pick = Math.floor(Math.random() * 3);

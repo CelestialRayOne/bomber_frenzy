@@ -13,6 +13,7 @@
   "playerDeath": [7, 8, 9],
   "playerDeathCrash": ["deathMetalCrash#16", "deathMetalCrash#15+10"],
   "playerDeathShutdown": ["deathPowerDown#4", "deathPowerDown#6", "deathPowerDown#7"],
+  "playerDeathBurn": ["deathBurn#1"],
   "robotHurt": [14, 15, 20],
   "robotDeath": [5, 16, 1],
   "robotAttack": [15],
