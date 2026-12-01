@@ -18,6 +18,8 @@ const ROCK_DIR = { x: -0.447, y: 0.894 };
 const ROCK_SPEED = 760;
 
 export const TOP = WALL_RISE + 8;
+/** Room under the last row for the bottom border's front face (the side and bottom borders sit flush on their tiles). */
+export const BOTTOM = WALL_RISE;
 export const wx = (x: number): number => x * T + T / 2;
 export const wy = (y: number): number => y * T + T / 2 + TOP;
 const FEET = T * 0.26;
@@ -95,7 +97,7 @@ export class WorldView {
     this.scene = scene;
     this.w = w;
     this.widthPx = w.W * T;
-    this.heightPx = w.H * T + TOP;
+    this.heightPx = w.H * T + TOP + BOTTOM;
     const type = w.info.type;
 
     // Floor.
@@ -213,7 +215,13 @@ export class WorldView {
         const by = wy(y) + T / 2;
         if (t === Tile.Border) {
           const tunnel = hz.trains?.tracks.some((tr) => tr.row === y) && (x === 0 || x === w.W - 1);
-          this.walls.set(i, scene.add.image(bx, by, tunnel ? 'tunnel' : `border_${type}_${(x + y) % 5 === 0 ? 1 : 0}`).setOrigin(0.5, 1).setDepth(row(y)));
+          // The frame lines up with the floor grid (owner): the top border keeps the 3/4 rise, so its front face ends
+          // where the first row starts, but the side and bottom borders sit flush on their tiles. Their panels match
+          // the rows, and the bottom wall no longer covers part of the last row. Train tunnels keep the rise: they
+          // hide a train that stands as tall as a wall.
+          const flush = y > 0 && !tunnel;
+          this.walls.set(i, scene.add.image(bx, flush ? by + WALL_RISE : by, tunnel ? 'tunnel' : `border_${type}_${(x + y) % 5 === 0 ? 1 : 0}`)
+            .setOrigin(0.5, 1).setDepth(row(y)));
         } else if (t === Tile.Hard) {
           this.walls.set(i, scene.add.image(bx, by, `wall_${type}_${(x * 5 + y * 3) % WALL_VARIANTS}`).setOrigin(0.5, 1).setDepth(row(y)));
         } else if (t === Tile.Emitter) {

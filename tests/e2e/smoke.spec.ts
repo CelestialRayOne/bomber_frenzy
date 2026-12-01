@@ -96,6 +96,29 @@ test.describe('landscape', () => {
     expect(errors).toEqual([]);
   });
 
+  test('keyboard: three keys at once (a diagonal and the bomb key) all reach the game', async ({ page }) => {
+    // The game reads any number of held keys; a keyboard that can't send a combination (key ghosting) is out of its
+    // reach, and /dev/keys.html shows what a keyboard really sends.
+    await boot(page, '?debug=1&level=3&nointro=1', 'Play');
+    await untilRunning(page);
+    const start = await page.evaluate(() => ({ ...window.__game.world()!.player }));
+    await page.keyboard.down('ArrowUp');
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(120);
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(120);
+    const bombs = await page.evaluate(() => (window.__game.world() as unknown as { bombs: unknown[] }).bombs.length);
+    await page.waitForTimeout(250);
+    await page.keyboard.up('Space');
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.up('ArrowUp');
+    const end = await page.evaluate(() => ({ ...window.__game.world()!.player }));
+    expect(bombs).toBe(1);
+    expect(end.x - start.x).toBeGreaterThan(0.3);
+    expect(start.y - end.y).toBeGreaterThan(0.3);
+    expect(errors).toEqual([]);
+  });
+
   test('win -> result card -> next level, progress saved across reload', async ({ page }) => {
     await boot(page);
     await page.evaluate(() => localStorage.clear());

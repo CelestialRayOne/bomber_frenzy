@@ -346,11 +346,17 @@ export function paintWall(ctx: C2D, th: Theme): void {
 }
 
 export function paintBorder(ctx: C2D, th: Theme, variant: number): void {
-  const w = T;
   const b = th.border;
   ctx.fillStyle = vgrad(ctx, T - 6, T + R, [[0, shade(b, 0.05)], [1, shade(b, -0.4)]]);
-  ctx.fillRect(0, T - 8, w, R + 8);
-  stripes(ctx, 0, T + 4, w, R * 0.45, shade(b, -0.5), [255, 196, 46], 9);
+  ctx.fillRect(0, T - 8, T, R + 8);
+  stripes(ctx, 0, T + 4, T, R * 0.45, shade(b, -0.5), [255, 196, 46], 9);
+  borderPanel(ctx, th, variant);
+}
+
+/** A border tile's top face, T x T from the current origin: a bolted steel panel (variant 1 carries a light). */
+function borderPanel(ctx: C2D, th: Theme, variant: number): void {
+  const w = T;
+  const b = th.border;
   ctx.fillStyle = lgrad(ctx, 0, 0, 0, T, [[0, shade(b, 0.25)], [1, shade(b, -0.1)]]);
   ctx.fillRect(0, 0, w, T);
   ctx.fillStyle = rgba(shade(b, -0.35));
@@ -583,10 +589,20 @@ export function paintTrackWarn(ctx: C2D): void {
   ctx.strokeRect(2, 2, T - 4, T - 4);
 }
 
+/**
+ * Train tunnel in a side border, T x T+R. It is drawn raised like a wall so its mouth is as tall as a train, while the
+ * side borders around it sit flush on their tiles: the top R px repeat the bottom of the plain panel above it (track
+ * rows are never row 1 or next to each other) and the rest is the tunnel's own panel, so every seam stays on the
+ * floor grid and the mouth reaches up into the panel above.
+ */
 export function paintTunnel(ctx: C2D, th: Theme): void {
   const w = T;
-  ctx.fillStyle = rgba(shade(th.border, -0.2));
-  ctx.fillRect(0, 0, w, T + R);
+  for (const top of [R - T, R]) {
+    ctx.save();
+    ctx.translate(0, top);
+    borderPanel(ctx, th, 0);
+    ctx.restore();
+  }
   ctx.fillStyle = '#05060a';
   rr(ctx, 8, 10, w - 16, T + R - 10, 30);
   ctx.fill();

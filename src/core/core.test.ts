@@ -774,6 +774,19 @@ describe('trains', () => {
     }
     expect(exploded).toBe(true);
   });
+
+  it('tracks never run along the first row or next to each other (each tunnel is drawn over a plain side panel)', () => {
+    let levels = 0;
+    for (let l = 1; l <= LEVEL_COUNT; l++) {
+      if (levelType(l) !== 'train') continue;
+      levels++;
+      const rows = createLevel(l, loadoutOf(defaultProgress())).hazards.trains!.tracks.map((t) => t.row).sort((a, b) => a - b);
+      expect(rows[0]).toBeGreaterThanOrEqual(2);
+      expect(rows[rows.length - 1]).toBeLessThanOrEqual(ROWS - 2);
+      for (let k = 1; k < rows.length; k++) expect(rows[k]! - rows[k - 1]!).toBeGreaterThanOrEqual(2);
+    }
+    expect(levels).toBeGreaterThan(10);
+  });
 });
 
 describe('boss dash', () => {

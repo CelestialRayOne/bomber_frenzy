@@ -15,6 +15,11 @@ building, tunable at any time; change this file when a choice changes.
 
 - 3/4 view like Atomic Bomberman **(owner)**: floor tiles seen from above, walls with a visible front face, upright
   characters. Futuristic, vibrant, kid-friendly; visibility comes first **(owner)**.
+- The arena's outer frame lines up with the floor grid **(owner)**: the bottom wall doesn't cover any of the last row,
+  and the side walls' panels match the rows. Choice: the top wall keeps its raised look, with its front face (the
+  hazard stripe, full width) ending where the first row starts; the side and bottom walls sit flush on their rows,
+  with the bottom wall's stripe below the arena. Train tunnels stay as tall as a train, so their mouths reach up into
+  the panel above.
 - Everything is drawn in code (Canvas 2D painters baked into textures at boot, at device resolution).
 - Player: a space cadet in blue power armour; most of it is blue **(owner)**, and it must not read as a Bomberman
   lookalike **(owner)**. Choice: an angular helmet with a chevron visor and swept fins (no antenna, no round white
@@ -68,6 +73,9 @@ building, tunable at any time; change this file when a choice changes.
   special, E/L = movement special, Esc/P = pause. One button per category **(owner)**. Only categories with an
   active ability show a button (bomb type: remote and cluster; movement: wall passer). Rebindable in the Controls
   menu.
+- Any number of keys can be held at once (say, a diagonal and the bomb key). Some keyboards can't send certain
+  combinations of three keys (key ghosting), and no game can see a key that was never sent; `/dev/keys.html` on the
+  dev server shows what the keyboard actually sends and which diagonal + bomb combinations get through.
 - Holding the bomb button keeps laying bombs as you move **(owner)**: after the press, a short wait before the first
   extra bomb, then a bomb on every free cell you reach, straight away **(owner: the delay is for the first one only)**.
   The wait is 0.25 s, 0.01 s less per speed upgrade **(owner)**, so the next tile you walk onto always gets a bomb
