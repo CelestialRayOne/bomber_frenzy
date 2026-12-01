@@ -245,6 +245,11 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
   type (not a preview of the level: owner); boss stops show the boss. Badges: cleared, locked, and a bold gold "+" standing
   apart from the stop when its hidden upgrade was found **(owner)**;
   the cadet's helmet marks where you are. Hovering a stop shows its details in a strip at the bottom.
+- Levels open in order: a level opens once every level before it is cleared, no jumping ahead **(owner)**. Levels you
+  can't play yet get the usual "not available" look, greyed out and faded **(owner)**, with a lock, and hovering them
+  shows nothing **(owner)**. Choice: 40% opacity; on a locked sector the strip says which level opens it instead of
+  describing a level; a save that skipped levels while testing comes back to the first level not cleared (its clears
+  are kept, but the map only counts the ones you've reached). `?unlock=1` opens every level, as a test switch.
 
 ## The cursed portal (easter egg, owner)
 
@@ -407,8 +412,6 @@ levels, pricier than basic upgrades **(owner)**.
   the level afresh.
 - Menu backgrounds run on the game clock, so moving between menus never restarts their animation **(owner)**.
 - Overlays (Controls & Settings) always draw above the screen that opened them **(owner)**.
-- TEMPORARY **(owner)**: every level is open on the map (`LEVEL_JUMP` in `src/game/config.ts`) so the owner can check
-  the art of every level; it is removed for the final build **(owner)**.
 
 - On-screen messages (portal found, all clear, boss warnings...) are large, stay about 3 s and pulse toward the
   viewer like the title logo **(owner)**.

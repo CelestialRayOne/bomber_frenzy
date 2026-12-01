@@ -8,7 +8,7 @@ import { damageBoss } from './boss';
 import { dangerMap, makeRobot } from './robots';
 import { aiSmarts, isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
 import { moveAlong, moveAxis, PLAYER_R, robotBlocked } from './physics';
-import { BASIC, defaultProgress, loadoutOf, pickHiddenUpgrade, SPECIAL_NUMBERS } from './progress';
+import { BASIC, defaultProgress, frontier, loadoutOf, pickHiddenUpgrade, SPECIAL_NUMBERS } from './progress';
 import { Rng } from './rng';
 import { BURN_DEATH_TIME, createLevel, DEATH_TIME, step } from './sim';
 import { BASIC_UPGRADES, LEVEL_COUNT, ROWS, SPECIAL_TYPES, Tile, type Dir, type Loadout } from './types';
@@ -786,6 +786,18 @@ describe('trains', () => {
       for (let k = 1; k < rows.length; k++) expect(rows[k]! - rows[k - 1]!).toBeGreaterThanOrEqual(2);
     }
     expect(levels).toBeGreaterThan(10);
+  });
+});
+
+describe('level progression (owner: no jumping ahead)', () => {
+  it('you are on the first level not cleared; a level opens only once every level before it is cleared', () => {
+    expect(frontier([])).toBe(1);
+    expect(frontier([1, 2, 3])).toBe(4);
+    expect(frontier([3, 1, 2])).toBe(4);
+    expect(frontier([1, 2, 4, 77])).toBe(3);
+    expect(frontier([2, 3])).toBe(1);
+    expect(frontier(Array.from({ length: LEVEL_COUNT - 1 }, (_, i) => i + 1))).toBe(LEVEL_COUNT);
+    expect(frontier(Array.from({ length: LEVEL_COUNT }, (_, i) => i + 1))).toBe(LEVEL_COUNT);
   });
 });
 

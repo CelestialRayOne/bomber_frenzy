@@ -13,10 +13,6 @@ export const T = 96;
 /** How far a wall's top face is raised above its tile (3/4 view). */
 export const WALL_RISE = Math.round(T * 0.3);
 
-/** TEMPORARY (owner, 2026-11-27): every level is open on the map while the owner reviews the art. Set to false
- * (and delete) before release: "we will get rid of level jump in the final build". */
-export const LEVEL_JUMP = true;
-
 /** TEMPORARY (owner, 2026-11-27): force the cadet's speed to this many tiles/s to try the top speed. null = off. */
 export const TEMP_SPEED: number | null = null;
 

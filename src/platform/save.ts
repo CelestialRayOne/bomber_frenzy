@@ -1,6 +1,6 @@
 // Player progress behind the async SaveStore interface (localStorage for now; CrazyGames Data module later).
 // Every load goes through sanitizeProgress, so a corrupt or hand-edited save can never crash the game.
-import { defaultKeys, defaultProgress, SAVE_VERSION } from '../core/progress';
+import { defaultKeys, defaultProgress, frontier, SAVE_VERSION } from '../core/progress';
 import { BASIC, CATEGORY_MAX } from '../core/progress';
 import {
   BASIC_UPGRADES, CATEGORIES, LEVEL_COUNT, type Progress, SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId,
@@ -22,7 +22,6 @@ const isNum = (v: unknown, min: number, max: number): v is number => typeof v ==
 export function sanitizeProgress(raw: unknown): Progress {
   const out = defaultProgress();
   if (!isRecord(raw) || raw.version !== SAVE_VERSION) return out;
-  if (isInt(raw.unlocked, 1, LEVEL_COUNT)) out.unlocked = raw.unlocked;
   if (isInt(raw.gold, 0, 1e10)) out.gold = raw.gold;
   if (isInt(raw.deaths, 0, 1e9)) out.deaths = raw.deaths;
   if (isRecord(raw.basic)) for (const id of BASIC_UPGRADES) if (isInt(raw.basic[id], 0, BASIC[id].max)) out.basic[id] = raw.basic[id];
@@ -43,6 +42,9 @@ export function sanitizeProgress(raw: unknown): Progress {
   if (Array.isArray(raw.seen)) out.seen = [...new Set(raw.seen.filter((s): s is string => typeof s === 'string' && s.length < 40))].slice(0, 200);
   if (Array.isArray(raw.found)) out.found = [...new Set(raw.found.filter((l): l is number => isInt(l, 1, LEVEL_COUNT)))].sort((a, b) => a - b);
   if (Array.isArray(raw.cleared)) out.cleared = [...new Set(raw.cleared.filter((l): l is number => isInt(l, 1, LEVEL_COUNT)))].sort((a, b) => a - b);
+  // The level you're on follows from the levels cleared, so a save that skipped levels (the temporary level jump used
+  // in testing) comes back to the first level not cleared yet (owner: no jumping ahead). Cleared levels are kept.
+  out.unlocked = frontier(out.cleared);
   if (isRecord(raw.settings)) {
     const s = raw.settings;
     if (isNum(s.sfx, 0, 1)) out.settings.sfx = s.sfx;

@@ -1,6 +1,6 @@
 // The level: runs the simulation at a fixed step, draws it, plays sounds, and settles results.
 import Phaser from 'phaser';
-import { BASIC, completionGold, deathPenalty, grantSpecial, loadoutOf, pickHiddenUpgrade, pickRareUpgrade } from '../../core/progress';
+import { BASIC, completionGold, deathPenalty, frontier, grantSpecial, loadoutOf, pickHiddenUpgrade, pickRareUpgrade } from '../../core/progress';
 
 /** Chance a level's portal is cursed (owner: 10%, rolled at every level start). */
 const CURSE_CHANCE = 0.1;
@@ -530,7 +530,7 @@ export class PlayScene extends Phaser.Scene {
       if (!firstClear) bonus = Math.round(bonus * 0.5);
       p.gold += w.roundGold + bonus;
       if (firstClear) p.cleared.push(this.level);
-      p.unlocked = Math.max(p.unlocked, Math.min(LEVEL_COUNT, this.level + 1));
+      p.unlocked = frontier(p.cleared);
       if (w.info.reward && w.rewardTaken && this.rewardShown) {
         reward = this.rewardShown;
       } else if (w.info.reward && w.rewardTaken) {

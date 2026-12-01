@@ -1,13 +1,14 @@
 // Level map (owner: a rich map with a clear line of progress and a small illustration of every level's type).
 // 150 levels in six sectors of 25. Each sector is a winding route: the path glows where you have been, pulses
 // up to where you are, and is a faint dotted trail beyond. Every stop shows its level type's picture (bosses show
-// the boss), its number, and badges: cleared, hidden upgrade found, locked. The cadet's helmet marks where you are.
+// the boss), its number, and badges: cleared, hidden upgrade found. The cadet's helmet marks where you are. Levels
+// you can't play yet are greyed out and faded, with a lock, and show nothing on hover (owner).
 import Phaser from 'phaser';
 import { BOSSES, levelInfo } from '../../core/levels';
 import { LEVEL_COUNT, type LevelType } from '../../core/types';
 import { toInt } from '../art/paint';
 import { THEMES } from '../art/themes';
-import { CSS, LEVEL_JUMP, UI } from '../config';
+import { CSS, UI } from '../config';
 import { ctx } from '../services';
 import { ROBOT_NAMES, TYPE_NAMES } from '../strings';
 import { bar, button, chamferFill, chamferStroke, drawPanel, formatGold, menuBackdrop, text } from '../ui';
@@ -15,6 +16,8 @@ import { bar, button, chamferFill, chamferStroke, drawPanel, formatGold, menuBac
 const PER_PAGE = 25;
 const SECTORS = Math.ceil(LEVEL_COUNT / PER_PAGE);
 const SECTOR_NAMES = ['ORBITAL DOCKS', 'FROST BELT', 'WARP YARDS', 'CRYSTAL REACH', 'DEEP STATION', 'THE CORE'];
+/** Opacity of the stops you can't play yet (greyed out as well). */
+const LOCKED_ALPHA = 0.4;
 
 export class MapScene extends Phaser.Scene {
   static readonly KEY = 'Map';
@@ -43,8 +46,13 @@ export class MapScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const compact = height < 560;
     menuBackdrop(this);
-    const unlockAll = LEVEL_JUMP || c.services.flags.unlockAll || (c.debug && c.services.flags.debug);
+    // A level opens once every level before it is cleared (owner: no jumping ahead); `?unlock=1` is a test switch.
+    const unlockAll = c.services.flags.unlockAll;
     const current = Math.min(LEVEL_COUNT, p.unlocked);
+    const reached = (lv: number) => unlockAll || lv <= current;
+    // Only levels you've reached count as cleared here (a save from testing may hold clears beyond them).
+    const done = (lv: number) => reached(lv) && p.cleared.includes(lv);
+    const clearedCount = p.cleared.filter(reached).length;
 
     // ---- Header: back, title, overall progress, scraps, Gear Shop ----
     const titleY = compact ? 26 : 36;
@@ -55,9 +63,9 @@ export class MapScene extends Phaser.Scene {
     const g0 = this.add.graphics();
     const bw = Math.min(360, width * 0.3);
     const bx = width / 2 - bw / 2;
-    bar(g0, bx, statY - 6, bw, 12, p.cleared.length / LEVEL_COUNT, UI.lime);
-    text(this, bx - 10, statY, `${p.cleared.length}/${LEVEL_COUNT}`, compact ? 14 : 16, CSS.ink).setOrigin(1, 0.5);
-    text(this, bx + bw + 10, statY, `${Math.round((p.cleared.length / LEVEL_COUNT) * 100)}%`, compact ? 14 : 16, CSS.dim).setOrigin(0, 0.5);
+    bar(g0, bx, statY - 6, bw, 12, clearedCount / LEVEL_COUNT, UI.lime);
+    text(this, bx - 10, statY, `${clearedCount}/${LEVEL_COUNT}`, compact ? 14 : 16, CSS.ink).setOrigin(1, 0.5);
+    text(this, bx + bw + 10, statY, `${Math.round((clearedCount / LEVEL_COUNT) * 100)}%`, compact ? 14 : 16, CSS.dim).setOrigin(0, 0.5);
     this.add.image(compact ? 24 : 30, statY, 'icon_gold').setScale(0.4);
     text(this, compact ? 40 : 48, statY, formatGold(p.gold), compact ? 14 : 16, CSS.gold).setOrigin(0, 0.5);
     this.add.image(width - (compact ? 90 : 110), statY, 'icon_plus').setScale(0.4);
@@ -71,16 +79,16 @@ export class MapScene extends Phaser.Scene {
     for (let sct = 0; sct < SECTORS; sct++) {
       const lo = sct * PER_PAGE + 1;
       const hi = Math.min(LEVEL_COUNT, lo + PER_PAGE - 1);
-      const done = p.cleared.filter((l) => l >= lo && l <= hi).length;
+      const doneHere = p.cleared.filter((l) => l >= lo && l <= hi && reached(l)).length;
       const x = tabsX + sct * (tabW + 8);
       const on = sct === this.page;
-      const open = unlockAll || lo <= p.unlocked;
+      const open = reached(lo);
       const tg = this.add.graphics();
       tg.fillStyle(on ? UI.panel2 : UI.panel, on ? 1 : 0.75);
       chamferFill(tg, x, tabY - tabH / 2, tabW, tabH, 8);
       tg.lineStyle(on ? 3 : 1.5, on ? UI.cyan : UI.edge, open ? 1 : 0.5);
       chamferStroke(tg, x, tabY - tabH / 2, tabW, tabH, 8);
-      tg.fillStyle(UI.lime, 0.85).fillRect(x + 6, tabY + tabH / 2 - 6, (tabW - 12) * (done / (hi - lo + 1)), 3);
+      tg.fillStyle(UI.lime, 0.85).fillRect(x + 6, tabY + tabH / 2 - 6, (tabW - 12) * (doneHere / (hi - lo + 1)), 3);
       text(this, x + tabW / 2, tabY - (compact ? 3 : 5), compact ? `${lo}-${hi}` : `SECTOR ${sct + 1} · ${lo}-${hi}`, compact ? 11 : 13, open ? (on ? CSS.ink : CSS.dim) : CSS.mute).setOrigin(0.5);
       const z = this.add.zone(x + tabW / 2, tabY, tabW, tabH).setInteractive({ useHandCursor: true });
       z.on('pointerup', () => {
@@ -129,11 +137,11 @@ export class MapScene extends Phaser.Scene {
     for (let i = 0; i < last - first; i++) {
       const lv = first + i;
       const pts = segPoints(i);
-      const walked = p.cleared.includes(lv) && (p.cleared.includes(lv + 1) || lv + 1 === current);
+      const walked = done(lv) && (done(lv + 1) || lv + 1 === current);
       if (walked) {
         glowPath.lineStyle(14, UI.lime, 0.18).strokePoints(pts);
         path.lineStyle(6, UI.lime, 0.95).strokePoints(pts);
-      } else if (lv + 1 <= p.unlocked || unlockAll) {
+      } else if (reached(lv + 1)) {
         path.lineStyle(5, UI.cyan, 0.55).strokePoints(pts);
         if (lv + 1 === current) pulse.push(pts);
       } else {
@@ -165,24 +173,35 @@ export class MapScene extends Phaser.Scene {
       const parts = [`LEVEL ${lv}`, bossName ? `BOSS: ${bossName.toUpperCase()}` : TYPE_NAMES[li.type].toUpperCase()];
       if (li.newRobot) parts.push(`NEW: ${ROBOT_NAMES[li.newRobot].toUpperCase()}`);
       if (li.introducesType) parts.push('NEW LEVEL TYPE');
-      parts.push(p.cleared.includes(lv) ? 'CLEARED' : lv <= p.unlocked || unlockAll ? 'OPEN' : 'LOCKED');
+      parts.push(done(lv) ? 'CLEARED' : 'OPEN');
       if (p.found.includes(lv)) parts.push('UPGRADE FOUND');
       return parts.join('   ·   ');
     };
+    // The strip's resting text: where you are, else this sector's first level; a locked sector says what opens it
+    // instead of describing a level you can't play yet (owner: no details for locked levels).
+    const resting = (): string => {
+      if (current >= first && current <= last) return describe(current);
+      if (reached(first)) return describe(first);
+      return `SECTOR LOCKED   ·   CLEAR LEVEL ${first - 1} TO OPEN IT`;
+    };
+    // Stops you can't play yet (owner): the generic "not available" look, greyed out and faded as one layer.
+    const lockedLayer = this.add.container(0, 0).setAlpha(LOCKED_ALPHA);
+    lockedLayer.enableFilters();
+    lockedLayer.filters?.internal.addColorMatrix().colorMatrix.grayscale(1);
     for (let i = 0; i <= last - first; i++) {
       const lv = first + i;
       const li = levelInfo(lv);
       const { x, y } = pos(i);
-      const open = lv <= p.unlocked || unlockAll;
-      const done = p.cleared.includes(lv);
+      const open = reached(lv);
+      const cleared = done(lv);
       const boss = !!li.boss;
       const r = boss ? radius * 1.18 : radius;
       const accent = boss ? UI.red : li.type !== 'regular' ? toInt(THEMES[li.type as LevelType].wallAccent) : UI.cyan;
       const node = this.add.container(x, y);
       const ring = this.add.graphics();
       ring.fillStyle(0x000000, 0.45).fillCircle(3, 5, r + 4);
-      ring.fillStyle(open ? (boss ? 0x3a0a18 : UI.panel2) : 0x0d1226, 1).fillCircle(0, 0, r + 4);
-      ring.lineStyle(lv === current ? 5 : 3, open ? (done ? UI.lime : accent) : UI.mute, open ? 1 : 0.6).strokeCircle(0, 0, r + 4);
+      ring.fillStyle(boss ? 0x3a0a18 : UI.panel2, 1).fillCircle(0, 0, r + 4);
+      ring.lineStyle(lv === current ? 5 : 3, cleared ? UI.lime : accent, 1).strokeCircle(0, 0, r + 4);
       node.add(ring);
       // The picture: the level type, or the boss itself.
       const art = this.add.image(0, 0, `lt_${li.type}`).setScale((r * 2) / 96);
@@ -198,21 +217,17 @@ export class MapScene extends Phaser.Scene {
         for (let k = -1; k <= 1; k++) crown.fillTriangle(k * r * 0.35 - 5, -r - 2, k * r * 0.35 + 5, -r - 2, k * r * 0.35, -r - 12 - (k === 0 ? 4 : 0));
         node.add(crown);
       }
-      if (!open) {
-        art.setTint(0x55607a).setAlpha(0.55);
-        node.add(this.add.image(0, 0, 'icon_lock').setScale(r / 64));
-      }
       // Number pill.
       const pill = this.add.graphics();
       const pw = compact ? 30 : 38;
       const ph = compact ? 16 : 20;
       pill.fillStyle(0x060a1c, 0.92).fillRoundedRect(-pw / 2, r - ph / 2 + 2, pw, ph, ph / 2);
-      pill.lineStyle(2, open ? accent : UI.mute, 0.9).strokeRoundedRect(-pw / 2, r - ph / 2 + 2, pw, ph, ph / 2);
+      pill.lineStyle(2, accent, 0.9).strokeRoundedRect(-pw / 2, r - ph / 2 + 2, pw, ph, ph / 2);
       node.add(pill);
-      node.add(text(this, 0, r + 2, `${lv}`, compact ? 12 : 15, open ? CSS.ink : CSS.mute, { title: true }).setOrigin(0.5));
-      if (done) node.add(this.add.image(r * 0.78, -r * 0.78, 'icon_check').setScale(compact ? 0.3 : 0.38));
+      node.add(text(this, 0, r + 2, `${lv}`, compact ? 12 : 15, CSS.ink, { title: true }).setOrigin(0.5));
+      if (cleared) node.add(this.add.image(r * 0.78, -r * 0.78, 'icon_check').setScale(compact ? 0.3 : 0.38));
       // Hidden upgrade found: a bold gold "+" standing apart from the stop, to its right (owner).
-      if (p.found.includes(lv)) node.add(this.add.image(r + (compact ? 14 : 20), -r * 0.35, 'icon_plus').setScale(compact ? 0.42 : 0.55));
+      if (open && p.found.includes(lv)) node.add(this.add.image(r + (compact ? 14 : 20), -r * 0.35, 'icon_plus').setScale(compact ? 0.42 : 0.55));
       // You are here.
       if (lv === current) {
         // The cadet's helmet hovers beside the stop you're on.
@@ -229,12 +244,16 @@ export class MapScene extends Phaser.Scene {
         });
         z.on('pointerout', () => {
           this.tweens.add({ targets: node, scale: 1, duration: 120 });
-          info?.setText(describe(current >= first && current <= last ? current : first));
+          info?.setText(resting());
         });
         z.on('pointerup', () => {
           c.sfx('uiClick');
           this.scene.start('Play', { level: lv });
         });
+      } else {
+        // Not available yet: a lock, faded and greyed with the other locked stops; no hover, no click.
+        node.add(this.add.image(0, 0, 'icon_lock').setScale(r / 64));
+        lockedLayer.add(node);
       }
     }
 
@@ -244,7 +263,7 @@ export class MapScene extends Phaser.Scene {
     ig.fillStyle(0x060a1c, 0.8);
     chamferFill(ig, x0, iy - infoH / 2 + 4, areaW, infoH - 8, 10);
     text(this, x0 + 16, iy, SECTOR_NAMES[this.page] ?? '', compact ? 12 : 15, CSS.cyan, { title: true }).setOrigin(0, 0.5);
-    info = text(this, width / 2 + (compact ? 40 : 60), iy, describe(current >= first && current <= last ? current : first), compact ? 12 : 16, CSS.ink).setOrigin(0.5);
+    info = text(this, width / 2 + (compact ? 40 : 60), iy, resting(), compact ? 12 : 16, CSS.ink).setOrigin(0.5);
     // Sector arrows.
     const arrow = (dx: number, label: string, ok: boolean) => {
       const b = button(this, dx < 0 ? 34 : width - 34, top + areaH / 2, 44, 70, label, () => this.scene.restart({ page: this.page + dx }));

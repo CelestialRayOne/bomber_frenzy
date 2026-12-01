@@ -237,6 +237,70 @@ test.describe('landscape', () => {
     expect(errors).toEqual([]);
   });
 
+  test('level map: locked levels cannot be opened and show nothing on hover', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => {
+      const p = window.__game.progress();
+      p.cleared = [1, 2, 3];
+      p.unlocked = 4;
+    });
+    await clickLabel(page, 'Title', 'LEVEL MAP');
+    await active(page, 'Map');
+    await page.waitForTimeout(500);
+    // Screen position of a stop (the centre of its node), and the info strip's text.
+    const stop = async (lv: number) => {
+      const pos = await page.evaluate((lv) => {
+        type Obj = { type?: string; text?: string; list?: Obj[]; parentContainer?: { x: number; y: number } | null };
+        const find = (list: Obj[]): Obj | null => {
+          for (const o of list) {
+            if (o.type === 'Text' && o.text === String(lv)) return o;
+            const f = o.list ? find(o.list) : null;
+            if (f) return f;
+          }
+          return null;
+        };
+        const g = window.__game.game;
+        const node = find(g.scene.getScene('Map').children.list as Obj[])?.parentContainer;
+        if (!node) return null;
+        const r = (document.querySelector('canvas') as HTMLCanvasElement).getBoundingClientRect();
+        return { x: r.left + (node.x / g.scale.width) * r.width, y: r.top + (node.y / g.scale.height) * r.height };
+      }, lv);
+      expect(pos, `stop ${lv}`).not.toBeNull();
+      return pos!;
+    };
+    const strip = () => page.evaluate(() => {
+      type Obj = { type?: string; text?: string; list?: Obj[] };
+      const find = (list: Obj[]): string | null => {
+        for (const o of list) {
+          if (o.type === 'Text' && /^(LEVEL \d|SECTOR LOCKED)/.test(o.text ?? '')) return o.text ?? null;
+          const f = o.list ? find(o.list) : null;
+          if (f) return f;
+        }
+        return null;
+      };
+      return find(window.__game.game.scene.getScene('Map').children.list as Obj[]);
+    });
+    expect(await strip()).toMatch(/^LEVEL 4 /);
+    // An open stop shows its details on hover...
+    const s2 = await stop(2);
+    await page.mouse.move(s2.x, s2.y);
+    await page.waitForTimeout(300);
+    expect(await strip()).toMatch(/^LEVEL 2 /);
+    // ...a locked one shows nothing and can't be opened.
+    const s6 = await stop(6);
+    await page.mouse.move(s6.x, s6.y);
+    await page.waitForTimeout(300);
+    expect(await strip()).toMatch(/^LEVEL 4 /);
+    await page.mouse.click(s6.x, s6.y);
+    await page.waitForTimeout(600);
+    expect(await page.evaluate(() => window.__game.game.scene.isActive('Map'))).toBe(true);
+    // The level you're on opens.
+    const s4 = await stop(4);
+    await page.mouse.click(s4.x, s4.y);
+    await page.waitForFunction(() => window.__game.world()?.info.level === 4, null, { timeout: 15_000 });
+    expect(errors).toEqual([]);
+  });
+
   test('pause menu: controls open on top of it, workshop is reachable', async ({ page }) => {
     await boot(page, '?debug=1&level=3&nointro=1', 'Play');
     await untilRunning(page);

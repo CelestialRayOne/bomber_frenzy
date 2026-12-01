@@ -1,6 +1,6 @@
 // Upgrades, specials, economy and the derived loadout.
 import {
-  type BasicUpgrade, BASIC_UPGRADES, type Category, CATEGORIES, type Loadout, type Progress, SPECIAL_CATEGORY,
+  type BasicUpgrade, BASIC_UPGRADES, type Category, CATEGORIES, LEVEL_COUNT, type Loadout, type Progress, SPECIAL_CATEGORY,
   type SpecialId,
 } from './types';
 
@@ -76,6 +76,17 @@ export function defaultProgress(): Progress {
     found: [],
     deaths: 0,
   };
+}
+
+/**
+ * The level you're on: the first one not cleared yet (the last level once all are cleared). A level opens only once
+ * every level before it is cleared (owner: no jumping ahead).
+ */
+export function frontier(cleared: readonly number[]): number {
+  const done = new Set(cleared);
+  let level = 1;
+  while (level < LEVEL_COUNT && done.has(level)) level++;
+  return level;
 }
 
 export function loadoutOf(p: Progress): Loadout {
